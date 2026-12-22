@@ -10,6 +10,7 @@
 
 import type * as limits from "../limits.js";
 import type * as reader from "../reader.js";
+import type * as readerCheck from "../readerCheck.js";
 import type * as verdict from "../verdict.js";
 
 import type {
@@ -21,6 +22,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   limits: typeof limits;
   reader: typeof reader;
+  readerCheck: typeof readerCheck;
   verdict: typeof verdict;
 }>;
 
