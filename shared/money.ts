@@ -3,16 +3,22 @@
 const SYMBOLS: Record<string, string> = {
   "US$": "USD", "CA$": "CAD", "A$": "AUD", "NZ$": "NZD", "HK$": "HKD", "R$": "BRL", "GH₵": "GHS",
   KSh: "KES", "₦": "NGN", "€": "EUR", "£": "GBP", "₹": "INR", $: "USD", "¥": "JPY",
+  "MX$": "MXN", "C$": "CAD", "S$": "SGD", "NT$": "TWD", "CN¥": "CNY", "JP¥": "JPY", "zł": "PLN",
+  "₺": "TRY", "₫": "VND", "฿": "THB", "₱": "PHP", "₩": "KRW", "₪": "ILS", "₴": "UAH", R: "ZAR",
 };
 const AMBIGUOUS = ["$", "¥"]; // used by more than one currency
 const CODES = new Set(Intl.supportedValuesOf("currency"));
 
-const symbols = Object.keys(SYMBOLS).map(s => s.replaceAll("$", "\\$")).join("|");
+// Longest first, so "R$" wins over "R" and "CN¥" over "¥". "R" is added separately below.
+const symbols = Object.keys(SYMBOLS).filter(s => s !== "R").sort((a, b) => b.length - a.length)
+  .map(s => s.replaceAll("$", "\\$")).join("|");
 const MARK = `${symbols}|(?<![A-Za-z])(?:${[...CODES].join("|")})(?![A-Za-z])`;
+// "R" counts only when it stands alone before a number.
+const PREFIX = String.raw`${MARK}|(?<![\p{L}\p{N}])R(?=\s*\d)`;
 // A space only separates thousands when exactly 3 digits follow it.
 const NUMBER = String.raw`\d+(?:[.,'’]\d+|[ \u00a0\u202f]\d{3}(?!\d))*`;
 // A mark after a number is not taken if another number follows it.
-const TOKEN = new RegExp(String.raw`(?:(${MARK})\s*)?(${NUMBER})(?:\s*(${MARK})(?!\s*\d))?`, "g");
+const TOKEN = new RegExp(String.raw`(?:(${PREFIX})\s*)?(${NUMBER})(?:\s*(${MARK})(?!\s*\d))?`, "gu");
 
 type Token = { number: string; marks: string[]; start: number; end: number };
 type Found = { first: Token; second?: Token };
@@ -43,7 +49,7 @@ function isSpoiled(text: string, start: number, end: number): boolean {
   const startsWithDigit = /\d/.test(text[start]);
   return /(?:^\s*[-–]\s*|[-–]|−\s*)$/.test(before)
     || (!startsWithDigit && /\p{L}$/u.test(before))
-    || (startsWithDigit && /[.,]$/.test(before))
+    || (startsWithDigit && /(?:[.,]|\d\s)$/.test(before))
     || /^(?:%|:\d|(?:k|m|b|bn)(?![a-z]))/i.test(after);
 }
 
@@ -65,6 +71,13 @@ function decimalsOf(currency: string): number {
   return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
+const isThousands = (groups: string[]) =>
+  /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every(g => g.length === 3);
+
+/** 1,23,456: a first group of 1 or 2 digits, then groups of 2, then a last group of 3. */
+const isIndian = (groups: string[]) =>
+  /^[1-9]\d?$/.test(groups[0]) && groups.slice(1, -1).every(g => g.length === 2) && groups.at(-1)?.length === 3;
+
 function toMinor(number: string, places: number): number | null {
   const parts = number.split(/([.,'’ \u00a0\u202f])/);
   const groups = parts.filter((_, i) => i % 2 === 0);
@@ -80,9 +93,8 @@ function toMinor(number: string, places: number): number | null {
     separators.pop();
   }
   if (separators.length > 0) {
-    const wellFormed = separators.every(s => s === separators[0] && s !== decimalMark)
-      && /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every(g => g.length === 3);
-    if (!wellFormed) return null;
+    const oneMark = separators.every(s => s === separators[0] && s !== decimalMark);
+    if (!oneMark || !(isThousands(groups) || (separators[0] === "," && isIndian(groups)))) return null;
   }
   if (decimals.length > places) return null;
   const minor = Number(groups.join("")) * 10 ** places + Number(decimals.padEnd(places, "0"));

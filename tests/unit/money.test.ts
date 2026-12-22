@@ -41,8 +41,38 @@ describe("parsePrice", () => {
     "₦12,000 ₦9,800", "₦9,800 12,000", "$5 or €4", "€5 USD", "₦2,500 - ₦2,000", "₦2,000 - $2,500",
     "₦0", "0", "-₦500", "- ₦500", "₦-500", "-9800", "₦99,999,999,999,999,999",
     "₦9,80,0", "₦98,00.000", "1,234,56 €", "₦0,500", "₦9.8", "₦9,8000", "9800.5", "¥12.50",
-    "MX$50", "C$5", "Rs500", "₱500", "₦9.8k", "$12k", "€.50", ".50 €",
+    "Rs500", "₦9.8k", "$12k", "€.50", ".50 €",
   ])("%j is not guessed at", t => expect(parsePrice(t)).toBeNull());
+});
+
+describe("Indian grouping", () => {
+  test.each([
+    ["₹1,23,456", 12345600], ["₹1,23,456.50", 12345650], ["₹12,34,567", 123456700],
+  ])("%s", (t, amountMinor) => expect(parsePrice(t)).toEqual(price(amountMinor, "INR", true)));
+
+  test("a typed bare number", () => expect(parsePrice("1,23,456")).toEqual(price(12345600, null, false)));
+
+  test.each([
+    "1,23,45", "₹1,23,45", "1.23.456", "₹1.23.456", "1 23 456", "₹1 23 456", "1 23 456 ₹",
+    "₹123,45,678", "₹0,23,456", "₹1,234,56,789",
+  ])("%j is not guessed at", t => expect(parsePrice(t)).toBeNull());
+});
+
+describe("more one-currency marks", () => {
+  test.each([
+    ["MX$5", "MXN"], ["C$5", "CAD"], ["S$5", "SGD"], ["NT$5", "TWD"], ["CN¥5", "CNY"], ["5 zł", "PLN"],
+    ["₺5", "TRY"], ["฿5", "THB"], ["₱5", "PHP"], ["₪5", "ILS"], ["₴5", "UAH"], ["R5", "ZAR"], ["R 5", "ZAR"],
+    ["R$5", "BRL"], ["US$5", "USD"],
+  ])("%s", (t, currency) => expect(parsePrice(t)).toEqual(price(500, currency, true)));
+
+  test.each([["JP¥1,200", "JPY"], ["₫1.200", "VND"], ["₩1,200", "KRW"]])("%s has no cents", (t, currency) =>
+    expect(parsePrice(t)).toEqual(price(1200, currency, true)));
+
+  test("R before a grouped number", () =>
+    expect(parsePrice("Total R 1,200")).toEqual(price(120000, "ZAR", true)));
+
+  test.each(["5 kr", "kr 5", "UberR85", "85 R", "85R", "ZR85", "NC$5"])("%j is not guessed at", t =>
+    expect(parsePrice(t)).toBeNull());
 });
 
 describe("formatPrice", () => {
@@ -53,6 +83,14 @@ describe("formatPrice", () => {
 
   test.each(["NGN", "USD", "GBP", "EUR", "JPY", "KWD", "GHS", "KES", "CAD"])("%s reads back", currency =>
     expect(parsePrice(formatPrice(123000, currency))?.amountMinor).toBe(123000));
+
+  const oneCurrency = ["NGN", "USD", "GBP", "EUR", "CAD", "MXN", "CNY", "INR", "ZAR", "KES", "GHS"];
+  test.each(oneCurrency.flatMap(c => [[c, 980000], [c, 12345650]] as const))(
+    "%s %i reads back with its currency", (currency, amount) =>
+      expect(parsePrice(formatPrice(amount, currency))).toEqual(price(amount, currency, true)));
+
+  test("yen reads back, but uncertain", () =>
+    expect(parsePrice(formatPrice(1200, "JPY"))).toEqual(price(1200, "JPY", false)));
 });
 
 test("spread", () => expect(priceSpread([980000, 1120000, 1240000]))
