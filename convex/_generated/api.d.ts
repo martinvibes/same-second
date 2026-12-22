@@ -8,13 +8,17 @@
  * @module
  */
 
+import type * as verdict from "../verdict.js";
+
 import type {
   ApiFromModules,
   FilterApi,
   FunctionReference,
 } from "convex/server";
 
-declare const fullApi: ApiFromModules<{}>;
+declare const fullApi: ApiFromModules<{
+  verdict: typeof verdict;
+}>;
 
 /**
  * A utility for referencing Convex functions in your app's public API.
