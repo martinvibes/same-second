@@ -2,22 +2,22 @@
 
 - **Project:** Same Second
 - **Event:** Build Break
-- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far only the empty shell exists.
+- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules and the screenshot reader exist, not yet connected to a screen.
 - **Live app:** not deployed
 - **Repo:** none
 - **Frontend:** not deployed
 - **Convex deployment:** not deployed
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
 - **Partner stack:** convex
-- **Convex features:** schema (no tables yet), registered components
+- **Convex features:** schema (no tables yet), registered components, internal actions, internal mutations, file storage, AI Gateway
 - **Auth:** none
-- **AI models:** none
+- **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-22T21:52:36Z
+- **Last updated:** 2026-12-22T22:18:25Z
 
 ## Partner evidence
 
-- **Convex:** app config with five registered components and an empty schema (`convex/convex.config.ts`, `convex/schema.ts`)
+- **Convex:** five registered components, an empty schema, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/readerCheck.ts`, `convex/reader.ts`)
 
 ## Log
 
@@ -27,3 +27,22 @@ for the parts still to come (`src/App.tsx`, `src/pages/Home.tsx`). Registered
 five Convex components with an empty schema (`convex/convex.config.ts`,
 `convex/schema.ts`) and added tests for the pages and the component setup
 (`tests/`). Not deployed yet.
+
+### 2026-12-22 - 4afd446
+Added the rules for reading prices and clocks and for deciding whether a
+round's prices are different, the same or can't be compared, all as plain code
+with tests (`shared/money.ts`, `shared/clock.ts`, `shared/comparable.ts`,
+`convex/verdict.ts`, `tests/unit/`). When a text could mean two things, no
+value is guessed.
+
+### 2026-12-22 - ccbaa52
+Added the screenshot reader: a model copies the text off one image, with zero
+data retention asked for, and isn't told what the round is for
+(`convex/reader.ts`). Plain code then matches that text to the round and asks
+the owner where the screen doesn't settle it (`shared/match.ts`,
+`shared/screenText.ts`). Added a script to measure reading accuracy on real
+screenshots, with internal functions that delete each upload after reading it
+(`scripts/reader-accuracy.ts`, `convex/readerCheck.ts`). Tested with a mock
+model only: the reader hasn't run on a real screenshot yet, and nothing is
+deployed. Convex features: internal actions, internal mutations, file storage,
+AI Gateway.
