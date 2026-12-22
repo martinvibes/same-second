@@ -68,8 +68,13 @@ function resolveCurrency(marks: string[]): { currency: string; certain: boolean 
   return vague.length === 1 ? { currency: SYMBOLS[vague[0]], certain: false } : null;
 }
 
+// ISO 4217. Not asked of Intl: engines disagree, and a stored amount must mean the same on every device.
+const NO_DECIMALS = "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" ");
+const THREE_DECIMALS = "BHD IQD JOD KWD LYD OMR TND".split(" ");
+
 function decimalsOf(currency: string): number {
-  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  if (NO_DECIMALS.includes(currency)) return 0;
+  return THREE_DECIMALS.includes(currency) ? 3 : 2;
 }
 
 const isThousands = (groups: string[]) =>

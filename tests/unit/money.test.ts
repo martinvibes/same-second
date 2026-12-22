@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { formatPrice, parsePrice, priceSpread, splitFare } from "../../shared/money";
 
 const price = (amountMinor: number, currency: string | null, certain: boolean, isRange = false) =>
@@ -89,18 +89,15 @@ describe("only one price, with nothing that could change it", () => {
   test.each([["25zł", 2500, "PLN"], ["9800NGN", 980000, "NGN"]])("%s reads", (t, amountMinor, currency) =>
     expect(parsePrice(t)).toEqual(price(amountMinor, currency, true)));
 
-  // ALL, COP and SOS are written without cents.
-  test.each([
-    ["ALL", 5], ["TOP", 500], ["TRY", 500], ["CUP", 500], ["COP", 5], ["MOP", 500], ["GEL", 500], ["PEN", 500], ["SOS", 5],
-  ])("%s counts only as the whole text with a number", (code, amountMinor) => {
-      expect(parsePrice(`${code} 5`)).toEqual(price(amountMinor, code, true));
-      expect(parsePrice(` 5 ${code} `)).toEqual(price(amountMinor, code, true));
+  test.each(["ALL", "TOP", "TRY", "CUP", "COP", "MOP", "GEL", "PEN", "SOS"])(
+    "%s counts only as the whole text with a number", code => {
+      expect(parsePrice(`${code} 5`)).toEqual(price(500, code, true));
+      expect(parsePrice(` 5 ${code} `)).toEqual(price(500, code, true));
       expect(parsePrice(`${code} 5 now`)).toBeNull();
     });
 
-  // COP is written without cents, so 12,500 pesos is 12500.
   test.each(["$12.500 COP", "COP $12.500", "COP 12.500", "$12.500COP", "COP$12.500"])("%s is in pesos", t =>
-    expect(parsePrice(t)).toEqual(price(12500, "COP", true)));
+    expect(parsePrice(t)).toEqual(price(1250000, "COP", true)));
 
   test("a range in a word code", () =>
     expect(parsePrice("TRY 100-200")).toEqual(price(10000, "TRY", true, true)));
@@ -127,6 +124,35 @@ describe("only one price, with nothing that could change it", () => {
       });
       expect(misread).toEqual([]);
     });
+});
+
+describe("currency decimals come from our own table", () => {
+  const cases = [
+    ["COP", 500], ["HUF", 500], ["IDR", 500], ["PKR", 500], ["UGX", 5], ["KWD", 5000],
+  ] as const;
+
+  test.each(cases)("%s 5 is %i", (code, amountMinor) =>
+    expect(parsePrice(`${code} 5`)).toEqual(price(amountMinor, code, true)));
+
+  test("whatever the engine says", () => {
+    const real = Intl.NumberFormat.prototype.resolvedOptions;
+    const spy = vi.spyOn(Intl.NumberFormat.prototype, "resolvedOptions").mockImplementation(
+      function (this: Intl.NumberFormat) {
+        return { ...real.call(this), minimumFractionDigits: 7, maximumFractionDigits: 7 };
+      });
+    try {
+      expect(cases.map(([code]) => parsePrice(`${code} 5`)?.amountMinor)).toEqual(cases.map(([, minor]) => minor));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test.each(["HUF", "IDR", "PKR", "UGX"].flatMap(c => [[c, 1250000], [c, 12345600]] as const))(
+    "%s %i reads back", (currency, amount) =>
+      expect(parsePrice(formatPrice(amount, currency))).toEqual(price(amount, currency, true)));
+
+  test("a whole peso amount shows no decimals", () =>
+    expect(formatPrice(1250000, "COP").replace(/\s/g, " ")).toBe("COP 12,500"));
 });
 
 describe("formatPrice", () => {
