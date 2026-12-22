@@ -7,27 +7,31 @@ const SYMBOLS: Record<string, string> = {
   "₺": "TRY", "₫": "VND", "฿": "THB", "₱": "PHP", "₩": "KRW", "₪": "ILS", "₴": "UAH", R: "ZAR",
 };
 const AMBIGUOUS = ["$", "¥"]; // used by more than one currency
-// Codes that are also English words. They count only when the whole text is the code and a number.
+// Codes that are also English words. They count only when the whole text is marks and the price.
 const WORD_CODES = ["ALL", "TOP", "TRY", "CUP", "COP", "MOP", "GEL", "PEN", "SOS"];
-const CODES = Intl.supportedValuesOf("currency").filter(c => !WORD_CODES.includes(c));
+const CODES = Intl.supportedValuesOf("currency").join("|");
 
 // Longest first, so "R$" wins over "R" and "CN¥" over "¥". "R" is added separately below.
 const symbols = Object.keys(SYMBOLS).filter(s => s !== "R").sort((a, b) => b.length - a.length)
   .map(s => s.replaceAll("$", "\\$")).join("|");
-const MARK = `${symbols}|(?<![A-Za-z])(?:${CODES.join("|")})(?![A-Za-z])`;
+const MARK = `${symbols}|(?<![A-Za-z])(?:${CODES})(?![A-Za-z])`;
 // "R" counts only when it stands alone before a number.
 const PREFIX = String.raw`${MARK}|(?<![\p{L}\p{N}])R(?=\s*\d)`;
 // A space only separates thousands when exactly 3 digits follow it.
 const NUMBER = String.raw`\d+(?:[.,'’]\d+|[ \u00a0\u202f]\d{3}(?!\d))*`;
-const TOKEN = new RegExp(String.raw`(?:(${PREFIX})\s*)?(${NUMBER})(?:\s*(${MARK}))?`, "gu");
-const WORD = WORD_CODES.join("|");
-const WORD_PRICE = new RegExp(String.raw`^\s*(?:(${WORD})\s*(${NUMBER})|(${NUMBER})\s*(${WORD}))\s*$`);
+// Several marks may sit on either side, as in "COP $12".
+const TOKEN = new RegExp(String.raw`((?:(?:${PREFIX})\s*)*)(${NUMBER})((?:\s*(?:${MARK}))*)`, "gu");
+const EACH_MARK = new RegExp(`${MARK}|R`, "g");
+// A code beside the price with only punctuation between, as in "$12 (CAD)".
+const CODE_BEFORE = new RegExp(String.raw`(?<![A-Za-z])(?:${CODES})[^\p{L}\p{N}]*$`, "u");
+const CODE_AFTER = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:${CODES})(?![A-Za-z])`, "u");
 
 type Token = { number: string; marks: string[]; suffixed: boolean; start: number; end: number };
 
 function tokenize(text: string): Token[] {
   return [...text.matchAll(TOKEN)].map(m => ({
-    number: m[2], marks: [m[1], m[3]].filter(Boolean), suffixed: Boolean(m[3]), start: m.index, end: m.index + m[0].length,
+    number: m[2], marks: `${m[1]} ${m[3]}`.match(EACH_MARK) ?? [], suffixed: m[3] !== "",
+    start: m.index, end: m.index + m[0].length,
   }));
 }
 
@@ -43,6 +47,10 @@ function isSpoiled(text: string, start: number, last: Token): boolean {
     || (!last.suffixed && /^\p{L}/u.test(after))
     || (/\d/.test(text[start]) && /[.,]$/.test(before))
     || after.startsWith("%")
+    || CODE_BEFORE.test(before) || CODE_AFTER.test(after)
+    // A letter O typed or read where a zero belongs.
+    || /^[\s.,'’·]*o+(?!\p{L})/iu.test(after)
+    || (/\d/.test(text[start]) && /(?<!\p{L})o+[\s.,'’·]*$/iu.test(before))
     || MULTIPLIER.test(after);
 }
 
@@ -98,13 +106,6 @@ type Price = { amountMinor: number; currency: string | null; certain: boolean; i
 
 /** Reads a text that holds exactly one price or one range. Any other number in it means null. */
 export function parsePrice(text: string): Price | null {
-  const word = WORD_PRICE.exec(text);
-  if (word) {
-    const currency = word[1] ?? word[4];
-    const amountMinor = toMinor(word[2] ?? word[3], decimalsOf(currency));
-    return amountMinor === null ? null : { amountMinor, currency, certain: true, isRange: false };
-  }
-
   const tokens = tokenize(text);
   const [first, second] = tokens;
   // Two numbers are only allowed as the two ends of a range.
@@ -118,8 +119,11 @@ export function parsePrice(text: string): Price | null {
     return amountMinor === null ? null : { amountMinor, currency: null, certain: false, isRange: false };
   }
 
+  const last = second ?? first;
+  const onlyPrice = text.slice(first.start, last.end).trim() === text.trim();
+  if (!onlyPrice && marks.some(m => WORD_CODES.includes(m))) return null;
   const money = resolveCurrency(marks);
-  if (!money || isSpoiled(text, first.start, second ?? first)) return null;
+  if (!money || isSpoiled(text, first.start, last)) return null;
   const places = decimalsOf(money.currency);
   const low = toMinor(first.number, places);
   const high = second ? toMinor(second.number, places) : null;

@@ -98,8 +98,22 @@ describe("only one price, with nothing that could change it", () => {
       expect(parsePrice(`${code} 5 now`)).toBeNull();
     });
 
-  test("a word that is also a code doesn't change a marked price", () =>
-    expect(parsePrice("₦9,800 TOP")).toEqual(price(980000, "NGN", true)));
+  // COP is written without cents, so 12,500 pesos is 12500.
+  test.each(["$12.500 COP", "COP $12.500", "COP 12.500", "$12.500COP", "COP$12.500"])("%s is in pesos", t =>
+    expect(parsePrice(t)).toEqual(price(12500, "COP", true)));
+
+  test("a range in a word code", () =>
+    expect(parsePrice("TRY 100-200")).toEqual(price(10000, "TRY", true, true)));
+
+  test.each([
+    "$12.500 COP total", "total COP $12.500", "₦9,800 TOP", "$12.500 (COP)", "COP: $12.500", "$5 (CAD)", "₦500 ₦600",
+  ])("a visible code or mark in %j is not ignored", t => expect(parsePrice(t)).toBeNull());
+
+  test.each(["₦9 OOO", "₦9 ooo", "₦9 O", "₦9OOO", "₦9,OOO", "₦9 OOO total", "9 OOO ₦", "OOO 500 €", "o 500 €"])(
+    "letter O in place of zero in %j", t => expect(parsePrice(t)).toBeNull());
+
+  test.each(["₦9,800 only", "₦9,800 off-peak"])("%s still reads", t =>
+    expect(parsePrice(t)).toEqual(price(980000, "NGN", true)));
 
   test.each([["₦12,345.67", "NGN"], ["1.234,56 €", "EUR"]])(
     "%s broken up anywhere is read whole or not at all", (text, currency) => {
