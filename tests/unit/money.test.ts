@@ -23,7 +23,7 @@ describe("parsePrice", () => {
     ["GH₵5", "GHS"], ["KSh 5", "KES"], ["₹5", "INR"], ["5 CHF", "CHF"], ["$5 CAD", "CAD"],
   ])("%s names one currency", (t, currency) => expect(parsePrice(t)).toEqual(price(500, currency, true)));
 
-  test.each(["₦9,800 total", "Total: ₦9,800.", "2 nights ₦9,800", "₦9,800 · 3 min away", "₦9 800", "₦9\u00a0800", "₦9\u202f800", "₦9'800", "₦9.800"])(
+  test.each(["₦9,800 total", "Total: ₦9,800.", "₦9,800/night", "₦9,800 min fare", "₦9 800", "₦9\u00a0800", "₦9\u202f800", "₦9'800", "₦9.800"])(
     "words and thousands marks in %j", t => expect(parsePrice(t)).toEqual(price(980000, "NGN", true)));
 
   test("a 3-decimal currency reads a final dot and 3 digits as decimals", () => {
@@ -38,6 +38,7 @@ describe("parsePrice", () => {
 
   test.each([
     "2 nights", "3 min", "9800 total",
+    "2 nights ₦9,800", "₦9,800 · 3 min away", "1.234,56 € 2 nights",
     "₦12,000 ₦9,800", "₦9,800 12,000", "$5 or €4", "€5 USD", "₦2,500 - ₦2,000", "₦2,000 - $2,500",
     "₦0", "0", "-₦500", "- ₦500", "₦-500", "-9800", "₦99,999,999,999,999,999",
     "₦9,80,0", "₦98,00.000", "1,234,56 €", "₦0,500", "₦9.8", "₦9,8000", "9800.5", "¥12.50",
@@ -73,6 +74,45 @@ describe("more one-currency marks", () => {
 
   test.each(["5 kr", "kr 5", "UberR85", "85 R", "85R", "ZR85", "NC$5"])("%j is not guessed at", t =>
     expect(parsePrice(t)).toBeNull());
+});
+
+describe("only one price, with nothing that could change it", () => {
+  test.each([
+    "₦9, 800", "₦9. 800", "₦9 ,800", "₦9, 800 total", "₦9  800", "₦9\n800", "₦9\t800", "₦9 80", "₦9 8000", "₦9·800",
+    "£24. 90", "£24 90", "£24·90", "€12 50", "₦ 1 234 5", "9, 800 ₦", "12. 50 €",
+    "₦12000 9800", "₦9,800 was 12000", "₦9８00",
+    "₦98OO", "₦9.8k", "₦2,500pp", "$12-15k",
+    "₦2 million", "₦2 m", "₦2 K", "₦2 b", "₦2 BN", "₦2 Thousand", "₦2 billion", "₦2 lakh", "₹2 crore", "2 NGN million",
+    "ALL 3 ROOMS", "TOP 10 pick",
+  ])("%j is not guessed at", t => expect(parsePrice(t)).toBeNull());
+
+  test.each([["25zł", 2500, "PLN"], ["9800NGN", 980000, "NGN"]])("%s reads", (t, amountMinor, currency) =>
+    expect(parsePrice(t)).toEqual(price(amountMinor, currency, true)));
+
+  // ALL, COP and SOS are written without cents.
+  test.each([
+    ["ALL", 5], ["TOP", 500], ["TRY", 500], ["CUP", 500], ["COP", 5], ["MOP", 500], ["GEL", 500], ["PEN", 500], ["SOS", 5],
+  ])("%s counts only as the whole text with a number", (code, amountMinor) => {
+      expect(parsePrice(`${code} 5`)).toEqual(price(amountMinor, code, true));
+      expect(parsePrice(` 5 ${code} `)).toEqual(price(amountMinor, code, true));
+      expect(parsePrice(`${code} 5 now`)).toBeNull();
+    });
+
+  test("a word that is also a code doesn't change a marked price", () =>
+    expect(parsePrice("₦9,800 TOP")).toEqual(price(980000, "NGN", true)));
+
+  test.each([["₦12,345.67", "NGN"], ["1.234,56 €", "EUR"]])(
+    "%s broken up anywhere is read whole or not at all", (text, currency) => {
+      const whole = parsePrice(text);
+      expect(whole?.currency).toBe(currency);
+      const broken = [" ", "  ", "\n", "·"].flatMap(gap =>
+        Array.from({ length: text.length + 1 }, (_, at) => text.slice(0, at) + gap + text.slice(at)));
+      const misread = broken.filter(t => {
+        const read = parsePrice(t);
+        return read !== null && JSON.stringify(read) !== JSON.stringify(whole);
+      });
+      expect(misread).toEqual([]);
+    });
 });
 
 describe("formatPrice", () => {

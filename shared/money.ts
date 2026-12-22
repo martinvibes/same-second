@@ -7,50 +7,43 @@ const SYMBOLS: Record<string, string> = {
   "₺": "TRY", "₫": "VND", "฿": "THB", "₱": "PHP", "₩": "KRW", "₪": "ILS", "₴": "UAH", R: "ZAR",
 };
 const AMBIGUOUS = ["$", "¥"]; // used by more than one currency
-const CODES = new Set(Intl.supportedValuesOf("currency"));
+// Codes that are also English words. They count only when the whole text is the code and a number.
+const WORD_CODES = ["ALL", "TOP", "TRY", "CUP", "COP", "MOP", "GEL", "PEN", "SOS"];
+const CODES = Intl.supportedValuesOf("currency").filter(c => !WORD_CODES.includes(c));
 
 // Longest first, so "R$" wins over "R" and "CN¥" over "¥". "R" is added separately below.
 const symbols = Object.keys(SYMBOLS).filter(s => s !== "R").sort((a, b) => b.length - a.length)
   .map(s => s.replaceAll("$", "\\$")).join("|");
-const MARK = `${symbols}|(?<![A-Za-z])(?:${[...CODES].join("|")})(?![A-Za-z])`;
+const MARK = `${symbols}|(?<![A-Za-z])(?:${CODES.join("|")})(?![A-Za-z])`;
 // "R" counts only when it stands alone before a number.
 const PREFIX = String.raw`${MARK}|(?<![\p{L}\p{N}])R(?=\s*\d)`;
 // A space only separates thousands when exactly 3 digits follow it.
 const NUMBER = String.raw`\d+(?:[.,'’]\d+|[ \u00a0\u202f]\d{3}(?!\d))*`;
-// A mark after a number is not taken if another number follows it.
-const TOKEN = new RegExp(String.raw`(?:(${PREFIX})\s*)?(${NUMBER})(?:\s*(${MARK})(?!\s*\d))?`, "gu");
+const TOKEN = new RegExp(String.raw`(?:(${PREFIX})\s*)?(${NUMBER})(?:\s*(${MARK}))?`, "gu");
+const WORD = WORD_CODES.join("|");
+const WORD_PRICE = new RegExp(String.raw`^\s*(?:(${WORD})\s*(${NUMBER})|(${NUMBER})\s*(${WORD}))\s*$`);
 
-type Token = { number: string; marks: string[]; start: number; end: number };
-type Found = { first: Token; second?: Token };
+type Token = { number: string; marks: string[]; suffixed: boolean; start: number; end: number };
 
 function tokenize(text: string): Token[] {
   return [...text.matchAll(TOKEN)].map(m => ({
-    number: m[2], marks: [m[1], m[3]].filter(Boolean), start: m.index, end: m.index + m[0].length,
+    number: m[2], marks: [m[1], m[3]].filter(Boolean), suffixed: Boolean(m[3]), start: m.index, end: m.index + m[0].length,
   }));
 }
 
-function joinRanges(text: string, tokens: Token[]): Found[] {
-  const found: Found[] = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const first = tokens[i];
-    const next = tokens[i + 1];
-    const isRange = next && /^\s*[-–]\s*$/.test(text.slice(first.end, next.start))
-      && first.marks.length + next.marks.length > 0;
-    found.push({ first, second: isRange ? next : undefined });
-    if (isRange) i++;
-  }
-  return found;
-}
+const MULTIPLIER = /^\s*(?:k|m|b|bn|thousand|million|billion|lakh|crore)(?!\p{L})/iu;
 
-/** A minus sign, an unknown currency prefix, a multiplier and the like change what the number means. */
-function isSpoiled(text: string, start: number, end: number): boolean {
+/** Whether anything around the price could change what it means. */
+function isSpoiled(text: string, start: number, last: Token): boolean {
   const before = text.slice(0, start);
-  const after = text.slice(end);
-  const startsWithDigit = /\d/.test(text[start]);
-  return /(?:^\s*[-–]\s*|[-–]|−\s*)$/.test(before)
-    || (!startsWithDigit && /\p{L}$/u.test(before))
-    || (startsWithDigit && /(?:[.,]|\d\s)$/.test(before))
-    || /^(?:%|:\d|(?:k|m|b|bn)(?![a-z]))/i.test(after);
+  const after = text.slice(last.end);
+  return /\p{N}/u.test(before + after)
+    // A minus sign, or a letter stuck to the price: an unknown currency prefix or a unit.
+    || /(?:^\s*[-–]\s*|[-–]|−\s*|\p{L})$/u.test(before)
+    || (!last.suffixed && /^\p{L}/u.test(after))
+    || (/\d/.test(text[start]) && /[.,]$/.test(before))
+    || after.startsWith("%")
+    || MULTIPLIER.test(after);
 }
 
 function symbolFits(symbol: string, currency: string): boolean {
@@ -101,24 +94,32 @@ function toMinor(number: string, places: number): number | null {
   return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
 
-export function parsePrice(text: string): { amountMinor: number; currency: string | null; certain: boolean; isRange: boolean } | null {
-  const found = joinRanges(text, tokenize(text));
-  const priced = found.filter(f => f.first.marks.length > 0 || f.second);
+type Price = { amountMinor: number; currency: string | null; certain: boolean; isRange: boolean };
 
-  if (priced.length === 0) {
+/** Reads a text that holds exactly one price or one range. Any other number in it means null. */
+export function parsePrice(text: string): Price | null {
+  const word = WORD_PRICE.exec(text);
+  if (word) {
+    const currency = word[1] ?? word[4];
+    const amountMinor = toMinor(word[2] ?? word[3], decimalsOf(currency));
+    return amountMinor === null ? null : { amountMinor, currency, certain: true, isRange: false };
+  }
+
+  const tokens = tokenize(text);
+  const [first, second] = tokens;
+  // Two numbers are only allowed as the two ends of a range.
+  if (!first || tokens.length > 2 || (second && !/^\s*[-–]\s*$/.test(text.slice(first.end, second.start)))) return null;
+  const marks = tokens.flatMap(t => t.marks);
+
+  if (marks.length === 0) {
     // A typed price: the whole text is one number, with no currency.
-    if (found.length !== 1 || found[0].first.number !== text.trim()) return null;
-    const amountMinor = toMinor(found[0].first.number, 2);
+    if (first.number !== text.trim()) return null;
+    const amountMinor = toMinor(first.number, 2);
     return amountMinor === null ? null : { amountMinor, currency: null, certain: false, isRange: false };
   }
 
-  // Another grouped number is probably a second price.
-  const looksLikeMoney = (f: Found) => /[.,'’ \u00a0\u202f]\d{3}/.test(f.first.number);
-  if (priced.length > 1 || found.some(f => f !== priced[0] && looksLikeMoney(f))) return null;
-
-  const { first, second } = priced[0];
-  const money = resolveCurrency([...first.marks, ...(second?.marks ?? [])]);
-  if (!money || isSpoiled(text, first.start, (second ?? first).end)) return null;
+  const money = resolveCurrency(marks);
+  if (!money || isSpoiled(text, first.start, second ?? first)) return null;
   const places = decimalsOf(money.currency);
   const low = toMinor(first.number, places);
   const high = second ? toMinor(second.number, places) : null;
