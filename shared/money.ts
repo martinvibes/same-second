@@ -109,17 +109,21 @@ function toMinor(number: string, places: number): number | null {
 
 type Price = { amountMinor: number; currency: string | null; certain: boolean; isRange: boolean };
 
-/** Reads a text that holds exactly one price or one range. Any other number in it means null. */
-export function parsePrice(text: string): Price | null {
+/**
+ * Reads a text that holds exactly one price or one range. Any other number in it means null.
+ * With a `known` currency code, the text is read in that currency, and null means they don't fit.
+ */
+export function parsePrice(text: string, known?: string): Price | null {
+  if (known && !Intl.supportedValuesOf("currency").includes(known)) return null;
   const tokens = tokenize(text);
   const [first, second] = tokens;
   // Two numbers are only allowed as the two ends of a range.
   if (!first || tokens.length > 2 || (second && !/^\s*[-–]\s*$/.test(text.slice(first.end, second.start)))) return null;
   const marks = tokens.flatMap(t => t.marks);
+  // With no currency mark, the whole text has to be one number.
+  if (marks.length === 0 && first.number !== text.trim()) return null;
 
-  if (marks.length === 0) {
-    // A typed price: the whole text is one number, with no currency.
-    if (first.number !== text.trim()) return null;
+  if (marks.length === 0 && !known) {
     const amountMinor = toMinor(first.number, 2);
     return amountMinor === null ? null : { amountMinor, currency: null, certain: false, isRange: false };
   }
@@ -127,7 +131,7 @@ export function parsePrice(text: string): Price | null {
   const last = second ?? first;
   const onlyPrice = text.slice(first.start, last.end).trim() === text.trim();
   if (!onlyPrice && marks.some(m => WORD_CODES.includes(m))) return null;
-  const money = resolveCurrency(marks);
+  const money = resolveCurrency(known ? [...marks, known] : marks);
   if (!money || isSpoiled(text, first.start, last)) return null;
   const places = decimalsOf(money.currency);
   const low = toMinor(first.number, places);

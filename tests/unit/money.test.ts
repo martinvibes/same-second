@@ -189,3 +189,24 @@ describe("splitFare", () => {
     "no split for %d, %d", (t, n) => expect(splitFare(t, n, "NGN")).toBeNull());
   test("the booker never pays less than nothing", () => expect(splitFare(300, 8, "NGN")).toBeNull());
 });
+
+describe("parsePrice with a currency the owner gave", () => {
+  test.each([
+    ["1200", "JPY", 1200], ["1200", "NGN", 120000], ["0.500", "KWD", 500],
+    ["$1.200", "CLP", 1200], ["$24.90", "CAD", 2490], ["₦9,800", "NGN", 980000],
+  ])("reads %s as %s", (text, currency, amountMinor) => {
+    expect(parsePrice(text, currency)).toEqual({ amountMinor, currency, certain: true, isRange: false });
+  });
+
+  test.each([
+    ["₦9,800", "USD"], ["$24.90", "NGN"], ["about 1200", "JPY"], ["1200 each", "JPY"],
+    ["1200-1300", "JPY"], ["abc", "USD"],
+  ])("gives nothing for %s as %s", (text, currency) => {
+    expect(parsePrice(text, currency)).toBeNull();
+  });
+
+  test("every mark in the text has to fit the given currency", () => {
+    expect(parsePrice("$24 today", "TRY")).toBeNull(); // "$" isn't lira
+    expect(parsePrice("Fare ₺24", "TRY")).toMatchObject({ amountMinor: 2400, currency: "TRY" });
+  });
+});

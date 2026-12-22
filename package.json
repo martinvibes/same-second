@@ -18,15 +18,18 @@
   },
   "dependencies": {
     "@convex-dev/aggregate": "0.4.2",
+    "@convex-dev/ai-sdk-provider": "0.3.1",
     "@convex-dev/presence": "0.4.1",
     "@convex-dev/rate-limiter": "0.5.0",
     "@convex-dev/static-hosting": "0.2.2",
     "@convex-dev/workpool": "0.5.1",
+    "ai": "7.1.18",
     "convex": "1.52.0",
     "convex-helpers": "0.1.140",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "wouter": "3.13.0"
+    "wouter": "3.13.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@edge-runtime/vm": "5.0.0",

@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as limits from "../limits.js";
+import type * as reader from "../reader.js";
 import type * as verdict from "../verdict.js";
 
 import type {
@@ -17,6 +19,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  limits: typeof limits;
+  reader: typeof reader;
   verdict: typeof verdict;
 }>;
 

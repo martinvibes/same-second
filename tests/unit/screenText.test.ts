@@ -1,0 +1,75 @@
+import { describe, expect, test } from "vitest";
+import { readDate, readGuests, readTaxes, sameName, sameOption } from "../../shared/screenText";
+
+describe("names", () => {
+  test("ignores case, spaces and punctuation in any alphabet", () => {
+    expect(sameName("Lekki Phase 1", "lekki phase-1")).toBe(true);
+    expect(sameName("Отель «Мир»", "отель мир")).toBe(true);
+    expect(sameName("Lekki Phase 1", "Lekki Phase 2")).toBe(false);
+  });
+
+  test("never matches on nothing", () => expect(sameName("—", "...")).toBe(false));
+
+  test.each(["Uber X", "UberX", "X"])("%s is UberX in the Uber app", name => {
+    expect(sameOption(name, "UberX", "Uber")).toBe(true);
+    expect(sameOption("UberX", name, "Uber")).toBe(true);
+  });
+
+  test("keeps different ride types apart", () => {
+    expect(sameOption("Comfort", "UberX", "Uber")).toBe(false);
+    expect(sameOption("UberXL", "UberX", "Uber")).toBe(false);
+  });
+});
+
+describe("readDate", () => {
+  test.each([
+    ["28 Dec", { month: 12, day: 28, year: null }],
+    ["28 December 2026", { month: 12, day: 28, year: 2026 }],
+    ["Dec 28", { month: 12, day: 28, year: null }],
+    ["December 28, 2026", { month: 12, day: 28, year: 2026 }],
+    ["Mon, 28 Dec", { month: 12, day: 28, year: null }],
+    ["Monday, December 28th, 2026", { month: 12, day: 28, year: 2026 }],
+    ["2026-12-28", { month: 12, day: 28, year: 2026 }],
+    ["28/12/2026", { month: 12, day: 28, year: 2026 }],
+    ["12/28/2026", { month: 12, day: 28, year: 2026 }],
+    ["05.05.2026", { month: 5, day: 5, year: 2026 }],
+    ["29 Feb", { month: 2, day: 29, year: null }],
+  ])("reads %s", (text, date) => expect(readDate(text)).toEqual(date));
+
+  test.each([
+    "03/04", "03/04/2026", "31 Feb", "29 Feb 2027", "2026-13-01", "28 Decem", "Dec", "tomorrow",
+    "28 Dec - 30 Dec", "28/12/26",
+  ])("can't read %s", text => expect(readDate(text)).toBeNull());
+});
+
+describe("readGuests", () => {
+  test.each([
+    ["2 guests", 2], ["1 guest", 1], ["2 adults", 2], ["2 adults · 1 child", 3], ["2 adults, 0 children", 2],
+    ["1 room,2 adults", 2],
+    ["1 room · 2 adults · 2 children", 4], ["2 guests, 1 room, 3 nights", 2], ["1 room for 2 adults", 2],
+  ])("reads %s", (text, count) => expect(readGuests(text)).toBe(count));
+
+  test.each([
+    "1 room", "2 children", "0 guests", "two adults", "1-2 guests", "2.5 guests", "2 adults, 1 infant",
+    "3 guests (2 adults)", "3 guests, 2 adults", "2 adults 2 adults", "2 guests max",
+  ])("can't read %s", text => expect(readGuests(text)).toBeNull());
+});
+
+describe("readTaxes", () => {
+  test.each([
+    "Includes taxes and fees", "Including all taxes", "Includes fees and taxes", "Taxes and fees included",
+    "VAT included", "+ Free cancellation · Includes taxes", "Includes fees plus taxes", "Price incl. VAT", "Inclusive of all taxes",
+  ])("%s is included", text => expect(readTaxes(text)).toBe("included"));
+
+  test.each([
+    "+₦12,000 taxes and fees", "+ NGN 12,000 taxes and fees", "+ taxes and fees", "₦5,000 plus taxes",
+    "+US$12 taxes and fees", "+₦12,000 in taxes", "+ fees and taxes", "Room + ₦500 tax",
+    "Excluding taxes", "Excl. VAT", "Excludes taxes and fees", "Taxes not included", "Taxes and fees are not included",
+    "Does not include taxes", "Doesn’t include taxes", "Not including taxes", "Before taxes", "Taxes extra",
+  ])("%s is excluded", text => expect(readTaxes(text)).toBe("excluded"));
+
+  test.each([
+    null, "", "Free cancellation", "Includes breakfast", "Taxes may apply", "May include taxes",
+    "Includes taxes. Breakfast not included",
+  ])("%s is not shown", text => expect(readTaxes(text)).toBe("not_shown"));
+});

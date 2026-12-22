@@ -29,3 +29,11 @@ export type Verdict = {
   onTheirWord: Field[]; basisUnknown: boolean; clockRange: [string, string] | null;
   publishable: boolean;
 };
+
+// What was copied off one screenshot: text exactly as written, or null if it isn't on the screen.
+export type RawReading = {
+  isPriceScreen: boolean; appName: string | null;
+  offers: { option: string | null; priceText: string | null }[];
+  hotelName: string | null; checkIn: string | null; checkOut: string | null; guests: string | null;
+  from: string | null; to: string | null; taxes: string | null; clock: string | null; labels: string[];
+};
