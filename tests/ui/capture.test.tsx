@@ -15,6 +15,7 @@ vi.mock("../../src/room/TypePrice", async () => (await import("./room")).standIn
 
 const RETRY = "That didn’t go through. Try again.";
 const upload = vi.fn<typeof fetch>();
+const ARRIVED = () => Response.json({ ok: true });
 
 beforeEach(() => {
   vi.useFakeTimers({ now: GO });
@@ -29,8 +30,7 @@ beforeEach(() => {
   vi.mocked(shrinkImage).mockImplementation(async (file) => new Blob([file], { type: "image/jpeg" }));
   let attempt = 0;
   answers("capture:begin", async () => ({ entryId: "entry1", attempt: ++attempt, uploadUrl: `https://test.invalid/${attempt}` }));
-  upload.mockImplementation(async () => Response.json({ storageId: "picture1" }));
-  answers("capture:finish", { ok: true });
+  upload.mockImplementation(async () => ARRIVED());
 });
 afterEach(() => {
   cleanup();
@@ -141,15 +141,23 @@ describe("the 90 seconds", () => {
 });
 
 describe("sending a screenshot", () => {
-  test("shrinks it, says it's coming, uploads it and says it's there", async () => {
+  test("shrinks it, says it's coming and uploads it", async () => {
     await open(nothingYet);
     await choose();
     expect(server.calls["capture:begin"]).toHaveBeenCalledExactlyOnceWith(seat());
     const [url, options] = upload.mock.calls[0]!;
     expect(url).toBe("https://test.invalid/1");
     expect(options).toMatchObject({ method: "POST", headers: { "Content-Type": "image/jpeg" } });
-    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(
-      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, storageId: "picture1" });
+    expect(options!.body).toBe(await vi.mocked(shrinkImage).mock.results[0]!.value);
+  });
+
+  test("the answer to the upload can come before the round says so, and the screen stays where it is", async () => {
+    await open(nothingYet);
+    await choose();
+    await change(sent);
+    expect(heading()).toBe("Reading your screenshot. Waiting for Ben.");
+    await change(playing(["sent", "waiting"], { status: "reading" }));
+    expect(heading()).toBe("Reading your screenshot. Waiting for Ben.");
   });
 
   test("the button says so from the first moment, then the screen changes", async () => {
@@ -167,8 +175,8 @@ describe("sending a screenshot", () => {
     ["the first call never arrives", () => server.calls["capture:begin"]!.mockRejectedValueOnce(new Error("offline")), RETRY],
     ["the upload is refused", () => upload.mockResolvedValueOnce(Response.json({ code: "Busy" }, { status: 500 })), RETRY],
     ["the upload breaks", () => upload.mockRejectedValueOnce(new TypeError("offline")), RETRY],
-    ["the server didn't get it", () => server.calls["capture:finish"]!.mockResolvedValueOnce({ problem: "Not here." }), "Not here."],
-    ["the last call never arrives", () => server.calls["capture:finish"]!.mockRejectedValueOnce(new Error("offline")), RETRY],
+    ["the server turns it away", () => upload.mockResolvedValueOnce(Response.json({ problem: "Not here." }, { status: 400 })), "Not here."],
+    ["the answer can't be read", () => upload.mockResolvedValueOnce(new Response("")), RETRY],
   ])("when %s it says so, and another can be sent", async (_, goWrong, sentence) => {
     goWrong();
     await open(nothingYet);
@@ -177,12 +185,13 @@ describe("sending a screenshot", () => {
     expect(button("Choose your screenshot")).not.toBeNull();
     await choose();
     expect(problem()).toBeUndefined();
-    expect(server.calls["capture:finish"]).toHaveBeenLastCalledWith(expect.objectContaining({ storageId: "picture1" }));
+    expect(upload).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/test\.invalid\/[12]$/), expect.anything());
   });
 
   test.each([
     ["a failure", new Response("", { status: 500 })],
-    ["a success", Response.json({ storageId: "picture1" })],
+    ["a refusal", Response.json({ problem: "Not here." }, { status: 403 })],
+    ["a success", ARRIVED()],
   ])("a second picture replaces the first, and %s that arrives late for the first changes nothing", async (_, late) => {
     const [first, second] = [later<Response>(), later<Response>()];
     upload.mockReturnValueOnce(first.answer).mockReturnValueOnce(second.answer);
@@ -197,10 +206,10 @@ describe("sending a screenshot", () => {
     expect(problem()).toBeUndefined();
     expect(heading()).toBe("Reading your screenshot. Waiting for Ben."); // still sending the second
 
-    second.arrive(Response.json({ storageId: "picture2" }));
+    second.arrive(ARRIVED());
     await settle();
-    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(
-      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 2, storageId: "picture2" });
+    expect(upload.mock.calls.map(([url]) => url)).toEqual(["https://test.invalid/1", "https://test.invalid/2"]);
+    expect(problem()).toBeUndefined();
   });
 
   test("a second file that isn't a picture is refused, and the first still gets there", async () => {
@@ -215,10 +224,10 @@ describe("sending a screenshot", () => {
     expect(heading()).toBe("Reading your screenshot. Waiting for Ben.");
     expect(upload.mock.calls[0]![1]!.signal!.aborted).toBe(false);
 
-    first.arrive(Response.json({ storageId: "picture1" }));
+    first.arrive(ARRIVED());
     await settle();
-    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(
-      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, storageId: "picture1" });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(heading()).toBe("Reading your screenshot. Waiting for Ben.");
   });
 
   test("a first one that comes back as no price screen is newer news than a second file that was refused", async () => {
@@ -239,7 +248,7 @@ describe("sending a screenshot", () => {
 
   test("the server's own reason for turning a picture away isn't lost to the general one", async () => {
     // The answer and the new state of things arrive together, and the answer is handled first.
-    answers("capture:finish", { problem: "That picture is too big." });
+    upload.mockResolvedValueOnce(Response.json({ problem: "That picture is too big." }, { status: 413 }));
     await open(nothingYet);
     await choose();
     await change(playing(["waiting", "waiting"], { status: "retake" }));
@@ -275,9 +284,10 @@ describe("sending a screenshot", () => {
     await choose(file("two.png"));
     expect(shrinkImage).toHaveBeenCalledTimes(1);
     expect(problem()).toBe("The 90 seconds are up. Your earlier screenshot still counts.");
-    first.arrive(Response.json({ storageId: "picture1" }));
+    first.arrive(ARRIVED());
     await settle();
-    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attempt: 1 }));
+    expect(upload).toHaveBeenCalledOnce();
+    expect(upload.mock.calls[0]![1]!.signal!.aborted).toBe(false);
   });
 
   test("a picker answered after the time is up, with nothing sent before, says so for 8 seconds", async () => {
@@ -315,7 +325,7 @@ describe("sending a screenshot", () => {
   });
 
   test("what the server says about a refused picture is shown, not that it isn't a price screen", async () => {
-    answers("capture:finish", { problem: "That picture is too big." });
+    upload.mockResolvedValueOnce(Response.json({ problem: "That picture is too big." }, { status: 413 }));
     await open(nothingYet);
     await choose();
     await change(playing(["waiting", "waiting"], { status: "retake" }));

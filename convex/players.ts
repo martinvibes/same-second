@@ -24,6 +24,15 @@ export function newestRoom(ctx: QueryCtx, code: string) {
   return ctx.db.query("rooms").withIndex("by_code", q => q.eq("code", code)).order("desc").first();
 }
 
+export async function freeCode(ctx: QueryCtx): Promise<string | null> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const code = String(Math.floor(Math.random() * 10_000)).padStart(4, "0");
+    const room = await newestRoom(ctx, code);
+    if (!room || room.expiresAt <= Date.now()) return code;
+  }
+  return null;
+}
+
 export function findPlayer(ctx: QueryCtx, roomId: Id<"rooms">, keyHash: string) {
   return ctx.db.query("players").withIndex("by_room_key", q => q.eq("roomId", roomId).eq("keyHash", keyHash)).unique();
 }
@@ -41,10 +50,12 @@ export async function requirePlayer(ctx: QueryCtx, code: string, playerKey: stri
   return found;
 }
 
-export async function roomPlayers(ctx: QueryCtx, roomId: Id<"rooms">) {
-  const all = await ctx.db.query("players").withIndex("by_room", q => q.eq("roomId", roomId)).collect();
-  return all.filter(p => !p.removed);
-}
+/** Everyone who was ever in it, those the host removed included. */
+export const everyone = (ctx: QueryCtx, roomId: Id<"rooms">) =>
+  ctx.db.query("players").withIndex("by_room", q => q.eq("roomId", roomId)).collect();
+
+export const roomPlayers = async (ctx: QueryCtx, roomId: Id<"rooms">) =>
+  (await everyone(ctx, roomId)).filter(p => !p.removed);
 
 export const NO_NICKNAME = { problem: "Type a nickname." };
 

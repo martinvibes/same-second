@@ -18,28 +18,22 @@ function checkTimeZone(minutes: number) {
   if (!Number.isInteger(minutes) || minutes < -720 || minutes > 840) throw new ConvexError("Impossible time zone");
 }
 
-async function freeCode(ctx: MutationCtx): Promise<string | null> {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const code = String(Math.floor(Math.random() * 10_000)).padStart(4, "0");
-    const room = await players.newestRoom(ctx, code);
-    if (!room || room.expiresAt <= Date.now()) return code;
-  }
-  return null;
-}
-
-const opening = { target, isSample: v.boolean(), ...who };
+const opening = { target, ...who };
 
 /** Also used by samples.ts, which chooses the target itself. */
-export async function openRoom(ctx: MutationCtx, { isSample, playerKey, ...args }: ObjectType<typeof opening>) {
+export async function openRoom(ctx: MutationCtx, { playerKey, ...args }: ObjectType<typeof opening>) {
   const keyHash = await players.hashKey(playerKey);
   checkTimeZone(args.tzOffsetMin);
   const checked = cleanTarget(args.target, new Date().toISOString().slice(0, 10));
   if ("problem" in checked) return checked;
   const nickname = players.cleanNickname(args.nickname);
   if (!nickname) return players.NO_NICKNAME;
-  const code = await freeCode(ctx);
+  const code = await players.freeCode(ctx);
   if (!code) return { problem: "Every code is in use. Try again in a minute." };
   if (!(await limits.spend(ctx, "createRoom", keyHash))) return limits.TOO_MANY_ROOMS;
+  // By its link, and not by the browser's word: a round on one of our own hotels is never counted.
+  const url = checked.target.kind === "hotel" && checked.target.url;
+  const isSample = !!url && !!await ctx.db.query("samples").withIndex("by_url", q => q.eq("url", url)).unique();
   const hostSince = Date.now();
   const expiresAt = hostSince + limits.ROOM_LIFE_MS;
   const roomId = await ctx.db.insert("rooms", { code, target: checked.target, isSample, hostSince, expiresAt });

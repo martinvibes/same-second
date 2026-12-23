@@ -35,7 +35,7 @@ Those took an organised study. This takes two minutes and any group of friends. 
 2. Each person has 90 seconds to send a picture of their price. An AI copies the text off it and does nothing else.
 3. Only you see what was read from your screen. You confirm it or correct it.
 4. Plain, tested code decides. Another ride type, other dates, another currency or tax shown differently means "we can't compare these", not a made-up gap.
-5. The server releases every price in one step, so nobody can look early. Until then other devices are sent only that a price is in.
+5. The server releases every price in one step, once all of them are locked in or time is up, so nobody can look early. Until then other devices are sent only that a price is in.
 
 No robots visit any shop. Every price comes from a person's own screen.
 
@@ -47,19 +47,22 @@ The whole backend is Convex. There is no other server.
 |---|---|---|
 | Live queries | Every screen in a room follows the same round without asking | [roundView.ts](convex/roundView.ts) |
 | Mutations | A price locks in, or the round closes, exactly once, however many people press at the same moment | [capture.ts](convex/capture.ts), [settle.ts](convex/settle.ts) |
-| Scheduled functions | GO, the end of the 90 seconds and the flip happen on time even if every browser is closed | [rounds.ts](convex/rounds.ts) |
+| Server time | GO and the flip are moments on the server's clock, sent ahead, that every screen follows | [time.ts](convex/time.ts), [settle.ts](convex/settle.ts) |
+| Scheduled functions | The round's deadlines are kept even if every browser is closed | [rounds.ts](convex/rounds.ts) |
+| HTTP action | Takes in a screenshot: one picture for one ticket, PNG, JPEG or WebP, 2 MB at most | [arrival.ts](convex/arrival.ts) |
 | File storage | Holds a screenshot until it's deleted, an hour after the round | [picture.ts](convex/picture.ts) |
 | AI Gateway | Reads the screenshot, with zero data retention asked for | [reader.ts](convex/reader.ts) |
 | Presence | Shows who is really in the room, and lets someone take over when the host leaves | [presence.ts](convex/presence.ts) |
 | Workpool | Reads up to 12 screenshots at once, tries twice, then lets you type | [reading.ts](convex/reading.ts) |
-| Rate limiter | Stops code guessing, and caps AI spending at $5 a day | [limits.ts](convex/limits.ts), [budget.ts](convex/budget.ts) |
+| Rate limiter | Stops code guessing, and holds any one network address to $1 of AI a day | [buckets.ts](convex/buckets.ts) |
+| A table of our own | Adds up what the AI costs, and stops at $5 a day for everyone together | [budget.ts](convex/budget.ts) |
 | Aggregate | Counts the rounds people agreed to publish | [publish.ts](convex/publish.ts) |
 | Static hosting | Serves the website from the same deployment | [convex.config.ts](convex/convex.config.ts) |
 
 ## What we measured
 
 - **The price rules.** We ran them on the data Consumer Reports released from its 2025 Instacart study, and got 69 of 96 items with more than one price and an average gap of 11.8%. They published 74% and 13%. The `/proof` page shows both and why they differ. Run it yourself with `npm run proof`.
-- **The secret.** Two real browsers play a whole round in our tests while every message to one of them is recorded. The other's price is not in any message before the flip ([round.spec.ts](tests/e2e/round.spec.ts)).
+- **The secret.** Two real browsers play a whole round in our tests while every message to one of them is recorded. The other's price is in no message until every price is locked in ([round.spec.ts](tests/e2e/round.spec.ts)).
 - **The timing.** In that test, on one computer, GO and the flip reach both browsers within 250 ms of each other.
 
 ## What it can't do
@@ -81,5 +84,7 @@ npm run e2e        # two real browsers play a round (needs Chrome)
 ```
 
 Without a Convex account, `CONVEX_AGENT_MODE=anonymous npm run dev` runs the backend on your own computer. The AI reader needs a Convex cloud deployment; without it, prices are typed.
+
+Optional: `npx convex env set ADDRESS_SECRET <long random text>` mixes a secret into the hashes of network addresses that limits are counted by, so nobody who sees a hash can work out the address.
 
 Built for [Build Break](https://buildbreak.sh). The build log is in [hackathon.md](hackathon.md). MIT licence.

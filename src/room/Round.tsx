@@ -37,7 +37,8 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   useSoundAt(round?.goAt ?? null, "go");
   useSoundAt(round?.revealAt ?? null, "flip");
   const mine = round?.mine;
-  const { send, sending, problem, shot } = useSend(seat, mine?.status === "retake" ? mine.attempt : null);
+  const { send, sending: uploading, arrived, problem, shot } = useSend(seat, mine?.status === "retake" ? mine.attempt : null);
+  const sending = uploading || (mine?.status === "sending" && mine.attempt === arrived);
   const [typing, setTyping] = useState(false);
   const [late, setLate] = useState<string | null>(null); // said to someone whose picture came after the end
   const picker = useRef<HTMLInputElement>(null);

@@ -36,7 +36,7 @@ export function Proof() {
 
         <h2>Our price check, on real published prices</h2>
         <p>
-          We ran this app's price code on real prices that Consumer Reports, a US consumer group, released. They come from
+          We ran this app’s price code on real prices that Consumer Reports, a US consumer group, released. They come from
           a {month(published.testedFrom)} study of the grocery shopping app Instacart by Consumer Reports, Groundwork
           Collaborative and More Perfect Union. Volunteers looked up the same groceries at the same time.
         </p>
@@ -64,12 +64,12 @@ export function Proof() {
           We ran this on {day(prices.checkedOn)}.{" "}
           {prices.unreadableCells === 0
             ? "Our code could read every price in the files."
-            : `Price entries our code couldn't read, and left out: ${prices.unreadableCells}.`}
+            : `Price entries our code couldn’t read, and left out: ${prices.unreadableCells}.`}
         </p>
         <p>
-          We don't expect an exact match. Our average gap is {prices.averageGapPct}% and theirs is{" "}
-          {published.averageGapPct}%, and we don't know for certain why. Consumer Reports left {published.entriesLeftOut}{" "}
-          people's entries out of the public files so that nobody can be identified, which could be one reason. Another
+          We don’t expect an exact match. Our average gap is {prices.averageGapPct}% and theirs is{" "}
+          {published.averageGapPct}%, and we don’t know for certain why. Consumer Reports left {published.entriesLeftOut}{" "}
+          people’s entries out of the public files so that nobody can be identified, which could be one reason. Another
           could be how we count: we only count an item if at least {prices.minPrices} prices were recorded for it.
         </p>
         <p>
@@ -85,10 +85,10 @@ export function Proof() {
 
         <h2>Reading screenshots</h2>
         {reader === null && (
-          <p>We haven't measured this yet. The results will go here once we've run it on real screenshots.</p>
+          <p>We haven’t measured this yet. The results will go here once we’ve run it on real screenshots.</p>
         )}
 
-        <h2>What we can't tell you</h2>
+        <h2>What we can’t tell you</h2>
         <ul>
           <li>Why two people were shown different prices.</li>
           <li>Whether it will happen again.</li>

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import type { Target } from "../../shared/types";
 import { good, key, START, type T } from "./game";
 import { initTest } from "./setup";
 
@@ -73,6 +74,23 @@ test("the browser has no say in whether it counts", async () => {
   const t = initTest();
   const sampleId = await add(t);
   await expect(t.mutation(api.samples.open, { sampleId, ...me(), isSample: false } as never)).rejects.toThrow("isSample");
+  const target: Target = { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" };
+  await expect(t.mutation(api.rooms.create, { target, ...me(), isSample: false } as never)).rejects.toThrow("isSample");
+});
+
+test.each([
+  ["the same link", url, true],
+  ["the same link with what a phone adds to it", `${url}?aid=1&label=x`, true],
+  ["another hotel", "https://www.booking.com/hotel/xx/test-two.html", false],
+])("a room someone makes themselves, on %s", async (_, link, isSample) => {
+  const t = initTest();
+  await add(t, { lastSeenAt: START - 30 * DAY }); // off the list by now, and still one of ours
+  const target: Target = {
+    kind: "hotel", app: "booking", appName: "Booking.com", url: link, hotelName: "My own name for it", option: "Suite",
+    checkIn: "2027-02-01", checkOut: "2027-02-03", guests: 1,
+  };
+  const { code } = good(await t.mutation(api.rooms.create, { target, ...me() }));
+  expect(await t.query(api.rooms.view, { code, playerKey: key(1) })).toMatchObject({ isSample });
 });
 
 test("the dates roll forward by themselves", async () => {

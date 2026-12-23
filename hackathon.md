@@ -153,8 +153,9 @@ countdown, sending or typing a price, checking what was read, and the reveal
 with who to book with, a fair split and running it again (`src/pages/`,
 `src/room/`). "Start a round" on the home page now really starts one. Two real
 browsers play a whole round in a test while every message to one of them is
-recorded: the other's price is in none of them before the flip, and GO and the
-flip reach both within 250 ms on one computer (`tests/e2e/round.spec.ts`).
+recorded: the other's price is in none of them until every price is locked in,
+and GO and the flip reach both within 250 ms on one computer
+(`tests/e2e/round.spec.ts`).
 
 ### 2026-12-23 - f1d6690
 Checked every page and every screen of a round with axe at phone and laptop

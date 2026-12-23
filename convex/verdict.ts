@@ -43,7 +43,8 @@ function compare(kept: Timed[]) {
     onTheirWord,
     basisUnknown: entries.some(e => e.taxes === "not_shown"),
     clockRange: clocks.length > 0 ? [clocks[0], clocks[clocks.length - 1]] as [string, string] : null,
-    publishable: onTheirWord.length === 0 && !entries.some(e => e.typed),
+    // A price with taxes beside one that doesn't say may differ by nothing but the tax.
+    publishable: onTheirWord.length === 0 && !entries.some(e => e.typed) && new Set(entries.map(e => e.taxes)).size === 1,
   };
 }
 

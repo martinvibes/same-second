@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import {
-  at, begin, checked, confirm, fakeClock, fileExists, finish, GO, good, image, join, key, read, room, rounds, rows,
-  screen, sent, start, started, typed, view, type T,
+  at, begin, checked, confirm, fakeClock, fileExists, files, GO, good, join, key, read, room, rounds, rows,
+  screen, sent, start, started, typed, upload, view, type T,
 } from "./game";
 
 fakeClock();
@@ -19,6 +19,7 @@ const LOCKED = { problem: "Your price is already locked in." };
 const MOVED_ON = { problem: "This round has moved on without your price." };
 const LATE_JOINER = { problem: "This round started before you joined. You're in the next one." };
 const TOO_LATE = { problem: "That arrived too late for this round." };
+const NO_TICKET = { problem: "That picture was replaced or took too long. Send it again." };
 const WAIT_ROUND = { problem: "Wait until this round ends." };
 
 test("before any round there is nothing to show", async () => {
@@ -82,20 +83,19 @@ test("nothing can be sent before GO", async () => {
 test("a picture picked at 89 seconds may arrive at 105", async () => {
   const { t, code } = await started();
   await at(t, 89_000);
-  const { entryId, attempt } = good(await begin(t, code, 1));
+  const { uploadUrl } = good(await begin(t, code, 1));
   await at(t, 105_000);
-  expect(await finish(t, 1, entryId, attempt, await image(t))).toEqual({ ok: true });
+  expect(await upload(t, uploadUrl)).toEqual({ ok: true });
   expect((await round(t, code)).mine).toMatchObject({ status: "reading", why: null });
 });
 
-test.each([110_000, 111_000])("a picture arriving %i ms after GO is late, and deleted", async ms => {
+test.each([110_000, 111_000])("a picture arriving %i ms after GO is late, and never stored", async ms => {
   const { t, code } = await started();
   await at(t, 89_999);
-  const { entryId, attempt } = good(await begin(t, code, 1));
+  const { uploadUrl } = good(await begin(t, code, 1));
   vi.setSystemTime(GO + ms); // the scheduled job hasn't run
-  const storageId = await image(t);
-  expect(await finish(t, 1, entryId, attempt, storageId)).toEqual(TOO_LATE);
-  expect(await fileExists(t, storageId)).toBe(false);
+  expect(await upload(t, uploadUrl)).toEqual(TOO_LATE);
+  expect(await files(t)).toEqual([]);
   expect((await round(t, code)).mine).toMatchObject({ status: "out", why: "late" });
 });
 
@@ -209,9 +209,8 @@ test("a price confirmed before its replacement has arrived is locked in, and the
   expect(await confirm(t, 1, old.entryId, {}, old.attempt)).toEqual({ ok: true });
   expect((await round(t, code)).mine).toMatchObject({ status: "locked", entry: { amountMinor: 100_000, typed: false } });
 
-  const late = await image(t);
-  expect(await finish(t, 1, next.entryId, next.attempt, late)).toEqual({ ok: true });
-  expect(await fileExists(t, late)).toBe(false);
+  expect(await upload(t, next.uploadUrl)).toEqual({ ok: true });
+  expect(await files(t)).toEqual([]);
   expect((await round(t, code)).mine).toMatchObject({ status: "locked", entry: { amountMinor: 100_000 } });
 });
 
@@ -222,7 +221,7 @@ test("once the replacement has arrived, the earlier price can't be confirmed, no
   const next = good(await begin(t, code, 1));
   const NOT_YET = { problem: "That price isn't ready to confirm yet." };
   expect(await confirm(t, 1, next.entryId, {}, next.attempt)).toEqual(NOT_YET);
-  good(await finish(t, 1, next.entryId, next.attempt, await image(t)));
+  good(await upload(t, next.uploadUrl));
   expect(await confirm(t, 1, old.entryId, {}, old.attempt)).toEqual({ problem: "That price has changed. Check it again." });
   expect(await confirm(t, 1, next.entryId, {}, next.attempt)).toEqual(NOT_YET);
   expect((await round(t, code)).mine).toMatchObject({ status: "reading", raw: null, entry: null });
@@ -298,9 +297,9 @@ test("others see only how far along someone is", async () => {
   await at(t, 1000);
   const step = async () => (await statuses(t, code, 2))[0];
   expect(await step()).toBe("waiting");
-  const { entryId, attempt } = good(await begin(t, code, 1));
+  const { entryId, attempt, uploadUrl } = good(await begin(t, code, 1));
   expect(await step()).toBe("sending");
-  good(await finish(t, 1, entryId, attempt, await image(t)));
+  good(await upload(t, uploadUrl));
   expect(await step()).toBe("sent");
   await read(t, entryId, attempt, screen());
   expect(await step()).toBe("sent");
@@ -333,36 +332,20 @@ test("retaking: the old picture goes, and its late upload and reading change not
   expect(await fileExists(t, old.storageId)).toBe(false);
   expect((await round(t, code)).mine).toMatchObject({ status: "sending", entry: null, confirmBy: null });
 
-  const slow = await image(t);
-  expect(await finish(t, 1, first.entryId, first.attempt, slow)).toEqual({ ok: true });
-  expect(await fileExists(t, slow)).toBe(false);
+  expect(await upload(t, first.uploadUrl)).toEqual(NO_TICKET);
+  expect(await files(t)).toEqual([]);
   await read(t, old.entryId, old.attempt, screen("₦1,000"));
   expect((await round(t, code)).mine).toMatchObject({ status: "sending", attempt: 3 });
 
-  const picture = await image(t);
-  good(await finish(t, 1, next.entryId, next.attempt, picture));
+  good(await upload(t, next.uploadUrl));
+  const [picture] = await files(t);
   await read(t, old.entryId, old.attempt, screen("₦1,000"));
   expect((await round(t, code)).mine).toMatchObject({ status: "reading", raw: null });
   await read(t, next.entryId, next.attempt, screen("₦2,000"));
   await read(t, next.entryId, next.attempt, screen("₦3,000")); // a repeat
   good(await confirm(t, 1, next.entryId));
   expect((await round(t, code)).mine).toMatchObject({ entry: { amountMinor: 200_000 } });
-  expect(await fileExists(t, picture)).toBe(true);
-});
-
-test("a picture must exist and can't be used twice", async () => {
-  const { t, code } = await started();
-  await at(t, 1000);
-  const a = await sent(t, code, 1);
-  const b = good(await begin(t, code, 2));
-  const gone = await image(t);
-  await t.run(ctx => ctx.storage.delete(gone));
-  expect(await finish(t, 2, b.entryId, b.attempt, gone)).toEqual({ problem: "That picture didn't arrive. Try again." });
-  for (const attempt of [b.attempt, b.attempt - 1]) {
-    expect(await finish(t, 2, b.entryId, attempt, a.storageId)).toEqual({ problem: "That picture was already sent." });
-  }
-  expect(await fileExists(t, a.storageId)).toBe(true);
-  await expect(finish(t, 2, b.entryId, 9, await image(t))).rejects.toThrow("attempt");
+  expect(await files(t)).toEqual([picture]);
 });
 
 test("typing replaces whatever was under way, and a reading that arrives afterwards changes nothing", async () => {
@@ -379,11 +362,10 @@ test("typing replaces whatever was under way, and a reading that arrives afterwa
 test("a late upload after typing is thrown away quietly", async () => {
   const { t, code } = await started();
   await at(t, 1000);
-  const { entryId, attempt } = good(await begin(t, code, 1));
+  const { uploadUrl } = good(await begin(t, code, 1));
   good(await typed(t, code, 1));
-  const picture = await image(t);
-  expect(await finish(t, 1, entryId, attempt, picture)).toEqual({ ok: true });
-  expect(await fileExists(t, picture)).toBe(false);
+  expect(await upload(t, uploadUrl)).toEqual({ ok: true });
+  expect(await files(t)).toEqual([]);
   expect((await round(t, code)).mine).toMatchObject({ status: "locked" });
 });
 
@@ -409,12 +391,11 @@ test("a typed price is refused after 90 seconds for someone who hadn't started",
   expect(await begin(t, code, 1)).toEqual(UP);
 });
 
-test("B can't send or confirm A's entry, and learns nothing by trying", async () => {
+test("B can't confirm A's entry, and learns nothing by trying", async () => {
   const { t, code } = await started();
   await at(t, 1000);
   const a = await checked(t, code, 1);
   await expect(confirm(t, 2, a.entryId)).rejects.toThrow("That isn't your entry.");
-  await expect(finish(t, 2, a.entryId, a.attempt, await image(t))).rejects.toThrow("That isn't your entry.");
   expect((await round(t, code)).mine).toMatchObject({ status: "check" });
   const gone = await t.run(async ctx => {
     const row = (await ctx.db.query("entries").first())!;

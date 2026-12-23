@@ -93,7 +93,7 @@ describe("one person, two devices", () => {
         kind: "hotel", app: "booking", appName: "Booking.com", url: "https://www.booking.com/hotel/xx/test.html",
         hotelName: "Test Hotel", option: "Double room", checkIn: "2027-03-12", checkOut: "2027-03-14", guests: 2,
       },
-      nickname: "Ana", playerKey: getPlayerKey(), device: "laptop", tzOffsetMin: expect.any(Number), isSample: false,
+      nickname: "Ana", playerKey: getPlayerKey(), device: "laptop", tzOffsetMin: expect.any(Number),
     });
     expect(window.location.pathname).toBe("/r/0482");
   });
@@ -245,10 +245,9 @@ describe("the reader on its own", () => {
   const shot = new File(["x"], "shot.png", { type: "image/png" });
   const upload = vi.fn<typeof fetch>();
   beforeEach(() => {
-    upload.mockReset().mockImplementation(async () => new Response(JSON.stringify({ storageId: "file1" })));
+    upload.mockReset().mockImplementation(async () => Response.json({ ok: true }));
     vi.stubGlobal("fetch", upload);
     answers("demo:begin", { demoId: "demo1", uploadUrl: "https://test.invalid/upload" });
-    answers("demo:finish", { ok: true });
   });
   const choose = async (file: File = shot) => {
     fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
@@ -267,14 +266,12 @@ describe("the reader on its own", () => {
 
   test("a screenshot goes up with no room, and what was copied is shown as written", async () => {
     const begin = answers("demo:begin", { demoId: "demo1", uploadUrl: "https://test.invalid/upload" });
-    const finish = answers("demo:finish", { ok: true });
     queries["demo:mine"] = { status: "reading", raw: null };
     const { rerender } = page();
     await choose();
     expect(shrinkImage).toHaveBeenCalledExactlyOnceWith(shot); // so nothing hidden in it is sent
     expect(begin).toHaveBeenCalledExactlyOnceWith({ playerKey: getPlayerKey() });
     expect(upload).toHaveBeenCalledExactlyOnceWith("https://test.invalid/upload", expect.objectContaining({ method: "POST" }));
-    expect(finish).toHaveBeenCalledExactlyOnceWith({ demoId: "demo1", playerKey: getPlayerKey(), storageId: "file1" });
     expect(said()).toBe("Reading your screenshot.");
 
     queries["demo:mine"] = { status: "read", raw: RAW };
@@ -312,6 +309,33 @@ describe("the reader on its own", () => {
     screen.getByRole("button", { name: "Try another screenshot" });
   });
 
+  test.each([["being read", { status: "reading", raw: null }], ["not even known here", undefined]])(
+    "a reading that is still %s after 2 minutes is treated as the AI being down", async (_, demo) => {
+      queries["demo:mine"] = demo;
+      const { rerender } = page();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await choose();
+        act(() => void vi.advanceTimersByTime(119_000));
+        expect(said()).toBe("Reading your screenshot.");
+        act(() => void vi.advanceTimersByTime(2_000));
+        expect(said()).toContain("The AI isn’t available right now. In a round you can type the price instead.");
+        expect(document.querySelector(".reader button")!.getAttribute("aria-busy")).toBe("false");
+        // If it does arrive after all, it's shown.
+        queries["demo:mine"] = { status: "read", raw: RAW };
+        rerender(<App />);
+        expect(said()).not.toContain("The AI isn’t available");
+        expect(table()[0]).toEqual(["App", "Test Stays"]);
+        // Another one gets its own 2 minutes.
+        queries["demo:mine"] = { status: "reading", raw: null };
+        await choose();
+        act(() => void vi.advanceTimersByTime(60_000));
+        expect(said()).toBe("Reading your screenshot.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
   test("a result that has gone after its hour leaves the page as it was", async () => {
     queries["demo:mine"] = null;
     page();
@@ -326,7 +350,7 @@ describe("the reader on its own", () => {
     ["a file that isn't a picture", () => void vi.mocked(shrinkImage).mockRejectedValue(new ImageProblem("That isn’t a picture. Send a screenshot.")),
       "That isn’t a picture. Send a screenshot."],
     ["an upload that fails", () => void upload.mockResolvedValue(new Response("", { status: 500 })), "That didn’t go through. Try again."],
-    ["a refused picture", () => void answers("demo:finish", { problem: "That picture is too big." }), "That picture is too big."],
+    ["a refused picture", () => void upload.mockResolvedValue(Response.json({ problem: "That picture is too big." }, { status: 413 })), "That picture is too big."],
   ])("%s shows its sentence, and another can be chosen", async (_, breaks, sentence) => {
     breaks();
     queries["demo:mine"] = { status: "read", raw: RAW };
@@ -335,9 +359,8 @@ describe("the reader on its own", () => {
     expect(screen.getByRole("alert").textContent).toBe(sentence);
     expect(screen.queryByRole("table")).toBeNull();
     answers("demo:begin", { demoId: "demo2", uploadUrl: "https://test.invalid/upload" });
-    answers("demo:finish", { ok: true });
     vi.mocked(shrinkImage).mockReset().mockImplementation(async file => file);
-    upload.mockImplementation(async () => new Response(JSON.stringify({ storageId: "file2" })));
+    upload.mockImplementation(async () => Response.json({ ok: true }));
     await choose();
     expect(screen.queryByRole("alert")).toBeNull();
     screen.getByRole("table");

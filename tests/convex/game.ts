@@ -1,8 +1,9 @@
 // Plays a round in tests: rooms, phones, the clock and readings.
 import { Workpool } from "@convex-dev/workpool";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ReadingFailed } from "../../convex/reader";
 import { showReading } from "../../convex/show";
 import type { Edits } from "../../shared/match";
 import type { RawReading, Target } from "../../shared/types";
@@ -33,13 +34,31 @@ export async function until(done: () => unknown) {
   throw new Error("It never happened");
 }
 
-/** Keeps what's logged off the screen, and hands it over to be looked at. */
+const isQueues = (line: string) => line.startsWith('{"component":"workpool","event":"report"');
+
+/**
+ * Keeps what's logged off the screen, and hands it over to be looked at. A line that isn't the queue's own
+ * and that the test hasn't told `expect` about fails it.
+ */
 export function hush() {
   const lines: unknown[] = [];
+  const expected: string[] = [];
   for (const level of ["log", "info", "warn", "error", "debug"] as const) {
     vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
   }
-  return () => lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join("\n");
+  onTestFinished(() => {
+    const said = lines.map(line => line instanceof Error ? line.message : String(line));
+    expect(said.filter(line => !isQueues(line) && !expected.includes(line)), "lines nobody expected").toEqual([]);
+  });
+  const all = () => lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join("\n");
+  return Object.assign(all, { expect: (line: string) => void expected.push(line) });
+}
+
+/** An AI that fails like this, and the one line that's logged of it. */
+export function failure(logged: ReturnType<typeof hush>, ...[costUsd, reason, status = null]: ConstructorParameters<typeof ReadingFailed>) {
+  const refused = [400, 413, 415, 422].includes(status!); // the picture's fault, so it isn't sent again
+  logged.expect(refused ? `picture refused: ${status}` : `reading failed: ${reason} ${status ?? ""}`);
+  return new ReadingFailed(costUsd, reason, status);
 }
 
 export type T = ReturnType<typeof initTest>;
@@ -58,7 +77,7 @@ export async function room(count = 2, options: Parameters<typeof initTest>[0] = 
   // So the room is made a little early, and whatever a test does next happens exactly at START.
   vi.setSystemTime(START - 1000);
   const t = initTest(options);
-  const { code } = good(await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(1) }));
+  const { code } = good(await t.mutation(api.rooms.create, { target: ride, ...person(1) }));
   const ids: string[] = [(await t.query(api.rooms.view, { code, playerKey: key(1) }))!.meId];
   for (let n = 2; n <= count; n++) ids.push(await join(t, code, n));
   vi.setSystemTime(START);
@@ -93,8 +112,15 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 export const image = (t: T, parts: BlobPart[] = [PNG], type = "image/png") =>
   t.run(ctx => ctx.storage.store(new Blob(parts, { type })));
 export const fileExists = (t: T, id: Id<"_storage">) => t.run(async ctx => (await ctx.db.system.get("_storage", id)) !== null);
-export const finish = (t: T, n: number, entryId: Id<"entries">, attempt: number, storageId: Id<"_storage">) =>
-  t.mutation(api.capture.finish, { entryId, attempt, storageId, playerKey: key(n) });
+/** Sends a file to the address `begin` gave, as a browser does. The app's own web addresses are under /api. */
+export async function post(t: T, uploadUrl: string, parts: BlobPart[] = [PNG], headers: Record<string, string> = {}) {
+  const { origin, pathname, search } = new URL(uploadUrl);
+  if (`${origin}${pathname}` !== "https://test.invalid/api/upload") throw new Error(`Not our own address: ${uploadUrl}`);
+  return t.fetch(`/upload${search}`, { method: "POST", body: new Blob(parts), headers });
+}
+export const upload = async (...sent: Parameters<typeof post>) =>
+  await (await post(...sent)).json() as { ok: true } | { problem: string };
+export const files = (t: T) => t.run(async ctx => (await ctx.db.system.query("_storage").collect()).map(file => file._id));
 export const read = (t: T, entryId: Id<"entries">, attempt: number, raw: RawReading | null) =>
   t.run(ctx => showReading(ctx, entryId, attempt, raw));
 /** Confirms what the row holds now, unless a test names an older attempt. */
@@ -114,9 +140,9 @@ export const screen = (priceText = "₦9,800", more: Partial<RawReading> = {}): 
 
 /** Picks a picture and gets it to the server. */
 export async function sent(t: T, code: string, n: number) {
-  const { entryId, attempt } = good(await begin(t, code, n));
-  const storageId = await image(t);
-  good(await finish(t, n, entryId, attempt, storageId));
+  const { entryId, attempt, uploadUrl } = good(await begin(t, code, n));
+  good(await upload(t, uploadUrl));
+  const storageId = await t.run(async ctx => (await ctx.db.get("entries", entryId))!.storageId!);
   return { entryId, attempt, storageId };
 }
 /** ...and has it read, ready to confirm. */

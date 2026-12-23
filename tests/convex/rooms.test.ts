@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, components } from "../../convex/_generated/api";
 import type { Target } from "../../shared/types";
+import { sha256 } from "../../convex/players";
 import { initTest } from "./setup";
 
 // Only the clock moves: no timer is run, so nothing is disconnected behind a test's back.
@@ -11,6 +12,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -23,7 +25,7 @@ const TOO_MANY_ROOMS = { problem: "Too many rooms opened. Try again in a few min
 
 type T = ReturnType<typeof initTest>;
 async function open(t: T, n = 1) {
-  const result = await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(n) });
+  const result = await t.mutation(api.rooms.create, { target: ride, ...person(n) });
   if (!("code" in result)) throw new Error(result.problem);
   return result.code;
 }
@@ -62,7 +64,7 @@ test("a code keeps its leading zeros and is never one a live room has", async ()
   random.mockReturnValueOnce(0.0007).mockReturnValue(0.5);
   expect(await open(t, 2)).toBe("5000");
   random.mockReturnValue(0.5);
-  expect(await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(3) }))
+  expect(await t.mutation(api.rooms.create, { target: ride, ...person(3) }))
     .toEqual({ problem: "Every code is in use. Try again in a minute." });
 });
 
@@ -85,11 +87,11 @@ test("an expired room is gone, and its code goes to the newest room", async () =
 
 test("the target is checked and stored clean", async () => {
   const t = initTest();
-  const make = (target: Target) => t.mutation(api.rooms.create, { target, isSample: true, ...person(1) });
+  const make = (target: Target) => t.mutation(api.rooms.create, { target, ...person(1) });
   expect(await make({ ...ride, pickup: " " })).toEqual({ problem: expect.stringContaining("pickup") });
   const result = await make({ ...ride, appName: "Fake", pickup: " Station " });
   expect(await view(t, (result as { code: string }).code, 1))
-    .toMatchObject({ isSample: true, target: { appName: "Uber", pickup: "Station" } });
+    .toMatchObject({ isSample: false, target: { appName: "Uber", pickup: "Station" } });
 });
 
 test("joining twice with one key is one shopper", async () => {
@@ -137,7 +139,7 @@ test("nicknames are cleaned, cut to 20 and never split an emoji", async () => {
   expect(await names()).toEqual(["P1", "Anna Lee", "abcdefghijklmnopqrst", "a".repeat(19) + "👨‍👩‍👧", "Ze", "👍".repeat(20)]);
   for (const empty of ["", "   ", "\u202E\u0000"])
     expect(await join(t, code, 7, empty)).toEqual({ problem: "Type a nickname." });
-  expect(await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(8, " ") }))
+  expect(await t.mutation(api.rooms.create, { target: ride, ...person(8, " ") }))
     .toEqual({ problem: "Type a nickname." });
 });
 
@@ -147,6 +149,54 @@ test("two people in a room can't share a nickname", async () => {
   await joined(t, code, 2, "Tobi");
   expect(await join(t, code, 3, " tOBI "))
     .toEqual({ problem: "Someone here is already called Tobi. Pick another name." });
+});
+
+test("12 people on one Wi-Fi all get in at once, and can come back as often as they like", async () => {
+  const t = initTest();
+  const home = at(t, "203.0.113.7");
+  const code = await open(home);
+  for (let n = 2; n <= 12; n++) {
+    expect(await peek(home, code, n)).toMatchObject({ open: true });
+    await joined(home, code, n);
+  }
+  for (let i = 0; i < 5; i++) for (let n = 1; n <= 12; n++) expect(await join(home, code, n)).toHaveProperty("playerId");
+});
+
+test("one address can newly join 30 times a minute, however many keys it makes up", async () => {
+  const t = initTest();
+  const home = at(t, "203.0.113.7");
+  const codes: string[] = [];
+  for (let i = 0; i < 4; i++) codes.push(await open(t, 900 + i));
+  for (let n = 0; n < 30; n++) await joined(home, codes[Math.floor(n / 10)], 100 + n);
+  expect(await join(home, codes[3], 200)).toEqual(TOO_MANY);
+  expect(await join(home, codes[0], 100)).toHaveProperty("playerId"); // already in
+  expect(await join(at(t, "203.0.113.8"), codes[3], 200)).toHaveProperty("playerId");
+  later(MINUTE);
+  expect(await join(home, codes[3], 201)).toHaveProperty("playerId");
+});
+
+test("a device that has joined too often doesn't use up its address", async () => {
+  const t = initTest();
+  const home = at(t, "203.0.113.7");
+  const codes: string[] = [];
+  for (let i = 0; i < 11; i++) codes.push(await open(t, 900 + i));
+  for (const code of codes.slice(0, 10)) await joined(home, code, 2);
+  for (let i = 0; i < 40; i++) expect(await join(home, codes[10], 2)).toEqual(TOO_MANY);
+  await joined(home, codes[10], 3);
+});
+
+test("a room takes 60 people in all, those the host removed included, and lets the ones inside come back", async () => {
+  const t = initTest();
+  const code = await open(t);
+  for (let n = 2; n <= 60; n++) {
+    const id = await joined(t, code, n);
+    if (n < 60) await remove(t, code, 1, id);
+  }
+  expect((await view(t, code, 1))!.players).toHaveLength(2);
+  expect(await peek(t, code, 61)).toMatchObject({ found: true, open: false });
+  expect(await join(t, code, 61)).toEqual({ problem: "This room has had 60 people. Open a new one." });
+  expect(await join(t, code, 60)).toHaveProperty("playerId");
+  expect(await join(t, code, 5)).toEqual({ problem: "The host removed you from this room." });
 });
 
 test("a badly formed key or time zone is thrown out", async () => {
@@ -159,7 +209,7 @@ test("a badly formed key or time zone is thrown out", async () => {
   }
   for (const tzOffsetMin of [-721, 841, 1.5]) {
     await expect(t.mutation(api.rooms.join, { code, ...person(2), tzOffsetMin })).rejects.toThrow("time zone");
-    await expect(t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(2), tzOffsetMin }))
+    await expect(t.mutation(api.rooms.create, { target: ride, ...person(2), tzOffsetMin }))
       .rejects.toThrow("time zone");
   }
   await expect(t.mutation(api.rooms.join, { code, ...person(2), tzOffsetMin: -720 })).resolves.toHaveProperty("playerId");
@@ -201,7 +251,7 @@ test("right codes don't count, and people in the room skip the limits", async ()
 test("a device can open 10 rooms an hour", async () => {
   const t = initTest();
   for (let i = 0; i < 10; i++) await open(t);
-  const again = () => t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(1) });
+  const again = () => t.mutation(api.rooms.create, { target: ride, ...person(1) });
   expect(await again()).toEqual(TOO_MANY_ROOMS);
   await open(t, 2);
   later(HOUR);
@@ -319,7 +369,7 @@ test("nothing returned holds a key or its hash, and only the hash is stored", as
   const hashes = await Promise.all([1, 2].map(async n => [...new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key(n))),
   )].map(b => b.toString(16).padStart(2, "0")).join("")));
-  const created = await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(1) });
+  const created = await t.mutation(api.rooms.create, { target: ride, ...person(1) });
   const { code } = created as { code: string };
   const second = await join(t, code, 2);
   const returned = [
@@ -335,7 +385,7 @@ test("nothing returned holds a key or its hash, and only the hash is stored", as
 
 // The same calls, made from one network address.
 const at = (t: T, ip: string) => t.withRequestMetadata({ ip }) as unknown as T;
-const tryCreate = (t: T, n: number) => t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(n) });
+const tryCreate = (t: T, n: number) => t.mutation(api.rooms.create, { target: ride, ...person(n) });
 async function guesses(t: T, code: string, device: number, count: number) {
   for (let i = 0; i < count; i++) expect(await peek(t, wrong(code), device)).toEqual({ found: false });
 }
@@ -410,13 +460,13 @@ test("everyone together can open about 300 rooms an hour, so codes can't run out
   expect(await tryCreate(at(t, "203.0.113.7"), 5000)).toHaveProperty("code");
 }, 30_000);
 
-test("an IPv6 address counts by its first four groups", async () => {
+test("an IPv6 address counts with everything one home can be given", async () => {
   const t = initTest();
   const code = await open(t);
-  const spellings = ["2001:db8:1:2::1", "2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd", "2001:db8:1:2:ffff::9"];
-  for (const [i, ip] of spellings.entries()) await guesses(at(t, ip), code, 10 + i, 10);
-  expect(await peek(at(t, "2001:db8:1:2::77"), code, 20)).toEqual(TOO_MANY);
-  expect(await peek(at(t, "2001:db8:1:3::1"), code, 20)).toMatchObject({ found: true });
+  const oneHome = ["2001:db8:1:200::1", "2001:0DB8:0001:0201:aaaa:bbbb:cccc:dddd", "2001:db8:1:2ff:ffff::9"];
+  for (const [i, ip] of oneHome.entries()) await guesses(at(t, ip), code, 10 + i, 10);
+  expect(await peek(at(t, "2001:db8:1:277::77"), code, 20)).toEqual(TOO_MANY);
+  expect(await peek(at(t, "2001:db8:1:300::1"), code, 20)).toMatchObject({ found: true });
 });
 
 test("IPv4 written the IPv6 way is still one address each", async () => {
@@ -439,6 +489,28 @@ test("the address itself is never stored", async () => {
     name: "wrongCodeAddress", key: "203.0.113.7", config: { kind: "token bucket", rate: 30, period: MINUTE },
   }));
   expect(keys.value).toBe(30); // nothing is kept under the address as written
+});
+
+test("with ADDRESS_SECRET set, a stored hash can't be matched to an address without it", async () => {
+  const t = initTest();
+  const code = await open(t);
+  const counted = async (key: string) => (await t.run(ctx => ctx.runQuery(components.rateLimiter.lib.getValue, {
+    name: "wrongCodeAddress", key, config: { kind: "token bucket", rate: 30, period: MINUTE },
+  }))).value;
+  const plain = await sha256("203.0.113.7");
+  vi.stubEnv("ADDRESS_SECRET", "one");
+  await guesses(at(t, "203.0.113.7"), code, 10, 10);
+  expect(await counted(plain)).toBe(30); // nothing under the hash anyone could work out
+  await guesses(at(t, "203.0.113.7"), code, 11, 10);
+  await guesses(at(t, "203.0.113.7"), code, 12, 10);
+  expect(await peek(at(t, "203.0.113.7"), code, 20)).toEqual(TOO_MANY); // and still one address
+  expect(await peek(at(t, "203.0.113.8"), code, 20)).toMatchObject({ found: true });
+  vi.stubEnv("ADDRESS_SECRET", "two");
+  expect(await peek(at(t, "203.0.113.7"), code, 20)).toMatchObject({ found: true }); // another secret, another hash
+  vi.stubEnv("ADDRESS_SECRET", "");
+  await guesses(at(t, "203.0.113.7"), code, 10, 0);
+  await peek(at(t, "203.0.113.7"), wrong(code), 21);
+  expect(await counted(plain)).toBe(29);
 });
 
 async function hostAndTwo(t: T) {
@@ -515,7 +587,7 @@ test.each(["\u200b", "\u3164", "\u00ad\u2060", "\u2800 \u200b", "\ufe0f"])("a ni
   const code = await open(t);
   expect(await join(t, code, 2, name)).toEqual({ problem: "Type a nickname." });
   expect(await tryCreate(t, 1)).toHaveProperty("code");
-  expect(await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(3, name) }))
+  expect(await t.mutation(api.rooms.create, { target: ride, ...person(3, name) }))
     .toEqual({ problem: "Type a nickname." });
 });
 

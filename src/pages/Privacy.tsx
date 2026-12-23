@@ -76,6 +76,21 @@ export function Privacy() {
               We set no cookies, and there are no ads or trackers.
             </p>
           </section>
+
+          {import.meta.env.VITE_SENTRY_DSN && ( // what src/lib/sentry.ts lets through, and only if it's on
+            <section>
+              <h2>If something breaks</h2>
+              <p>
+                If the app breaks, your browser tells Sentry, a company that collects error reports, what kind of error it
+                was, where in our code and when, the app’s version, your browser and its version, and which page you were
+                on. When a screenshot has been read, it also sends how long that took.
+              </p>
+              <p>
+                It never sends your name, a price, your screenshot or the room’s code, and we ask Sentry not to note your
+                network address.
+              </p>
+            </section>
+          )}
         </div>
 
         <p>

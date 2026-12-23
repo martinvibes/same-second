@@ -1,10 +1,13 @@
 // A round's numbers on /rounds: asking the people in it, publishing with the last yes, and the totals.
+// One that shouldn't be there is taken down by hand, with the id its row has on Convex's dashboard:
+// npx convex run publish:unpublish '{"id":"…"}'
 import { TableAggregate } from "@convex-dev/aggregate";
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import type { DataModel, Doc } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { answersFor, askedAbout, asking, everyoneSaidYes, REMOVED, utcDate } from "./consent";
+import { spendPublic, TOO_MANY_PUBLIC } from "./limits";
 
 const LATEST = 50;
 
@@ -54,6 +57,7 @@ export const agree = mutation({
     if (round.someoneRemoved) return REMOVED;
     const publishing = { ...round.publishing, [me]: yes };
     const published = everyoneSaidYes(round.compared, publishing);
+    if (published && !(await spendPublic(ctx))) return TOO_MANY_PUBLIC;
     await ctx.db.patch("rounds", round._id, { publishing, published });
     if (published) {
       const id = await ctx.db.insert("publicRounds", { ...await publicLine(ctx, asked), shuffle: Math.random() });
@@ -63,12 +67,26 @@ export const agree = mutation({
   },
 });
 
+export const unpublish = internalMutation({
+  args: { id: v.id("publicRounds") },
+  handler: async (ctx, { id }) => {
+    const row = await ctx.db.get("publicRounds", id);
+    if (!row) return;
+    await gaps.deleteIfExists(ctx, row);
+    await ctx.db.delete("publicRounds", id);
+  },
+});
+
 export const stats = query({
   args: {},
   handler: async ctx => {
     const rounds = await gaps.count(ctx);
     const withGap = await gaps.count(ctx, { bounds: { lower: { key: 0, inclusive: false } } });
-    return { rounds, withGap, middleGapPct: rounds ? (await gaps.at(ctx, Math.floor(rounds / 2))).key : null };
+    if (!rounds) return { rounds, withGap, middleGapPct: null };
+    const middle = (rounds - 1) / 2; // between two rounds if they're even: then halfway between their gaps
+    const [low, high] = [await gaps.at(ctx, Math.floor(middle)), await gaps.at(ctx, Math.ceil(middle))];
+    const gap = (low.key + high.key) / 2;
+    return { rounds, withGap, middleGapPct: Number(gap.toFixed(1)) || Number(gap.toPrecision(1)) };
   },
 });
 

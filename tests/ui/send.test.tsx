@@ -11,7 +11,7 @@ vi.mock("../../src/lib/image", () => ({ ImageProblem: class extends Error {}, sh
 
 type Pick = "A" | "B"; // B is picked after A, and before anything has happened to A
 const RETRY = "That didn’t go through. Try again.";
-const STEPS = 4; // shrink, begin, upload, finish
+const STEPS = 3; // shrink, begin, upload
 
 const sender = new AsyncLocalStorage<Pick>(); // which picture a call is about
 let row: { attempt: number; picture: Pick | null }; // what the server holds for this person
@@ -53,17 +53,14 @@ beforeEach(() => {
     if (pick === "B" && wrong.begin) return wrong.begin;
     accepted.push(pick);
     row = { attempt: row.attempt + 1, picture: null };
-    return { entryId: "entry1", attempt: row.attempt, uploadUrl: "https://test.invalid" };
+    return { entryId: "entry1", attempt: row.attempt, uploadUrl: `https://test.invalid/${row.attempt}` };
   }));
-  vi.stubGlobal("fetch", vi.fn<typeof fetch>((_, options) => step(pick => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>((url, options) => step(pick => {
     if (pick === "A" && lostA) throw new TypeError("offline");
     if (pick === "B" && wrong.upload) throw wrong.upload;
-    return Response.json({ storageId: pick });
+    if (url === `https://test.invalid/${row.attempt}` && !row.picture) row.picture = pick; // even if nobody waits for the answer
+    return Response.json({ ok: true });
   }, options!.signal)));
-  answers("capture:finish", ({ attempt, storageId }) => step(() => {
-    if (attempt === row.attempt && !row.picture) row.picture = storageId as Pick;
-    return { ok: true };
-  }));
 });
 afterEach(() => {
   cleanup();
@@ -106,7 +103,7 @@ test.each<{ name: string; goesWrong: typeof wrong; wins: Pick | null; says: stri
 test("the older one being lost is no news while the newer one is under way", async () => {
   lostA = true;
   const { result } = sendBoth();
-  for (let i = 0; i < 3; i++) await next("A");
+  for (let i = 0; i < STEPS; i++) await next("A");
   expect(result.current).toMatchObject({ sending: true, problem: null });
   for (let i = 0; i < STEPS; i++) await next("B");
   expect(row.picture).toBe("B");

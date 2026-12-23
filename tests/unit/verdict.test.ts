@@ -164,6 +164,17 @@ describe("judge", () => {
     run([e("a", 1), e("b", 2, { seen: { guests: "word" } })]),
   ).toMatchObject({ kind: "different", onTheirWord: ["guests"], publishable: false }));
 
+  test.each([
+    ["included", "not_shown", false], ["excluded", "not_shown", false], ["not_shown", "included", false],
+    ["included", "included", true], ["excluded", "excluded", true], ["not_shown", "not_shown", true],
+  ] as const)("prices with taxes %s and %s are compared, and publishable: %j", (some, one, publishable) => expect(
+    run([e("a", 1, { taxes: some }), e("b", 2, { taxes: some }), e("c", 3, { taxes: one })]),
+  ).toMatchObject({ kind: "different", compared: ["a", "b", "c"], publishable }));
+
+  test("what a price left out says about taxes doesn't matter", () => expect(
+    run([e("a", 1), e("b", 2), e("c", 3, { taxes: "excluded" })]),
+  ).toMatchObject({ compared: ["a", "b"], publishable: true }));
+
   test("no entries", () => expect(run([]).kind).toBe("not_enough"));
 
   test("a shared low price names both", () => expect(

@@ -6,13 +6,13 @@ import { internal } from "../../convex/_generated/api";
 import { jobName } from "../../convex/budget";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
-import { readScreenshot, ReadingFailed } from "../../convex/reader";
+import { readScreenshot } from "../../convex/reader";
 import { showReading } from "../../convex/show";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { QueryCtx } from "../../convex/_generated/server";
 import type { RawReading } from "../../shared/types";
 import {
-  at, begin, confirm, fakeClock, fileExists, finish, GO, good, hush, image, rows, screen, sent, start, started, typed, until, view,
+  at, begin, confirm, failure, fakeClock, fileExists, files, GO, good, hush, rows, screen, sent, start, started, typed, until, upload, view,
   type T,
 } from "./game";
 
@@ -24,7 +24,7 @@ vi.mock("../../convex/show", async original => {
 });
 const reader = vi.mocked(readScreenshot);
 fakeClock({ queue: true });
-let logged: () => string; // everything, the queue's own lines too
+let logged: ReturnType<typeof hush>; // everything, the queue's own lines too
 beforeEach(() => {
   reader.mockReset();
   logged = hush();
@@ -32,7 +32,7 @@ beforeEach(() => {
 
 const RAW = screen("₦9,800", { from: "Rawfrom Lane" });
 const answers = (raw: RawReading = RAW, costUsd = 0.001) => reader.mockResolvedValue({ raw, costUsd });
-const broken = (costUsd = 0.002) => new ReadingFailed(costUsd, "service", 503);
+const broken = (costUsd = 0.002) => failure(logged, costUsd, "service", 503);
 /** An AI that hasn't answered yet, and the way to make it. */
 function slow() {
   let answer!: (raw?: RawReading) => void;
@@ -74,22 +74,16 @@ test("a sent picture is read, and only its owner sees what was read", async () =
 });
 
 type Made = Awaited<ReturnType<typeof round>>;
-const HTML = "<!DOCTYPE html><script>alert(1)</script>";
 const RESULTS = {
   "a price screen": { ai: () => void answers(), calls: 1, micros: 1000 },
   "not a price screen": { ai: () => void answers({ ...RAW, isPriceScreen: false }), calls: 1, micros: 1000 },
-  "not a picture": { ai: () => void answers(), calls: 0, micros: 0 },
   "a failure both times": { ai: () => void reader.mockRejectedValue(broken()), calls: 2, micros: 4000 },
   "over budget": { ai: () => void answers(), calls: 0, micros: 4_990_000 },
 };
 const sendAs = async (made: Made, kind: keyof typeof RESULTS) => {
   if (kind === "over budget") await spendAlready(made.t, 4_990_000);
   const [t, code] = [fromAddress(made.t), made.code];
-  if (kind !== "not a picture") return sent(t, code, 1);
-  const { entryId, attempt } = good(await begin(t, code, 1));
-  const storageId = await image(t, [HTML]); // an HTML file, sent as shot.png
-  good(await finish(t, 1, entryId, attempt, storageId));
-  return { entryId, attempt, storageId };
+  return sent(t, code, 1);
 };
 const retake = { status: "retake", why: null, aiDown: false, raw: null };
 const out = { status: "out", why: "unreadable", aiDown: false, raw: null };
@@ -100,8 +94,6 @@ test.each([
   ["a price screen", "closed", { status: "check", aiDown: false, raw: RAW }],
   ["not a price screen", "open", retake],
   ["not a price screen", "closed", out],
-  ["not a picture", "open", retake],
-  ["not a picture", "closed", out],
   ["a failure both times", "open", down],
   ["a failure both times", "closed", down],
   ["over budget", "open", down],
@@ -274,6 +266,7 @@ test("no second try once the round is over", async () => {
 
 test("nothing the AI or the service said is logged when it fails", async () => {
   reader.mockRejectedValueOnce(broken()).mockRejectedValueOnce(new Error("SECRET reply"));
+  logged.expect("reading failed: other");
   const { t, code } = await round();
   await sent(t, code, 1);
   await outcome(t, code);
@@ -369,7 +362,7 @@ test("files that fail use up their own address's money, not everyone's", async (
 
 test.each([400, 413, 415, 422].flatMap(status => [[status, "open"], [status, "closed"]] as const))(
   "a picture the service refuses with %i isn't tried again, and is typed, with capture %s", async (status, capture) => {
-    reader.mockRejectedValue(new ReadingFailed(0.02, "service", status));
+    reader.mockRejectedValue(failure(logged, 0.02, "service", status));
     const { t, code } = await round();
     const { entryId } = await sent(t, code, 1);
     if (capture === "closed") vi.setSystemTime(GO + 95_000);
@@ -386,7 +379,7 @@ test.each([
   ["service", 401], ["service", 404], ["service", 429], ["service", 500], ["service", null],
   ["timeout", null], ["bad_reply", null],
 ] as const)("a %s failure with status %s is tried twice", async (reason, status) => {
-  reader.mockRejectedValue(new ReadingFailed(0.001, reason, status));
+  reader.mockRejectedValue(failure(logged, 0.001, reason, status));
   const { t, code } = await round();
   await sent(t, code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true });
@@ -412,7 +405,7 @@ function failing(step: "claim" | "save" | "settle", times: number) {
 
 test.each(["claim", "save", "settle"] as const)(
   "a %s that fails twice is tried again: the AI is asked once and paid once", async step => {
-      answers();
+    answers();
     const { t, code } = await round();
     failing(step, 2);
     await sent(fromAddress(t), code, 1);
@@ -429,6 +422,7 @@ test("a cost that can't be saved is said in one fixed line, and the $0.02 stays 
   answers();
   const { t, code } = await round();
   failing("settle", 4); // every try of the job's own, but not the clean-up when it ends
+  logged.expect("the AI's cost wasn't saved");
   await sent(fromAddress(t), code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: false });
   await quiet();
@@ -447,6 +441,7 @@ test.each([
   const { t, code } = await round();
   await sent(fromAddress(t), code, 1);
   breakIt(); // before the job's turn
+  logged.expect(`reading failed: ${step}`);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true });
   expect(logged()).toContain(`reading failed: ${step}`);
   expect(logged()).not.toContain("SECRET");
@@ -493,16 +488,17 @@ test("a try that ends after midnight is settled on the day its money was held", 
 });
 
 const BIG = new Uint8Array(2 * 1024 * 1024 + 1);
+BIG.set([0xff, 0xd8, 0xff]);
 test.each([
-  ["over 2 MB", [BIG], "image/png", "That picture is too big."],
-  ["not a picture type", ["hello"], "text/html", "Send a screenshot as a picture."],
-  ["of no type", ["hello"], "", "Send a screenshot as a picture."],
-])("a file %s is refused and deleted, and they can try again", async (_, parts, type, problem) => {
+  ["over 2 MB", [BIG], {}, "That picture is too big."],
+  ["that says it is over 2 MB", ["hello"], { "Content-Length": "2097153" }, "That picture is too big."],
+  ["that is HTML and says it is a PNG", ["<!DOCTYPE html>"], { "Content-Type": "image/png" }, "Send a screenshot as a picture."],
+  ["with nothing in it", [], {}, "Send a screenshot as a picture."],
+])("a file %s is refused and never stored, and they can try again", async (_, parts, headers, problem) => {
   const { t, code } = await round();
-  const { entryId, attempt } = good(await begin(t, code, 1));
-  const storageId = await image(t, parts, type);
-  expect(await finish(t, 1, entryId, attempt, storageId)).toEqual({ problem });
-  expect(await fileExists(t, storageId)).toBe(false);
+  const { uploadUrl } = good(await begin(t, code, 1));
+  expect(await upload(t, uploadUrl, parts, headers)).toEqual({ problem });
+  expect(await files(t)).toEqual([]);
   expect(await mine(t, code)).toMatchObject({ status: "retake" });
   answers();
   await sent(t, code, 1);
@@ -513,10 +509,9 @@ test.each([
 test("a refused file after capture closes puts its sender out", async () => {
   const { t, code } = await round();
   good(await typed(t, code, 2));
-  const { entryId, attempt } = good(await begin(t, code, 1));
+  const { uploadUrl } = good(await begin(t, code, 1));
   vi.setSystemTime(GO + 95_000);
-  const storageId = await image(t, ["x"], "text/html");
-  expect(await finish(t, 1, entryId, attempt, storageId)).toHaveProperty("problem");
+  expect(await upload(t, uploadUrl, ["x"])).toHaveProperty("problem");
   expect((await view(t, code, 1)).round).toMatchObject({ state: "revealed", mine: { status: "out", why: "unreadable" } });
 });
 
@@ -586,6 +581,7 @@ test("an older job ending doesn't forget the newer picture's address", async () 
 
 test("if a reading can't be saved it is tried once more, paid for, and left out of the logs", async () => {
   answers({ ...RAW, isPriceScreen: "SECRET" as never }); // the server won't store this
+  logged.expect("reading failed: save");
   const { t, code } = await round();
   await sent(t, code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true, raw: null });

@@ -48,7 +48,7 @@ test("a ride goes to the server as typed, and the room opens", async () => {
 
   expect(create).toHaveBeenCalledExactlyOnceWith({
     target: { kind: "ride", app: "uber", appName: "Uber", pickup: "Test Road", dropoff: "Test Airport", option: "Comfort" },
-    nickname: "Ana", playerKey: getPlayerKey(), device: "laptop", tzOffsetMin: expect.any(Number), isSample: false,
+    nickname: "Ana", playerKey: getPlayerKey(), device: "laptop", tzOffsetMin: expect.any(Number),
   });
   expect(window.location.pathname).toBe("/r/0482");
   expect(getNickname()).toBe("Ana");
@@ -144,14 +144,6 @@ test("last time's nickname is filled in", () => {
   rememberNickname("Ben");
   openAt("/new");
   expect((screen.getByLabelText("Your nickname") as HTMLInputElement).value).toBe("Ben");
-});
-
-test("only ?sample=1 marks the room as one of our own tests", async () => {
-  const create = answers("rooms:create", { code: "0482" });
-  openAt("/new?sample=1");
-  fillRide();
-  await make();
-  expect(create.mock.calls[0]![0]).toMatchObject({ isSample: true });
 });
 
 describe("the door of a room", () => {

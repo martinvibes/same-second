@@ -1,5 +1,5 @@
 // Two full rounds on a running backend, with 12 separate connections: `npm run test:live`.
-// Uses only public functions and a room marked as a sample. Leaves what it makes behind.
+// Uses only public functions, and nobody says yes to showing a round, so none goes public. Leaves what it makes behind.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -89,14 +89,10 @@ async function sendPicture(code: string, phone: Phone) {
     started = await phone.client.mutation(api.capture.begin, { code, playerKey: phone.playerKey });
   }
   assert(!("problem" in started), JSON.stringify(started));
-  const { entryId, attempt, uploadUrl } = started;
+  const { uploadUrl } = started;
   const from = performance.now();
   const upload = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": "image/png" }, body: picture() });
-  assert(upload.ok, `Upload answered ${upload.status}`);
-  const { storageId } = await upload.json();
-  const done = await phone.client.mutation(api.capture.finish,
-    { entryId, attempt, storageId, playerKey: phone.playerKey });
-  assert(!("problem" in done), JSON.stringify(done));
+  assert(upload.ok, `Upload answered ${upload.status}: ${await upload.text()}`);
   const mine = await until("the picture's outcome", 60_000, () => {
     const latest = phone.updates.at(-1)?.view.round?.mine;
     return (latest?.status === "check" || latest?.status === "retake") && latest;
@@ -169,7 +165,7 @@ try {
     ({ nickname: phone.name, device: "phone" as const, tzOffsetMin: 60, playerKey: phone.playerKey });
   const made = await host.client.mutation(api.rooms.create, {
     target: { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" },
-    isSample: true, ...me(host),
+    ...me(host),
   });
   assert(!("problem" in made), JSON.stringify(made));
   const { code } = made;
