@@ -92,6 +92,11 @@ export default defineSchema({
     address: v.optional(v.string()), // hashed, for the AI limit; here only until the reading is over
   }).index("by_storage", ["storageId"]),
 
+  // A try at a screenshot whose cost isn't counted yet.
+  holds: defineTable({
+    job: v.string(), run: v.string(), day: v.string(), address: v.optional(v.string()), // hashed
+  }).index("by_job", ["job"]),
+
   // What the AI has cost, one row per UTC day.
   spend: defineTable({ day: v.string(), micros: v.number() }).index("by_day", ["day"]),
 });

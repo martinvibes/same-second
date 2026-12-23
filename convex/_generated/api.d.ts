@@ -9,6 +9,7 @@
  */
 
 import type * as address from "../address.js";
+import type * as again from "../again.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
 import type * as cleanup from "../cleanup.js";
@@ -26,6 +27,7 @@ import type * as players from "../players.js";
 import type * as presence from "../presence.js";
 import type * as publicTables from "../publicTables.js";
 import type * as publish from "../publish.js";
+import type * as readPicture from "../readPicture.js";
 import type * as reader from "../reader.js";
 import type * as readerCheck from "../readerCheck.js";
 import type * as reading from "../reading.js";
@@ -50,6 +52,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   address: typeof address;
+  again: typeof again;
   budget: typeof budget;
   capture: typeof capture;
   cleanup: typeof cleanup;
@@ -67,6 +70,7 @@ declare const fullApi: ApiFromModules<{
   presence: typeof presence;
   publicTables: typeof publicTables;
   publish: typeof publish;
+  readPicture: typeof readPicture;
   reader: typeof reader;
   readerCheck: typeof readerCheck;
   reading: typeof reading;
