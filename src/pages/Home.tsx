@@ -48,10 +48,10 @@ export function Home() {
               </Link>
             </div>
             <JoinByCode />
+            {convex && <Crash instead={null}><Replay still={still} paused={paused} /></Crash>}
             {onLaptop && !still && (
               <p className="both">{ready && "Open this page on your phone too. Both rings turn together."}</p>
             )}
-            {convex && <Crash instead={null}><Replay still={still} paused={paused} /></Crash>}
           </div>
           {!still && (
             <button

@@ -1,4 +1,4 @@
-/* The words make room, so that the replay is on the first screen too. */
+/* The words make room, and the line about the phone comes after, so the replay is on the first screen too. */
 .stage:has(.replay) {
   padding-bottom: 6.5rem;
 }
@@ -115,7 +115,7 @@
 
 @media (min-width: 48rem) {
   .stage:has(.replay) {
-    padding-bottom: 6rem;
+    padding-block: 6.625rem 6rem;
   }
 
   .replay ul {
@@ -136,6 +136,10 @@
 
   .stage:has(.replay) .pitch > p {
     max-width: none;
+  }
+
+  .stage:has(.replay) .pitch h1 + p {
+    margin-block: 0.625rem 0.75rem;
   }
 }
 
