@@ -156,6 +156,8 @@ describe("who was left out", () => {
     expect(leftOut(result, "Femi"))
       .toEqual(["You, Kemi and Zed didn’t send a price.", "Bola sent a screenshot too late."]);
   });
+  test("your own price is yours", () =>
+    expect(cant(price("Ada", 990000, otherRide), "Ada")).toEqual(["Yours: Comfort, but the round is for UberX."]));
   test("nobody left out", () => expect(leftOut(three, "")).toEqual([]));
 });
 

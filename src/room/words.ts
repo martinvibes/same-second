@@ -140,7 +140,8 @@ export function leftOut({ verdict, prices }: Result, meId: string): string[] {
   const excluded = byReason(verdict.excluded.map(e => ({ ...e, why: e.detail }))).map(([detail, ids]) => {
     const why = curly(/[.!?]$/.test(detail) ? detail : `${detail}.`);
     if (why.startsWith(OWNER_SAYS)) return why.replace(OWNER_SAYS, `${names(ids)} said`);
-    return ids.length > 1 && ids.length === prices.length ? why : `${names(ids)}: ${why}`; // no names if it's everyone
+    if (ids.length > 1 && ids.length === prices.length) return why; // everyone's, so no names
+    return `${names(ids).replace(/^You$/, "Yours")}: ${why}`;
   });
   const absent = byReason(verdict.absent.map(a => ({ ...a, why: WHY[a.why] })));
   return [...excluded, ...absent.map(([why, ids]) => `${names(ids)} ${why}.`)];

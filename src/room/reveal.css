@@ -1,0 +1,55 @@
+/* The reveal. Everything hangs from the top, so the cards don't move when the words arrive under them. */
+.scene-body.result {
+  justify-content: flex-start;
+  padding-top: max(1rem, (100svh - 48rem) / 2);
+}
+
+/* Always as tall as two lines, whichever words are in it. */
+.above {
+  display: flex;
+  min-height: calc(var(--text-l) * 2.7);
+  align-items: flex-end;
+}
+
+.above .asked {
+  display: -webkit-box;
+  overflow: hidden;
+  font-stretch: 100%;
+  font-weight: 400;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* the whole route is in the sheet below */
+}
+
+.verdict {
+  overflow-wrap: anywhere;
+}
+
+.reasons {
+  max-width: 32rem;
+  margin-top: 0.875rem;
+  padding: 0;
+  list-style: none;
+}
+
+.said {
+  margin-top: 1rem;
+  font-size: var(--text-s);
+}
+
+/* On its own line under the two buttons. */
+.next .said {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.stepper button[aria-disabled="true"] {
+  color: var(--line);
+  cursor: default;
+}
+
+.past {
+  padding: 0;
+  list-style: none;
+}
