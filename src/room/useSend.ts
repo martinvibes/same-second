@@ -9,45 +9,64 @@ import type { Seat } from "./seat";
 type Shot = { attempt: number; url: string };
 
 // Sends a screenshot: shrink it, tell the server one is coming, upload it, tell the server it's there.
-// A newer picture replaces one that's still on its way, so whatever the older one does no longer matters.
+// Another can be picked meanwhile. The older one keeps going until the server has accepted the newer, which may
+// turn out not to be a picture, or come too late. So the newest one the server accepted wins.
 export function useSend({ code, playerKey }: Seat) {
   const begin = useMutation(api.capture.begin);
   const finish = useMutation(api.capture.finish);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [shot, setShot] = useState<Shot | null>(null); // to show them what they sent
-  const latest = useRef<AbortController>(null);
+  const picked = useRef(0);
+  const live = useRef(new Set<number>()); // the picks still under way, by number: a higher one is newer
+  const lastBegin = useRef<Promise<unknown>>(Promise.resolve());
+  const upload = useRef<AbortController>(null);
 
-  useEffect(() => () => latest.current?.abort(), []);
+  useEffect(() => {
+    const picks = live.current;
+    return () => {
+      picks.clear();
+      upload.current?.abort();
+    };
+  }, []);
   useEffect(() => () => {
     if (shot) URL.revokeObjectURL(shot.url);
   }, [shot]);
 
   const send = useCallback(async (file: File) => {
-    latest.current?.abort();
-    const { signal } = (latest.current = new AbortController());
+    const picks = live.current;
+    const pick = ++picked.current;
+    picks.add(pick);
     setSending(true);
     setProblem(null);
     const end = (why: string | null) => {
-      if (signal.aborted) return;
-      setSending(false);
-      setProblem(why && curly(why));
+      if (!picks.delete(pick)) return; // replaced, or the round is gone
+      setSending(picks.size > 0);
+      // While a newer one is under way, how the older one ended is no news.
+      if (why && [...picks].every(other => other < pick)) setProblem(curly(why));
     };
 
     try {
       const picture = await shrinkImage(file);
-      if (signal.aborted) return;
-      const begun = await begin({ code, playerKey });
-      if (signal.aborted) return;
+      // One at a time, so that an older one can't begin after a newer one was accepted.
+      const begins = lastBegin.current.then(() => (picks.has(pick) ? begin({ code, playerKey }) : null));
+      lastBegin.current = begins.catch(() => {});
+      const begun = await begins;
+      if (!begun || !picks.has(pick)) return;
       if ("problem" in begun) return end(begun.problem);
+
+      // Accepted: the server has let go of any older one.
+      for (const other of picks) if (other < pick) picks.delete(other);
+      upload.current?.abort();
+      const { signal } = (upload.current = new AbortController());
       const { entryId, attempt, uploadUrl } = begun;
       setShot({ attempt, url: URL.createObjectURL(picture) });
 
       const headers = { "Content-Type": picture.type };
-      const upload = await fetch(uploadUrl, { method: "POST", headers, body: picture, signal });
-      if (!upload.ok) return end(DIDNT_GO);
-      const { storageId } = await upload.json();
-      if (signal.aborted) return;
+      const uploaded = await fetch(uploadUrl, { method: "POST", headers, body: picture, signal });
+      if (!uploaded.ok) return end(DIDNT_GO);
+      const { storageId } = await uploaded.json();
+      if (!picks.has(pick)) return;
       const finished = await finish({ entryId, playerKey, attempt, storageId });
       end("problem" in finished ? finished.problem : null);
     } catch (error) {

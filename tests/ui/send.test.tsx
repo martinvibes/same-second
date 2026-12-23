@@ -1,0 +1,121 @@
+// Two pictures at once: every order in which their steps can finish, against the server's own rule for attempts.
+import { AsyncLocalStorage } from "node:async_hooks";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ImageProblem, shrinkImage } from "../../src/lib/image";
+import { useSend } from "../../src/room/useSend";
+import { answers, resetServer } from "./room";
+
+vi.mock("convex/react", async () => (await import("./room")).convexReact);
+vi.mock("../../src/lib/image", () => ({ ImageProblem: class extends Error {}, shrinkImage: vi.fn<typeof shrinkImage>() }));
+
+type Pick = "A" | "B"; // B is picked after A, and before anything has happened to A
+const RETRY = "That didn’t go through. Try again.";
+const STEPS = 4; // shrink, begin, upload, finish
+
+const sender = new AsyncLocalStorage<Pick>(); // which picture a call is about
+let row: { attempt: number; picture: Pick | null }; // what the server holds for this person
+let accepted: Pick[];
+let waiting: Record<Pick, (() => void)[]>; // steps that have been asked for and not answered
+
+/** Something that happens, and is answered, only once the test says so. */
+function step<T>(happen: (pick: Pick) => T, signal?: AbortSignal | null) {
+  const pick = sender.getStore()!;
+  return new Promise<T>((done, fail) => {
+    signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError")));
+    waiting[pick].push(() => {
+      try { done(happen(pick)); } catch (error) { fail(error); }
+    });
+  });
+}
+const next = (pick: Pick) => act(async () => { waiting[pick].shift()?.(); });
+
+/** Every order of `a` steps of A and `b` steps of B, such as "ABBAABAB". */
+function orders(a: number, b: number): string[] {
+  if (a + b === 0) return [""];
+  return [...(a ? orders(a - 1, b).map(rest => `A${rest}`) : []), ...(b ? orders(a, b - 1).map(rest => `B${rest}`) : [])];
+}
+
+let wrong: { shrink?: Error; begin?: Error | { problem: string }; upload?: Error }; // what goes wrong for B...
+let lostA: boolean; // ...and whether A is lost on the way
+
+beforeEach(() => {
+  [row, accepted, waiting, wrong, lostA] = [{ attempt: 0, picture: null }, [], { A: [], B: [] }, {}, false];
+  let made = 0;
+  URL.createObjectURL = vi.fn<typeof URL.createObjectURL>(() => `blob:${++made}`);
+  URL.revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>();
+  vi.mocked(shrinkImage).mockImplementation(() => step(pick => {
+    if (pick === "B" && wrong.shrink) throw wrong.shrink;
+    return new Blob([pick], { type: "image/jpeg" });
+  }));
+  answers("capture:begin", () => step(pick => {
+    if (pick === "B" && wrong.begin instanceof Error) throw wrong.begin;
+    if (pick === "B" && wrong.begin) return wrong.begin;
+    accepted.push(pick);
+    row = { attempt: row.attempt + 1, picture: null };
+    return { entryId: "entry1", attempt: row.attempt, uploadUrl: "https://test.invalid" };
+  }));
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>((_, options) => step(pick => {
+    if (pick === "A" && lostA) throw new TypeError("offline");
+    if (pick === "B" && wrong.upload) throw wrong.upload;
+    return Response.json({ storageId: pick });
+  }, options!.signal)));
+  answers("capture:finish", ({ attempt, storageId }) => step(() => {
+    if (attempt === row.attempt && !row.picture) row.picture = storageId as Pick;
+    return { ok: true };
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  resetServer();
+});
+
+function sendBoth() {
+  const hook = renderHook(() => useSend({ code: "0482", playerKey: "key" }));
+  for (const pick of ["A", "B"] as const) {
+    act(() => sender.run(pick, () => void hook.result.current.send(new File([], pick))));
+  }
+  return hook;
+}
+
+test.each<{ name: string; goesWrong: typeof wrong; wins: Pick | null; says: string | null }>([
+  { name: "both are fine", goesWrong: {}, wins: "B", says: null },
+  { name: "B isn't a picture", goesWrong: { shrink: new ImageProblem("Not a picture.") }, wins: "A", says: "Not a picture." },
+  { name: "the server refuses B", goesWrong: { begin: { problem: "Too late." } }, wins: "A", says: "Too late." },
+  { name: "B's first call never arrives", goesWrong: { begin: new Error("offline") }, wins: "A", says: RETRY },
+  // Nothing to go back to: the server let go of A when it accepted B.
+  { name: "B is accepted, then lost on the way", goesWrong: { upload: new TypeError("offline") }, wins: null, says: RETRY },
+])("$name: in every order, the newest one the server accepted wins", async ({ goesWrong, wins, says }) => {
+  wrong = goesWrong;
+  for (const order of orders(STEPS, STEPS)) {
+    row = { attempt: 0, picture: null };
+    accepted = [];
+    waiting = { A: [], B: [] };
+    const { result, unmount } = sendBoth();
+    for (const pick of order) await next(pick as Pick);
+    for (let i = 0; i < STEPS; i++) for (const pick of ["A", "B"] as const) await next(pick); // whatever is left
+
+    const { sending, problem, shot } = result.current;
+    expect({ order, wins: row.picture, sending, problem, shown: shot!.attempt, last: accepted.at(-1) }).toEqual(
+      { order, wins, sending: false, problem: says, shown: row.attempt, last: wins ?? "B" }); // no older one after B
+    unmount();
+  }
+});
+
+test("the older one being lost is no news while the newer one is under way", async () => {
+  lostA = true;
+  const { result } = sendBoth();
+  for (let i = 0; i < 3; i++) await next("A");
+  expect(result.current).toMatchObject({ sending: true, problem: null });
+  for (let i = 0; i < STEPS; i++) await next("B");
+  expect(row.picture).toBe("B");
+  expect(result.current).toMatchObject({ sending: false, problem: null });
+});
+
+test("a picture picked in one round never goes into the next", async () => {
+  const { unmount } = sendBoth();
+  unmount();
+  for (let i = 0; i < STEPS; i++) for (const pick of ["A", "B"] as const) await next(pick);
+  expect(accepted).toEqual([]);
+});
