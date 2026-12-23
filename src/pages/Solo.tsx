@@ -56,7 +56,7 @@ function Try() {
               Something of my own
             </label>
           </fieldset>
-          <p className="hint">Rounds on these hotels don’t count in our public numbers.</p>
+          <p className="hint">Rounds you open from this list don’t count in our public numbers.</p>
         </>
       )}
     </Ask>

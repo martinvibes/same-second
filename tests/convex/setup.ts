@@ -16,6 +16,7 @@ export function initTest(options: { transactionLimits?: boolean } = {}) {
   presence.register(t);
   rateLimiter.register(t);
   workpool.register(t);
+  workpool.register(t, "demoReaders");
   aggregate.register(t);
   return t;
 }

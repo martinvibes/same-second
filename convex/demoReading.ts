@@ -6,10 +6,13 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { holdCost } from "./budget";
-import { readPicture, type Outcome } from "./reading";
+import { deletePicture } from "./files";
+import { DEMO_LIFE_MS } from "./limits";
+import { isOneOff, readPicture, type Outcome } from "./reading";
 import { clip } from "./show";
 import { rawReading } from "./validators";
 
+const ROWS = 100;
 const job = { demoId: v.id("demos") }; // all that anything scheduled is told
 
 export const claim = internalMutation({
@@ -31,15 +34,13 @@ export const read = internalAction({
   },
 });
 
-async function dropPicture(ctx: MutationCtx, { storageId }: Doc<"demos">) {
-  if (storageId && await ctx.db.system.get("_storage", storageId)) await ctx.storage.delete(storageId);
-}
+type Ended = Exclude<Doc<"demos">["status"], "sending" | "reading">;
 
 /** The reading is over, so the picture and the address go. Only the first call for a picture counts. */
-async function end(ctx: MutationCtx, demoId: Id<"demos">, status: "read" | "not_price" | "down", raw?: RawReading) {
+async function end(ctx: MutationCtx, demoId: Id<"demos">, status: Ended, raw?: RawReading) {
   const row = await ctx.db.get("demos", demoId);
   if (row?.status !== "reading") return;
-  await dropPicture(ctx, row);
+  await deletePicture(ctx, row.storageId);
   await ctx.db.patch("demos", demoId, { status, raw, storageId: undefined, address: undefined });
 }
 
@@ -53,7 +54,8 @@ export const onRead = internalMutation({
   args: vOnCompleteArgs(v.object(job)),
   handler: async (ctx, { context: { demoId }, result }) => {
     const notPrice = result.kind === "success" && (result.returnValue as Outcome).kind === "not_price";
-    await end(ctx, demoId, notPrice ? "not_price" : "down");
+    const oneOff = result.kind === "failed" && isOneOff(result.error);
+    await end(ctx, demoId, notPrice ? "not_price" : oneOff ? "unread" : "down");
   },
 });
 
@@ -62,7 +64,24 @@ export const forget = internalMutation({
   handler: async (ctx, { demoId }) => {
     const row = await ctx.db.get("demos", demoId);
     if (!row) return;
-    await dropPicture(ctx, row);
+    await deletePicture(ctx, row.storageId);
     await ctx.db.delete("demos", demoId);
+  },
+});
+
+// For any whose own run was missed. Each goes in a transaction of its own, and `after` carries the
+// sweep past one that fails. Only ids are logged: an error's text can quote a screen.
+export const sweep = internalMutation({
+  args: { after: v.optional(v.number()) },
+  handler: async (ctx, { after = 0 }) => {
+    const old = await ctx.db.query("demos").withIndex("by_creation_time", q =>
+      q.gt("_creationTime", after).lte("_creationTime", Date.now() - DEMO_LIFE_MS)).take(ROWS);
+    for (const { _id: demoId } of old) {
+      await ctx.runMutation(internal.demoReading.forget, { demoId })
+        .catch(() => console.error("Couldn't delete a demo", demoId));
+    }
+    if (old.length === ROWS) {
+      await ctx.scheduler.runAfter(0, internal.demoReading.sweep, { after: old[ROWS - 1]!._creationTime });
+    }
   },
 });

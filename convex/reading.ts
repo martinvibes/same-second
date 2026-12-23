@@ -47,6 +47,9 @@ export async function readPicture(
   }
 }
 
+/** Whether the queue's last error was about this one picture: too slow, or a reply that was no use. */
+export const isOneOff = (error: string) => /reading failed: (timeout|bad_reply)/.test(error);
+
 export const read = internalAction({
   args: jobArgs,
   handler: async (ctx, job): Promise<Outcome> => {

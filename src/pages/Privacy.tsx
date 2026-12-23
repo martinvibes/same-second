@@ -49,6 +49,9 @@ export function Privacy() {
             <h2>When it goes</h2>
             <p>Your screenshot, and the full reading of it, are deleted 1 hour after the round.</p>
             <p>
+              If you try the reader without a room, the picture is deleted once it’s read, and the text within an hour.
+            </p>
+            <p>
               The price you confirmed, the notes shown beside it, and a few words from your screen, such as its clock or
               what didn’t match, stay with the room. They and the names go when it does, about 24 hours after it was
               opened.

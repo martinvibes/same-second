@@ -130,7 +130,7 @@ describe("hotels to try", () => {
       "Test Hotel Two, SampletonPhone-only price last seen 20 December",
       "Something of my own",
     ]);
-    expect(words()).toContain("Rounds on these hotels don’t count in our public numbers.");
+    expect(words()).toContain("Rounds you open from this list don’t count in our public numbers.");
   });
 
   test("picking one needs only a nickname, and sends only which one", async () => {
@@ -301,6 +301,15 @@ describe("the reader on its own", () => {
     await choose();
     expect(said()).toContain("The AI isn’t available right now. In a round you can type the price instead.");
     expect(screen.getByRole("link", { name: "Start a round" }).getAttribute("href")).toBe("/new");
+  });
+
+  test("one slow or unusable reading is that picture's trouble, not the service's", async () => {
+    queries["demo:mine"] = { status: "unread", raw: null };
+    page();
+    await choose();
+    expect(said()).toBe("We couldn’t read that one. Try again.");
+    expect(screen.queryByRole("link", { name: "Start a round" })).toBeNull();
+    screen.getByRole("button", { name: "Try another screenshot" });
   });
 
   test("a result that has gone after its hour leaves the page as it was", async () => {

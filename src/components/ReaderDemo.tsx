@@ -68,6 +68,7 @@ export function ReaderDemo() {
       <div aria-live="polite">
         {reading && <p>Reading your screenshot.</p>}
         {status === "not_price" && <p>That doesn’t look like a price screen.</p>}
+        {status === "unread" && <p>We couldn’t read that one. Try again.</p>}
         {status === "down" && (
           <p>
             The AI isn’t available right now. In a round you can type the price instead.{" "}

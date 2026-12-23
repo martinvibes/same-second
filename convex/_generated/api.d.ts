@@ -18,6 +18,7 @@ import type * as demoReading from "../demoReading.js";
 import type * as door from "../door.js";
 import type * as expiry from "../expiry.js";
 import type * as files from "../files.js";
+import type * as lifetimes from "../lifetimes.js";
 import type * as limits from "../limits.js";
 import type * as picture from "../picture.js";
 import type * as players from "../players.js";
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   door: typeof door;
   expiry: typeof expiry;
   files: typeof files;
+  lifetimes: typeof lifetimes;
   limits: typeof limits;
   picture: typeof picture;
   players: typeof players;
@@ -105,5 +107,6 @@ export declare const components: {
   presence: import("@convex-dev/presence/_generated/component.js").ComponentApi<"presence">;
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
   workpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">;
+  demoReaders: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"demoReaders">;
   aggregate: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"aggregate">;
 };

@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { CAPTURE_MS, HARD_STOP_MS, PICTURE_LIFE_MS, UNCLAIMED_MS } from "./limits";
-import { deletePicture } from "./files";
+import { deletePicture, isTaken } from "./files";
 
 const ROUNDS = 40; // of at most 12 entries each
 const FILES = 100;
@@ -67,8 +67,7 @@ export const uploads = internalMutation({
     const files = await ctx.db.system.query("_storage").withIndex("by_creation_time", q =>
       q.gt("_creationTime", after).lt("_creationTime", Date.now() - UNCLAIMED_MS)).take(FILES);
     for (const { _id } of files) {
-      const used = await ctx.db.query("entries").withIndex("by_storage", q => q.eq("storageId", _id)).first();
-      if (!used) await ctx.storage.delete(_id);
+      if (!(await isTaken(ctx, _id))) await ctx.storage.delete(_id);
     }
     if (files.length === FILES) {
       await ctx.scheduler.runAfter(0, internal.cleanup.uploads, { after: files[FILES - 1]!._creationTime });

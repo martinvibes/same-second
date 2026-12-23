@@ -7,6 +7,7 @@ const every = { minutes: 10 };
 
 crons.interval("delete old pictures", every, internal.cleanup.pictures, {});
 crons.interval("delete unclaimed uploads", every, internal.cleanup.uploads, {});
+crons.interval("delete old demos", every, internal.demoReading.sweep, {});
 crons.interval("delete expired rooms", every, internal.expiry.rooms, {});
 crons.interval("delete old rate limit counts", every, internal.expiry.limits, {});
 

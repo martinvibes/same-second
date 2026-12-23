@@ -1,13 +1,17 @@
 // The reader on its own: one screenshot, no room, and what was copied off it, for its sender only.
 // The picture goes once it has been read, and everything else an hour after it began (demoReading.ts).
+import { Workpool } from "@convex-dev/workpool";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { addressHash } from "./address";
+import { isTaken } from "./files";
 import { DEMO_LIFE_MS, spend, TOO_MANY_DEMOS } from "./limits";
-import { problemWith, readers, TWICE } from "./picture";
+import { problemWith, TWICE } from "./picture";
 import { hashKey } from "./players";
+
+const readers = new Workpool(components.demoReaders, { maxParallelism: 3 });
 
 const own = { demoId: v.id("demos"), playerKey: v.string() };
 
@@ -28,11 +32,6 @@ export const begin = mutation({
   },
 });
 
-async function isSomeones(ctx: QueryCtx, storageId: Id<"_storage">) {
-  const inRound = await ctx.db.query("entries").withIndex("by_storage", q => q.eq("storageId", storageId)).first();
-  return inRound ?? await ctx.db.query("demos").withIndex("by_storage", q => q.eq("storageId", storageId)).first();
-}
-
 export const finish = mutation({
   args: { ...own, storageId: v.id("_storage") },
   handler: async (ctx, { demoId, playerKey, storageId }) => {
@@ -40,7 +39,7 @@ export const finish = mutation({
     const file = await ctx.db.system.get("_storage", storageId);
     if (!file) return { problem: "That picture didn't arrive. Try again." };
     // Checked first, so naming someone else's picture neither shows it nor deletes it.
-    if (await isSomeones(ctx, storageId)) return { problem: "That picture was already sent." };
+    if (await isTaken(ctx, storageId)) return { problem: "That picture was already sent." };
     const problem = row?.status === "sending" ? problemWith(file) : "That took too long. Send it again.";
     if (problem) {
       await ctx.storage.delete(storageId);

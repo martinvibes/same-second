@@ -5,15 +5,12 @@ import { components } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 
 export * from "../shared/times";
+export * from "./lifetimes";
 
 export const READ_TIMEOUT_MS = 20_000; // one try at one screenshot
 export const UNKNOWN_COST_USD = 0.02; // counted when the gateway reports no cost
 
 export const MAX_PLAYERS = 12; // the host included
-export const ROOM_LIFE_MS = DAY;
-export const PICTURE_LIFE_MS = HOUR; // after its round ended
-export const UNCLAIMED_MS = 50 * MINUTE; // an upload nobody claimed: with the sweep, gone within the hour
-export const LIMIT_LIFE_MS = 25 * HOUR; // rate-limit counts: the longest window is a day
 export const JOIN_WINDOW_MS = 2 * HOUR; // after this, no new people
 
 export const CAPTURE_MS = 90_000; // from GO, to pick a picture or type
@@ -24,7 +21,6 @@ export const REVEAL_DELAY_MS = 1_500; // so every screen flips together
 export const MAX_ROUNDS = 50;
 export const MAX_TEXT = 80; // anything typed about a price
 
-export const DEMO_LIFE_MS = HOUR; // a screenshot sent without a room, and what was read from it
 export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
 export const DAILY_SPEND_MICROS = 5_000_000; // $5 of AI a day, in millionths of a dollar
 export const RESERVED_MICROS = 20_000; // held for a try until its real cost is known
