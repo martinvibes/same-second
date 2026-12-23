@@ -57,11 +57,11 @@ deletes every upload whose read didn't finish (`scripts/readerRun.ts`,
 only, and nothing is deployed.
 
 ### 2026-12-23 - 78533d6
-Ran the price code on the data Consumer Reports released from the September 2025
-Instacart study by Consumer Reports, Groundwork Collaborative and More Perfect
-Union: 69 of 96
-items had more than one price, with an average gap of 11.8% among those and a
-largest gap of 23.4% (they published 74%, 13% and 23%). Added a proof page at
+Ran the price code on the data Consumer Reports released from the September
+2025 Instacart study by Consumer Reports, Groundwork Collaborative and More
+Perfect Union: 69 of 96 items had more than one price, with an average gap of
+11.8% among those and a largest gap of 23.4% (they published 74%, 13% and 23%).
+None of those three groups is involved in this app. Added a proof page at
 `/proof`, not linked from the home page yet, that shows both sets of numbers
 from one totals file (`scripts/proof-cr.ts`, `scripts/crPrices.ts`,
 `src/data/proof.json`, `src/pages/Proof.tsx`). The study's files are downloaded
