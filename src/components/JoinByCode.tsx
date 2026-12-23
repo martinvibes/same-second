@@ -1,12 +1,16 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
-// `open` where this is what the page is for. Otherwise a press opens it, and the cursor follows.
-export function JoinByCode({ open: atOnce = false }: { open?: boolean }) {
+type Props = {
+  open?: boolean; // where this is what the page is for. Otherwise a press opens it, and the cursor follows.
+  again?: () => void; // for the code of the room this page is already about
+};
+
+export function JoinByCode({ open: atOnce = false, again }: Props) {
   const [open, setOpen] = useState(atOnce);
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState(false);
-  const [, go] = useLocation();
+  const [here, go] = useLocation();
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
 
@@ -24,8 +28,10 @@ export function JoinByCode({ open: atOnce = false }: { open?: boolean }) {
 
   function join(event: FormEvent) {
     event.preventDefault();
-    if (/^\d{4}$/.test(code)) go(`/r/${code}`);
-    else setProblem(true);
+    const room = `/r/${code}`;
+    if (!/^\d{4}$/.test(code)) setProblem(true);
+    else if (again && room === here) again();
+    else go(room);
   }
 
   return (

@@ -11,6 +11,8 @@ import { Connecting } from "./Connecting";
 import { Field } from "./Field";
 import type { Seat } from "./seat";
 
+const NO_ROOM = "No room has that code.";
+
 type Found = Extract<FunctionReturnType<typeof api.rooms.peek>, { found: boolean }>;
 
 // The door of a room: for someone with its code who isn't in it. `wasIn` is for a room that went while they were there.
@@ -21,6 +23,7 @@ export function Join({ seat, wasIn }: { seat: Seat; wasIn: boolean }) {
   const knocked = useRef(false);
 
   const knock = useCallback(async () => {
+    setRoom(null); // so that a second look shows
     const found = await act(() => peek(seat));
     if (found) setRoom(found);
   }, [act, peek, seat]);
@@ -42,12 +45,14 @@ export function Join({ seat, wasIn }: { seat: Seat; wasIn: boolean }) {
     );
   }
   if (!room) return <Connecting />;
-  if (!room.found) return wasIn ? <Closed title="This room has closed."><JoinByCode open /></Closed> : <NoSuchRoom />;
-  if (!room.open) return <Closed title="This room isn’t taking new people."><JoinByCode open /></Closed>;
+  const another = <JoinByCode open again={knock} />;
+  if (!room.found) return <Closed title={wasIn ? "This room has closed." : NO_ROOM}>{another}</Closed>;
+  if (room.removed) return <Closed title="The host removed you from this room.">{another}</Closed>;
+  if (!room.open) return <Closed title="This room isn’t taking new people.">{another}</Closed>;
   return <Introduce seat={seat} what={`${room.kind === "ride" ? "a ride" : "a hotel room"} on ${room.appName}`} />;
 }
 
-export const NoSuchRoom = () => <Closed title="No room has that code."><JoinByCode open /></Closed>;
+export const NoSuchRoom = () => <Closed title={NO_ROOM}><JoinByCode open /></Closed>;
 
 function Closed({ title, children }: { title: string; children: ReactNode }) {
   useScreen(title); // reads it out

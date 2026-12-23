@@ -2,10 +2,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { getNickname, getPlayerKey, rememberNickname } from "../../src/lib/identity";
-import { answers, pass, resetServer, server, settle } from "./room";
+import { answers, clock, pass, resetServer, server, settle } from "./room";
 
 vi.mock("convex/react", async () => (await import("./room")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
+vi.mock("../../src/lib/serverClock", async () => (await import("./room")).serverClock);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse("2026-12-23T09:00:00Z") });
@@ -112,6 +113,24 @@ test("a refusal and a failure each show, what was typed stays, and the button wo
   expect(window.location.pathname).toBe("/r/0482");
 });
 
+test.each([
+  ["fast", 3, "2026-12-20", true], // the 23rd here is the 20th for everyone else
+  ["slow", -3, "2026-12-23", false],
+])("on a device whose clock is %s, a check-in date is judged by the server's today", async (_, days, checkIn, goes) => {
+  clock.ahead = days * 86_400_000;
+  const create = answers("rooms:create", { code: "0482" });
+  openAt("/new");
+  choose("Hotel room");
+  type("Link to the hotel’s page", "https://www.booking.com/hotel/xx/test.html");
+  type("Hotel", "Test Hotel");
+  type("Room", "Double room");
+  type("Check-in", checkIn);
+  type("Check-out", "2026-12-28");
+  type("Your nickname", "Ana");
+  await make();
+  expect(create).toHaveBeenCalledTimes(goes ? 1 : 0);
+});
+
 test("choosing the other kind and coming back keeps what was typed", () => {
   openAt("/new");
   fillRide();
@@ -181,6 +200,37 @@ describe("the door of a room", () => {
     await settle();
     expect(window.location.pathname).toBe("/r/0483");
     expectHeading("Everyone here is looking up a ride on Uber.");
+  });
+
+  test("typing the same code again looks again", async () => {
+    const peek = answers("rooms:peek", { found: false });
+    openAt("/r/0482");
+    await settle();
+    let found!: (answer: object) => void;
+    peek.mockReturnValueOnce(new Promise(done => (found = done)));
+    type("4-digit code", "0482");
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    await pass(500);
+    screen.getByText("Connecting.");
+    found({ found: false });
+    await settle();
+    expectHeading("No room has that code.");
+    expect(peek).toHaveBeenCalledTimes(2);
+
+    peek.mockResolvedValueOnce({ found: true, kind: "ride", appName: "Uber", open: true });
+    type("4-digit code", "0482");
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    await settle();
+    expectHeading("Everyone here is looking up a ride on Uber.");
+  });
+
+  test("someone the host removed is told at once, and can type another code", async () => {
+    answers("rooms:peek", { found: true, kind: "ride", appName: "Uber", open: false, removed: true });
+    openAt("/r/0482");
+    await settle();
+    expectHeading("The host removed you from this room.");
+    screen.getByLabelText("4-digit code");
+    expect(screen.queryByLabelText("Your nickname")).toBeNull();
   });
 
   test("a room that takes nobody new says so", async () => {

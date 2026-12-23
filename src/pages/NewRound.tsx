@@ -10,6 +10,7 @@ import { useAct } from "../lib/act";
 import { useTitle } from "../lib/arrive";
 import { convex } from "../lib/convex";
 import { deviceKind, getNickname, getPlayerKey, rememberNickname, tzOffsetMin } from "../lib/identity";
+import { useServerNow } from "../lib/serverClock";
 import { Field } from "../room/Field";
 import { Frame } from "../room/Frame";
 
@@ -40,6 +41,7 @@ function Ask() {
   const [apps, setApps] = useState<Record<Kind, AppId>>({ ride: "uber", hotel: "booking" });
   const create = useMutation(api.rooms.create);
   const { act, busy, problem } = useAct();
+  const { now } = useServerNow();
   const [, go] = useLocation();
   const app = apps[kind];
 
@@ -48,7 +50,7 @@ function Ask() {
     const typed = new FormData(event.currentTarget);
     const nickname = String(typed.get("nickname"));
     const made = await act(async () => {
-      const checked = cleanTarget(readTarget(kind, app, typed), new Date().toISOString().slice(0, 10));
+      const checked = cleanTarget(readTarget(kind, app, typed), new Date(now()).toISOString().slice(0, 10));
       if ("problem" in checked) return checked;
       return create({
         target: checked.target, nickname, playerKey: getPlayerKey(), device: deviceKind(), tzOffsetMin: tzOffsetMin(),

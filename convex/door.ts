@@ -26,11 +26,12 @@ const isOpen = (createdAt: number, count: number) =>
 export async function look(ctx: MutationCtx, code: string, keyHash: string) {
   const found = await knock(ctx, code, keyHash);
   if ("problem" in found) return found;
-  const { room } = found;
+  const { room, player } = found;
   if (!room) return { found: false as const };
   const { length } = await players.roomPlayers(ctx, room._id);
   const { kind, appName }: Target = room.target;
-  return { found: true as const, kind, appName, open: isOpen(room._creationTime, length) };
+  const removed = player?.removed === true; // the caller, whom the host doesn't want back
+  return { found: true as const, kind, appName, open: isOpen(room._creationTime, length), removed };
 }
 
 export async function enter(
