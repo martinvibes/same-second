@@ -1,9 +1,10 @@
 // The one place that decides which screen someone in a room sees.
+import { UPLOAD_GRACE_MS } from "../../shared/times";
 import type { View } from "./Reveal";
 
 type Round = NonNullable<View["round"]>;
 type Known = Pick<Round, "state" | "playing" | "goAt" | "captureEndsAt"> & {
-  mine: Pick<NonNullable<Round["mine"]>, "status"> | null;
+  mine: Pick<NonNullable<Round["mine"]>, "status" | "confirmBy"> | null;
 };
 
 export type Step = "lobby" | "countdown" | "capture" | "reading" | "check" | "waiting" | "watching" | "reveal";
@@ -19,4 +20,11 @@ export function stepOf(round: Known | null, now: number, sendingHere = false): S
   if (status === "check" || status === "reading") return status;
   if (status === "sending" && sendingHere) return "reading";
   return now < round.captureEndsAt ? "capture" : "waiting";
+}
+
+/** Until when a price can be typed. Null while a picture is being read, because the reading brings its own limit. */
+export function typeBy({ mine, captureEndsAt }: Known, sendingHere: boolean): number | null {
+  if (mine?.status === "check") return mine.confirmBy;
+  if (mine?.status === "reading") return null;
+  return mine?.status === "sending" && sendingHere ? captureEndsAt + UPLOAD_GRACE_MS : captureEndsAt;
 }

@@ -4,7 +4,7 @@ import { App } from "../../src/App";
 import { getPlayerKey } from "../../src/lib/identity";
 import { ImageProblem, shrinkImage } from "../../src/lib/image";
 import type { View } from "../../src/room/Reveal";
-import { answers, END, given, GO, pass, playing, resetServer, server, settle } from "./room";
+import { answers, clock, END, given, GO, pass, playing, resetServer, server, settle } from "./room";
 
 vi.mock("convex/react", async () => (await import("./room")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
@@ -116,6 +116,15 @@ describe("the 90 seconds", () => {
     expect(heading()).toBe("Time ran out before you sent a price.");
   });
 
+  test("a clock put back a little just after the end doesn't bring the yellow screen back", async () => {
+    await open(nothingYet, END - 1_000);
+    await pass(1_020);
+    expect(heading()).toBe("Time ran out before you sent a price. Waiting for Ben.");
+    clock.ahead += 250;
+    await change(nothingYet);
+    expect(heading()).toBe("Time ran out before you sent a price. Waiting for Ben.");
+  });
+
   test("names who reads the picture before one can be sent, and doesn't open the camera", async () => {
     await open(nothingYet);
     screen.getByText(/Anthropic’s AI, through Convex, copies the price from it\. We delete it an hour after the round\./);
@@ -194,6 +203,39 @@ describe("sending a screenshot", () => {
       { entryId: "entry1", playerKey: getPlayerKey(), attempt: 2, storageId: "picture2" });
   });
 
+  test("a second file that isn't a picture is refused, and the first still gets there", async () => {
+    const first = later<Response>();
+    upload.mockReturnValueOnce(first.answer);
+    await open(nothingYet);
+    await choose(file("one.png"));
+    await change(sent);
+    vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture."));
+    await choose(file("notes.pdf"));
+    expect(problem()).toBe("Not a picture.");
+    expect(heading()).toBe("Reading your screenshot. Waiting for Ben.");
+    expect(upload.mock.calls[0]![1]!.signal!.aborted).toBe(false);
+
+    first.arrive(Response.json({ storageId: "picture1" }));
+    await settle();
+    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(
+      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, storageId: "picture1" });
+  });
+
+  test("a picker answered after the time is up does nothing to the one on its way", async () => {
+    const first = later<Response>();
+    upload.mockReturnValueOnce(first.answer);
+    await open(nothingYet, END - 1_000);
+    await choose(file("one.png"));
+    await change(sent);
+    await pass(1_100);
+    await choose(file("two.png"));
+    expect(shrinkImage).toHaveBeenCalledTimes(1);
+    expect(problem()).toBeUndefined();
+    first.arrive(Response.json({ storageId: "picture1" }));
+    await settle();
+    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attempt: 1 }));
+  });
+
   test("the choice is emptied each time, or a browser would ignore the same picture chosen twice", async () => {
     await open(nothingYet);
     const emptied = vi.spyOn(picker() as HTMLInputElement, "value", "set");
@@ -241,6 +283,27 @@ describe("pasting and dropping on the page", () => {
     expect(drop.defaultPrevented).toBe(true);
   });
 
+  test("words copied with a picture go into the box they're pasted in, and anywhere else the picture is sent", async () => {
+    await open(nothingYet);
+    const both = { files: [file()], types: ["text/plain", "Files"], getData: () => "€12.40" };
+    const box = document.body.appendChild(document.createElement("input"));
+    const pasted = createEvent.paste(box, { clipboardData: both });
+    fireEvent(box, pasted);
+    await settle();
+    expect(pasted.defaultPrevented).toBe(false);
+    expect(shrinkImage).not.toHaveBeenCalled();
+
+    // Only a picture: the box has no use for it.
+    fireEvent.paste(box, { clipboardData: { files: [file()], types: ["Files"], getData: () => "" } });
+    await settle();
+    expect(shrinkImage).toHaveBeenCalledTimes(1);
+    box.type = "radio";
+    fireEvent.paste(box, { clipboardData: both });
+    await settle();
+    expect(shrinkImage).toHaveBeenCalledTimes(2);
+    box.remove();
+  });
+
   test("pasting words into a box is left alone", async () => {
     await open(nothingYet);
     const event = createEvent.paste(document.body, { clipboardData: { files: [] } });
@@ -262,6 +325,26 @@ describe("typing the price", () => {
     given.TypePrice.onBack();
     await settle();
     expect(heading()).toBe("80seconds left");
+  });
+
+  test("knows when time runs out, which depends on what became of the picture", async () => {
+    await open(nothingYet);
+    fireEvent.click(button("Type the price instead")!);
+    await settle();
+    expect(given.TypePrice.confirmBy).toBe(END);
+    await change(playing(["waiting", "waiting"], { status: "retake" }));
+    expect(given.TypePrice.confirmBy).toBe(END);
+
+    const first = later<Response>();
+    upload.mockReturnValueOnce(first.answer);
+    await choose();
+    await change(sent);
+    expect(given.TypePrice.confirmBy).toBe(END + 20_000); // the server waits that long for it to arrive
+    await change(playing(["sent", "waiting"], { status: "reading" }));
+    expect(given.TypePrice.confirmBy).toBeNull(); // the reading brings its own
+    await change(playing(["sent", "waiting"], { status: "check", confirmBy: END + 5_000 }));
+    expect(heading()).toBe("TypePrice");
+    expect(given.TypePrice.confirmBy).toBe(END + 5_000);
   });
 
   test("is offered after 8 seconds of reading", async () => {

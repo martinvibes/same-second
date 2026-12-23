@@ -9,15 +9,15 @@ import "./room.css";
 import "./reveal.css";
 
 type Send = (edits: Edits) => Promise<unknown>;
-type Props = { target: Target; onSend: Send; onBack?: () => void };
+type Props = { target: Target; onSend: Send; confirmBy?: number | null; onBack?: () => void };
 
-export function TypePrice({ target, onSend, onBack }: Props) {
+export function TypePrice({ target, onSend, confirmBy, onBack }: Props) {
   return (
     <main className="scene">
       <div className="scene-body">
         <div className="ask">
           <h1>What price do you see?</h1>
-          <PriceForm target={target} onSend={onSend}>
+          <PriceForm target={target} onSend={onSend} confirmBy={confirmBy}>
             {onBack && <button type="button" className="quiet" onClick={onBack}>Back</button>}
           </PriceForm>
         </div>

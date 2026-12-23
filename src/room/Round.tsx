@@ -6,7 +6,7 @@ import { useScreen } from "../lib/arrive";
 import { useReadingSpan } from "../lib/sentry";
 import { useServerNow } from "../lib/serverClock";
 import { useSoundAt } from "../lib/sound";
-import { useLasting, usePassed, useReached } from "../lib/when";
+import { useLasting, usePassed } from "../lib/when";
 import { Capture } from "./Capture";
 import { CheckYours } from "./CheckYours";
 import { Countdown } from "./Countdown";
@@ -14,7 +14,7 @@ import { Frame } from "./Frame";
 import { Lobby } from "./Lobby";
 import { Reveal, type View } from "./Reveal";
 import type { Seat } from "./seat";
-import { type Step, stepOf } from "./step";
+import { type Step, stepOf, typeBy } from "./step";
 import { TakeOver, useHostGone } from "./TakeOver";
 import { TypePrice } from "./TypePrice";
 import { usePastedPicture } from "./usePastedPicture";
@@ -32,7 +32,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const { round, players, meId, target, code } = view;
   const { now, ready } = useServerNow();
   const gone = usePassed(round?.goAt ?? null); // draws again at GO, and at the end of the 90 seconds
-  const over = useReached(round?.captureEndsAt ?? null);
+  const over = usePassed(round?.captureEndsAt ?? null);
   useSoundAt(round?.goAt ?? null, "go");
   useSoundAt(round?.revealAt ?? null, "flip");
   const { send, sending, problem, shot } = useSend(seat);
@@ -44,13 +44,15 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const hostGone = useHostGone(view);
 
   // Until the server's time is known nobody can say that GO has passed, and the countdown says so.
-  // Once it has, a small correction of the clock doesn't bring the countdown back.
-  const step = stepOf(round, !ready ? -Infinity : gone ? Math.max(now(), round!.goAt) : now(), sending);
+  // Once a moment has passed, a small correction of the clock doesn't bring back the screen before it.
+  const passed = over ? round!.captureEndsAt : gone ? round!.goAt : -Infinity;
+  const step = stepOf(round, ready ? Math.max(now(), passed) : -Infinity, sending);
   const open = OPEN.includes(step);
   const screen: Screen = open && typing ? "type" : step;
   useScreen(screen);
   useReadingSpan(sending, step, round?.mine);
-  usePastedPicture(open && !over ? send : null);
+  const take = open && !over ? send : null; // null once a picture would come too late
+  usePastedPicture(take);
 
   const slow = useLasting(step === "reading", SLOW_MS);
   const choose = () => picker.current?.click();
@@ -65,7 +67,12 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
       <Capture round={round!} players={players} sending={sending} problem={problem} onChoose={choose} onType={type} />
     ),
     type: () => (
-      <TypePrice target={target} onSend={(edits) => typeInstead({ ...seat, edits })} onBack={() => setTyping(false)} />
+      <TypePrice
+        target={target}
+        confirmBy={typeBy(round!, sending)}
+        onSend={(edits) => typeInstead({ ...seat, edits })}
+        onBack={() => setTyping(false)}
+      />
     ),
     reading: () => <Reading round={round!} {...room} onType={slow ? type : null} />,
     check: () => (
@@ -78,7 +85,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
           entryId: mine!.entryId, playerKey: seat.playerKey, edits,
           attempt: mine!.attempt,
         })}
-        onSendAnother={over ? null : choose}
+        onSendAnother={take && choose}
       />
     ),
     waiting: () => <Waiting round={round!} {...room} />,
@@ -106,7 +113,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = ""; // so the same picture can be chosen again
-          if (file) void send(file);
+          if (file) void take?.(file);
         }}
       />
     </Frame>

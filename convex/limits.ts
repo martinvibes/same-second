@@ -17,7 +17,6 @@ export const LIMIT_LIFE_MS = 25 * HOUR; // rate-limit counts: the longest window
 export const JOIN_WINDOW_MS = 2 * HOUR; // after this, no new people
 
 export const CAPTURE_MS = 90_000; // from GO, to pick a picture or type
-export const UPLOAD_GRACE_MS = 20_000; // after capture closes, for a picture still on its way
 export const CONFIRM_MS = 45_000; // after a reading, though never ending before capture closes
 export const HARD_STOP_MS = 80_000; // after capture closes, everything still open is put out
 export const REVEAL_DELAY_MS = 1_500; // so every screen flips together

@@ -7,7 +7,7 @@ type Round = NonNullable<Parameters<typeof stepOf>[0]>;
 type Status = NonNullable<Round["mine"]>["status"];
 
 const round = (status: Status | null, change: Partial<Round> = {}): Round =>
-  ({ state: "running", playing: true, goAt: GO, captureEndsAt: END, mine: status && { status }, ...change });
+  ({ state: "running", playing: true, goAt: GO, captureEndsAt: END, mine: status && { status, confirmBy: null }, ...change });
 
 test("no round yet is the lobby", () => {
   expect(stepOf(null, GO)).toBe("lobby");
