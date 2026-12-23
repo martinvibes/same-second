@@ -7,7 +7,7 @@ import { useReached } from "../lib/when";
 import { Cards } from "./Cards";
 import { Checked } from "./Checked";
 import { FairSplit } from "./FairSplit";
-import { asked, curly, headline, leftOut, lockedIn, lowest, pastRound, shareText, waitingFor, type Result } from "./words";
+import { asked, headline, leftOut, lockedIn, lowest, pastRound, shareText, waitingFor, type Result } from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -72,7 +72,7 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
           {compared && <Share text={shareText(view.target, result, round.goAt)} />}
         </div>
       )}
-      {problem && <p className="said" role="alert">{curly(problem)}</p>}
+      {problem && <p className="said" role="alert">{problem}</p>}
       {!view.isHost && <p className="said">{waitingFor(view.players.find(p => p.isHost)?.nickname)}</p>}
     </>
   );

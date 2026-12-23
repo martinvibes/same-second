@@ -2,7 +2,7 @@
 
 - **Project:** Same Second
 - **Event:** Build Break
-- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules, the screenshot reader (not yet connected to a screen), the rooms and the round with hidden prices on the server (no screens yet) and a proof page exist.
+- **What it does:** A live room for checking the price of the same ride or hotel on several devices at the same moment. Every price stays hidden until all are in, then they flip together. A whole round works in two browsers against a local Convex backend.
 - **Live app:** not deployed
 - **Repo:** https://github.com/martinvibes/same-second
 - **Frontend:** not deployed
@@ -11,13 +11,13 @@
 - **Partner stack:** convex
 - **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, scheduled functions, file storage, AI Gateway
 - **Auth:** none
-- **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
+- **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T09:12:10Z
+- **Last updated:** 2026-12-23T21:36:00Z
 
 ## Partner evidence
 
-- **Convex:** five registered components (presence and the rate limiter are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`)
+- **Convex:** five registered components (presence, the rate limiter and the workpool are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`)
 
 ## Log
 
@@ -126,3 +126,39 @@ for rounds, and nothing is deployed. One older test of the app-wide limit on
 wrong codes fails now and then (2 of 40 runs on the code before this change).
 Convex features: tables and indexes, queries, mutations, scheduled functions,
 file storage.
+
+### 2026-12-23 - 8942cc8
+Added what every room screen stands on (`src/lib/`): a secret key per browser,
+a clock that follows the server's and stays right after a laptop sleeps
+(`convex/time.ts`, `src/lib/serverClock.ts`), and a step that shrinks a
+screenshot on the device and drops its location and other hidden data before
+anything is sent (`src/lib/image.ts`). Tried the shrinking in Chrome with tall,
+wide, broken and mislabelled pictures (`tests/e2e/image.spec.ts`).
+
+### 2026-12-23 - 26f3be4
+Screenshots are now read inside a round (`convex/reading.ts`,
+`convex/picture.ts`, `convex/budget.ts`, `convex/show.ts`). A queue reads up to
+12 at once with two tries each. If the AI is down or a limit is reached, the
+person types their price and the round still ends on time. Limits: 6 pictures a
+minute per player, 300 readings a day per network address and $5 of AI a day.
+Neither the address nor the text of a screenshot goes into anything Convex
+schedules, because Convex keeps those records for 7 days. On a local backend
+with no AI, a picture came back as "type it" in 1.2 to 1.5 seconds, and 12 at
+once were counted exactly. Not tried with the real AI yet. Convex features:
+workpool component, internal actions, internal mutations, file storage.
+
+### 2026-12-23 - 5535cc0
+Built the screens: open a room, join by code or QR code, the lobby, the
+countdown, sending or typing a price, checking what was read, and the reveal
+with who to book with, a fair split and running it again (`src/pages/`,
+`src/room/`). "Start a round" on the home page now really starts one. Two real
+browsers play a whole round in a test while every message to one of them is
+recorded: the other's price is in none of them before the flip, and GO and the
+flip reach both within 250 ms on one computer (`tests/e2e/round.spec.ts`).
+
+### 2026-12-23 - f1d6690
+Checked every page and every screen of a round with axe at phone and laptop
+size, and played a whole round with the keyboard alone
+(`tests/e2e/a11y.spec.ts`). Added a sound for GO and the flip, off until
+someone turns it on (`src/lib/sound.ts`), a plain message when the room someone
+is in has closed, and the README. Still not deployed.

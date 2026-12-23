@@ -3,6 +3,7 @@ import { formatPrice } from "../../shared/money";
 import type { Question } from "../../shared/match";
 import { mentions, writeDate } from "../../shared/screenText";
 import type { Entry, Field, Target, Verdict } from "../../shared/types";
+import { curly } from "../lib/curly";
 
 export type Price = Pick<
   Entry, "playerId" | "nickname" | "device" | "amountMinor" | "isRange" | "currency" | "typed" | "labels"
@@ -11,9 +12,6 @@ export type Result = { verdict: Verdict; prices: Price[] };
 
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const or = new Intl.ListFormat("en-GB", { type: "disjunction" });
-
-/** The server writes its sentences with straight apostrophes. */
-export const curly = (text: string) => text.replaceAll("'", "’");
 
 /** "Uber Comfort", but not "Uber UberX". A room needs no app's name. */
 export const optionName = ({ kind, option, appName }: Target) =>

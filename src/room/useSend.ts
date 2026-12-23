@@ -2,6 +2,7 @@ import { useMutation } from "convex/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { DIDNT_GO } from "../lib/act";
+import { curly } from "../lib/curly";
 import { ImageProblem, shrinkImage } from "../lib/image";
 import type { Seat } from "./seat";
 
@@ -30,7 +31,7 @@ export function useSend({ code, playerKey }: Seat) {
     const end = (why: string | null) => {
       if (signal.aborted) return;
       setSending(false);
-      setProblem(why);
+      setProblem(why && curly(why));
     };
 
     try {

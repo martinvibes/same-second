@@ -13,8 +13,8 @@ import type { Seat } from "./seat";
 
 type Found = Extract<FunctionReturnType<typeof api.rooms.peek>, { found: boolean }>;
 
-// The door of a room: for someone with its code who isn't in it.
-export function Join({ seat }: { seat: Seat }) {
+// The door of a room: for someone with its code who isn't in it. `wasIn` is for a room that went while they were there.
+export function Join({ seat, wasIn }: { seat: Seat; wasIn: boolean }) {
   const peek = useMutation(api.rooms.peek);
   const { act, problem } = useAct();
   const [room, setRoom] = useState<Found | null>(null);
@@ -42,7 +42,7 @@ export function Join({ seat }: { seat: Seat }) {
     );
   }
   if (!room) return <Connecting />;
-  if (!room.found) return <NoSuchRoom />;
+  if (!room.found) return wasIn ? <Closed title="This room has closed."><JoinByCode open /></Closed> : <NoSuchRoom />;
   if (!room.open) return <Closed title="This room isn’t taking new people."><JoinByCode open /></Closed>;
   return <Introduce seat={seat} what={`${room.kind === "ride" ? "a ride" : "a hotel room"} on ${room.appName}`} />;
 }

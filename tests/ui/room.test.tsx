@@ -289,6 +289,26 @@ describe("the screens where there's nothing to do", () => {
   });
 });
 
+describe("a room that isn't there", () => {
+  test("someone who was in it is told it has closed", async () => {
+    answers("rooms:peek", { found: false });
+    await open(room());
+    server.view = null;
+    rerender(<App />);
+    await settle();
+    expect(heading()).toBe("This room has closed.");
+  });
+
+  test("someone who wasn't is told the code is wrong", async () => {
+    answers("rooms:peek", { found: false });
+    server.view = null;
+    window.history.pushState({}, "", "/r/0482");
+    render(<App />);
+    await settle();
+    expect(heading()).toBe("No room has that code.");
+  });
+});
+
 describe("being here", () => {
   const beats = () => server.calls["presence:heartbeat"]!;
 

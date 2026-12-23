@@ -5,6 +5,7 @@ import { hotelUrl, isBookingLink } from "../../shared/links";
 import type { Target } from "../../shared/types";
 import { Problem } from "../components/Problem";
 import { useAct } from "../lib/act";
+import { useSound } from "../lib/sound";
 import { askedFor } from "./asked";
 import { Invite } from "./Invite";
 import { Person } from "./Person";
@@ -38,8 +39,18 @@ export function Lobby({ view, seat }: { view: View; seat: Seat }) {
           </button>
         )}
         {!isHost && (hostGone ? <TakeOver seat={seat} /> : <p>Waiting for {host?.nickname} to start.</p>)}
+        <SoundSwitch />
       </main>
     </div>
+  );
+}
+
+function SoundSwitch() {
+  const { on, toggle } = useSound();
+  return (
+    <button type="button" className="quiet under" onClick={toggle}>
+      Turn sound {on ? "off" : "on"}
+    </button>
   );
 }
 
