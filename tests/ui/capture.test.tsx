@@ -221,6 +221,25 @@ describe("sending a screenshot", () => {
       { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, storageId: "picture1" });
   });
 
+  test("the line about the second one goes after 8 seconds, so it doesn't sit above the first one's price", async () => {
+    await open(check());
+    vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture."));
+    await choose(file("notes.pdf"));
+    await pass(7_900);
+    expect(problem()).toBe("Not a picture.");
+    await pass(200);
+    expect(problem()).toBeUndefined();
+    expect(heading()).toBe("CheckYours");
+  });
+
+  test("on the yellow screen, where it says what to do next, it stays", async () => {
+    vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture."));
+    await open(nothingYet);
+    await choose(file("notes.pdf"));
+    await pass(20_000);
+    expect(problem()).toBe("Not a picture.");
+  });
+
   test("a picker answered after the time is up does nothing to the one on its way", async () => {
     const first = later<Response>();
     upload.mockReturnValueOnce(first.answer);

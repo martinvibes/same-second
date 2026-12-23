@@ -25,6 +25,10 @@
   position: fixed;
   z-index: 2;
   inset: 0 0 auto;
+  display: flex;
+  min-height: 4.5rem; /* as much as the bar it covers */
+  align-items: center;
+  justify-content: center;
   padding: 0.625rem var(--edge);
   background: var(--black);
   color: var(--white);

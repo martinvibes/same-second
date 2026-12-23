@@ -25,6 +25,7 @@ type Screen = Step | "type";
 
 const BLACK: Screen[] = ["countdown", "reading", "waiting", "watching", "reveal"];
 const SLOW_MS = 8_000;
+const LINE_MS = 8_000;
 const OPEN: Step[] = ["capture", "reading", "check"]; // a price can still be sent or typed
 
 // Everything someone in a room sees. Give it a new key for each round, so nothing is left over.
@@ -55,6 +56,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   usePastedPicture(take);
 
   const slow = useLasting(step === "reading", SLOW_MS);
+  const told = useLasting(problem !== null, LINE_MS);
   const choose = () => picker.current?.click();
   const type = () => setTyping(true);
   const room = { players, meId };
@@ -101,8 +103,8 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   return (
     <Frame code={code} black={BLACK.includes(screen)}>
       {screens[screen]()}
-      {/* The GO screen shows this next to its button. The others that can send have no place for it. */}
-      {open && screen !== "capture" && problem && <p className="line" role="alert">{problem}</p>}
+      {/* The GO screen shows this next to its button. The others are about an earlier picture that still counts. */}
+      {open && screen !== "capture" && !told && problem && <p className="line" role="alert">{problem}</p>}
       <p className="unseen" aria-live="assertive">{step === "capture" && !mine && "Go. Take your screenshot now."}</p>
       <input
         ref={picker}
