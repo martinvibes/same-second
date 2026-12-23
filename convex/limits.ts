@@ -27,4 +27,5 @@ export const RESERVED_MICROS = 20_000; // held for a try until its real cost is 
 export const SLOW_DOWN = { problem: "Slow down. Try again in a moment." };
 export const TOO_MANY = { problem: "Too many tries. Wait a minute and try again." };
 export const TOO_MANY_ROOMS = { problem: "Too many rooms opened. Try again in a few minutes." };
+export const TOO_MANY_PUBLIC = { problem: "Too many rounds went public today, so this one stays private for now." };
 export const TOO_MANY_DEMOS = { problem: "Too many screenshots for now. Try again in a few minutes." };

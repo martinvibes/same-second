@@ -32,17 +32,29 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   demo: { kind: "token bucket", rate: 5, period: HOUR }, // per device, for a screenshot without a room
   demoAddress: { kind: "token bucket", rate: 30, period: HOUR },
   demoAnyone: { kind: "token bucket", rate: 300, period: HOUR, shards: 15 },
+  publicAddress: { kind: "fixed window", rate: 10, period: DAY, start: 0 }, // rounds published in one UTC day
+  publicAnyone: { kind: "fixed window", rate: 100, period: DAY, start: 0 },
   aiSpendAddress: { kind: "token bucket", rate: ADDRESS_MICROS, period: DAY }, // what its AI readings cost, in millionths
 });
 
 type Counted = "createRoom" | "wrongCode" | "demo";
+type Keyed = Counted | "join" | "public";
+type Bucket = { name: Exclude<Keyed, "public"> | `${Keyed}Address` | "publicAnyone"; key: string };
+
+async function haveRoom(ctx: MutationCtx, buckets: Bucket[]) {
+  for (const { name, key } of buckets) if (!(await rateLimiter.check(ctx, name, { key })).ok) return false;
+  return true;
+}
+async function countIn(ctx: MutationCtx, buckets: Bucket[]) {
+  for (const { name, key } of buckets) await rateLimiter.limit(ctx, name, { key });
+}
 
 // The caller's own buckets (device, and address if there is one), or null if either is used up.
 async function ownBuckets(ctx: MutationCtx, what: Counted | "join", keyHash: string) {
   const address = await addressHash(ctx);
-  const own = [{ name: what, key: keyHash }, ...(address ? [{ name: `${what}Address` as const, key: address }] : [])];
-  for (const { name, key } of own) if (!(await rateLimiter.check(ctx, name, { key })).ok) return null;
-  return own;
+  const own: Bucket[] = [{ name: what, key: keyHash }];
+  if (address) own.push({ name: `${what}Address`, key: address });
+  return await haveRoom(ctx, own) ? own : null;
 }
 
 export async function isBlocked(ctx: MutationCtx, what: Counted, keyHash: string): Promise<boolean> {
@@ -53,6 +65,18 @@ export async function isBlocked(ctx: MutationCtx, what: Counted, keyHash: string
 export async function spend(ctx: MutationCtx, what: Counted | "join", keyHash: string): Promise<boolean> {
   const own = await ownBuckets(ctx, what, keyHash);
   if (!own || (what !== "join" && !(await rateLimiter.limit(ctx, `${what}Anyone`)).ok)) return false;
-  for (const { name, key } of own) await rateLimiter.limit(ctx, name, { key });
+  await countIn(ctx, own);
+  return true;
+}
+
+// Counts one round going public, if today still takes one. Every day has counters of its own: the sweep
+// deletes a counter by its age, and one used day after day would start again from nothing at noon.
+export async function spendPublic(ctx: MutationCtx): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  const address = await addressHash(ctx);
+  const today: Bucket[] = [{ name: "publicAnyone", key: day }];
+  if (address) today.push({ name: "publicAddress", key: `${day} ${address}` });
+  if (!(await haveRoom(ctx, today))) return false;
+  await countIn(ctx, today);
   return true;
 }

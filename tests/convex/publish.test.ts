@@ -109,8 +109,15 @@ describe("publishing a round's numbers", () => {
     expect(await publicRows(t)).toHaveLength(1);
   });
 
-  test("never for a sample, a typed price, something on their word, or nothing to compare", async () => {
+  test("never for a sample, a typed price, something on their word, taxes on one price only, or nothing to compare", async () => {
     const sample = await played({ sample: true });
+    const taxed = await started();
+    await at(taxed.t, 1000);
+    for (const n of [1, 2]) {
+      const { entryId } = await checked(taxed.t, taxed.code, n, screen("₦9,800", { taxes: n === 1 ? "Includes taxes" : null }));
+      good(await confirm(taxed.t, n, entryId));
+    }
+    expect((await rows(taxed.t)).map(row => row.entry!.taxes)).toEqual(["included", "not_shown"]);
     const byHand = await started();
     await at(byHand.t, 1000);
     for (const n of [1, 2]) good(await typed(byHand.t, byHand.code, n));
@@ -125,7 +132,7 @@ describe("publishing a round's numbers", () => {
     const { entryId } = await checked(alone.t, alone.code, 1);
     good(await confirm(alone.t, 1, entryId));
     await at(alone.t, 90_000);
-    for (const { t, code } of [sample, byHand, onWord, alone]) {
+    for (const { t, code } of [sample, taxed, byHand, onWord, alone]) {
       expect((await rounds(t))[0].state).toBe("revealed");
       for (const n of [1, 2]) {
         expect(await question(t, code, n)).toBeNull();
@@ -237,6 +244,66 @@ describe("publishing a round's numbers", () => {
   });
 });
 
+describe("how many rounds go public in a day", () => {
+  const FULL = { problem: "Too many rounds went public today, so this one stays private for now." };
+  const DAY = 24 * 3_600_000;
+  const MIDNIGHT = Date.parse("2026-12-24T00:00:00Z");
+
+  /** One room whose round can be published again and again. The last yes comes from `ip`. */
+  async function setUp() {
+    const { t, code } = await played();
+    const [{ _id }] = await rounds(t);
+    const from = (ip: string) => t.withRequestMetadata({ ip }) as unknown as T;
+    const publish = async (ip: string) => {
+      await t.run(ctx => ctx.db.patch("rounds", _id, { published: false, publishing: undefined }));
+      good(await agree(t, code, 1));
+      return agree(from(ip), code, 2);
+    };
+    const total = async () => (await t.query(api.publish.stats, {})).rounds;
+    return { t, code, from, publish, total };
+  }
+
+  test("is 10 from one address, and a yes too many isn't saved", async () => {
+    const { t, code, from, publish, total } = await setUp();
+    for (let i = 0; i < 10; i++) good(await publish("203.0.113.7"));
+    expect(await publish("203.0.113.7")).toEqual(FULL);
+    expect([await total(), (await publicRows(t)).length]).toEqual([10, 10]);
+    expect(await question(t, code, 2)).toMatchObject({ mine: null, isPublic: false, allYes: false });
+    // A no is always taken, and so is a yes that isn't the last.
+    good(await agree(from("203.0.113.7"), code, 1, false));
+    good(await agree(from("203.0.113.7"), code, 2));
+    expect(await agree(from("203.0.113.7"), code, 1)).toEqual(FULL);
+    good(await agree(from("203.0.113.8"), code, 1));
+    expect(await total()).toBe(11);
+  });
+
+  test("is 100 in all, and one that was refused doesn't count", async () => {
+    const { publish, total } = await setUp();
+    for (let i = 0; i < 25; i++) await publish("203.0.113.100");
+    for (let i = 0; i < 90; i++) good(await publish(`203.0.113.${i % 9}`));
+    expect(await publish("203.0.113.50")).toEqual(FULL);
+    expect(await total()).toBe(100);
+    vi.setSystemTime(MIDNIGHT);
+    good(await publish("203.0.113.100"));
+  });
+
+  test("starts again at midnight UTC and not before, though old counts are swept away", async () => {
+    const { t, publish, total } = await setUp();
+    await t.run(async ctx => {
+      for (const room of await ctx.db.query("rooms").collect()) await ctx.db.patch("rooms", room._id, { expiresAt: START + 9 * DAY });
+    });
+    for (let i = 0; i < 10; i++) good(await publish("203.0.113.7"));
+    vi.setSystemTime(MIDNIGHT - 60_000);
+    expect(await publish("203.0.113.7")).toEqual(FULL);
+    vi.setSystemTime(MIDNIGHT);
+    for (let i = 0; i < 10; i++) good(await publish("203.0.113.7"));
+    vi.setSystemTime(START + 25.5 * 3_600_000);
+    await t.mutation(internal.expiry.limits, {});
+    expect(await publish("203.0.113.7")).toEqual(FULL);
+    expect(await total()).toBe(20);
+  });
+});
+
 describe("the public numbers", () => {
   test("with no rounds there is no middle gap", async () => {
     const { t } = await started();
@@ -244,7 +311,7 @@ describe("the public numbers", () => {
     expect(await t.query(api.publish.latest, {})).toEqual([]);
   });
 
-  test("count the rounds, those with a gap however small, and the middle one: the upper of two if they're even", async () => {
+  test("count the rounds, those with a gap however small, and the middle one: halfway between two if they're even", async () => {
     const { t, code } = await started();
     const middles: (number | null)[] = [];
     const pairs = [["₦9,800", "₦9,800"], ["₦9,800", "₦12,400"], ["₦500,000", "₦500,200"], ["₦10,000", "₦11,000"], ["₦100", "₦150"]];
@@ -263,8 +330,37 @@ describe("the public numbers", () => {
     const rows = await publicRows(t);
     expect(rows.map(row => row.gapPct)).toEqual([0, 26.5, 0.04, 10, 50]);
     expect(new Set(rows.map(row => row.shuffle)).size).toBe(5); // each its own, whatever the gap
-    expect(middles).toEqual([0, 26.5, 0.04, 10, 10]);
+    expect(middles).toEqual([0, 13.3, 0.04, 5, 10]);
     expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 5, withGap: 4, middleGapPct: 10 });
+  });
+
+  test("a middle halfway between no gap and a tiny one is still a gap", async () => {
+    const { t, code } = await played({ prices: ["₦500,000", "₦500,200"] });
+    const [round] = await rounds(t);
+    for (const n of [1, 2]) good(await agree(t, code, n));
+    await t.run(ctx => ctx.db.patch("rounds", round._id, {
+      published: false, publishing: {}, verdict: { ...round.verdict!, gapMinor: 0 },
+    }));
+    for (const n of [1, 2]) good(await agree(t, code, n));
+    expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 2, withGap: 1, middleGapPct: 0.02 });
+  });
+
+  test("one we take down leaves the list and the totals together", async () => {
+    const { t, code } = await played();
+    const [round] = await rounds(t);
+    for (const n of [1, 2]) good(await agree(t, code, n));
+    await t.run(ctx => ctx.db.patch("rounds", round._id, {
+      published: false, publishing: {}, verdict: { ...round.verdict!, gapPct: 10 },
+    }));
+    for (const n of [1, 2]) good(await agree(t, code, n));
+    const [first, second] = await publicRows(t);
+    await t.mutation(internal.publish.unpublish, { id: first._id });
+    expect((await t.query(api.publish.latest, {})).map(row => row.gapPct)).toEqual([10]);
+    expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 1, withGap: 1, middleGapPct: 10 });
+    await t.mutation(internal.publish.unpublish, { id: first._id }); // again: already gone
+    await t.mutation(internal.publish.unpublish, { id: second._id });
+    expect(await t.query(api.publish.latest, {})).toEqual([]);
+    expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 0, withGap: 0, middleGapPct: null });
   });
 
   const listed = async (published: (typeof LINE & { shuffle: number })[]) => {

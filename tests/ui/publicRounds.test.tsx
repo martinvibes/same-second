@@ -74,7 +74,9 @@ describe("/rounds", () => {
       expect([...document.querySelectorAll("main > ul:last-of-type li")].map(li => li.textContent)).toEqual([
         "Rounds on our sample hotels.",
         "Rounds where a price we compared was typed, or relied on something its screenshot didn’t show.",
+        "Rounds where some screens said whether tax was in the price and others didn’t.",
         "Rounds where someone we compared said no, didn’t answer before the next round, or was removed from the room first.",
+        "Rounds past our daily limit, which stops anyone filling this page.",
       ]);
       cleanup();
     }
