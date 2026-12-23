@@ -3,6 +3,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import proof from "../../src/data/proof.json";
 
+// A copy with no server, whatever this machine's own settings say.
+vi.mock("../../src/lib/convex", () => ({ convex: null }));
+
 function openAt(path: string) {
   window.history.pushState({}, "", path);
   render(<App />);

@@ -9,6 +9,10 @@ import { getPlayerKey } from "../lib/identity";
 import { Connecting } from "../room/Connecting";
 import { Frame } from "../room/Frame";
 import { Join, NoSuchRoom } from "../room/Join";
+import type { View } from "../room/Reveal";
+import { Round } from "../room/Round";
+import type { Seat } from "../room/seat";
+import { usePresence } from "../room/usePresence";
 
 export function Room() {
   const { code = "" } = useParams();
@@ -21,6 +25,11 @@ export function Room() {
 function Inside({ code }: { code: string }) {
   const [seat] = useState(() => ({ code, playerKey: getPlayerKey() }));
   const view = useQuery(api.rooms.view, seat);
-  if (view) return <Frame code={code}><div className="scene"><main className="scene-body"><h1>You’re in.</h1></main></div></Frame>;
+  if (view) return <Present view={view} seat={seat} />;
   return <Frame code={code}>{view === null ? <Join seat={seat} /> : <Connecting />}</Frame>;
+}
+
+function Present({ view, seat }: { view: View; seat: Seat }) {
+  usePresence(seat);
+  return <Round key={view.round?.number ?? 0} view={view} seat={seat} />;
 }

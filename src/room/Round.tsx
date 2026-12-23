@@ -1,0 +1,109 @@
+import { useMutation } from "convex/react";
+import { type ReactNode, useRef, useState } from "react";
+import { api } from "../../convex/_generated/api";
+import type { Edits } from "../../shared/match";
+import { useScreen } from "../lib/arrive";
+import { useServerNow } from "../lib/serverClock";
+import { useLasting, useReached } from "../lib/when";
+import { Capture } from "./Capture";
+import { CheckYours } from "./CheckYours";
+import { Countdown } from "./Countdown";
+import { Frame } from "./Frame";
+import { Lobby } from "./Lobby";
+import { Reveal, type View } from "./Reveal";
+import type { Seat } from "./seat";
+import { type Step, stepOf } from "./step";
+import { TakeOver, useHostGone } from "./TakeOver";
+import { TypePrice } from "./TypePrice";
+import { usePastedPicture } from "./usePastedPicture";
+import { useSend } from "./useSend";
+import { Reading, Waiting, Watching } from "./Waiting";
+
+type Screen = Step | "type";
+
+const BLACK: Screen[] = ["countdown", "reading", "waiting", "watching", "reveal"];
+const SLOW_MS = 8_000;
+const OPEN: Step[] = ["capture", "reading", "check"]; // a price can still be sent or typed
+
+// Everything someone in a room sees. Give it a new key for each round, so nothing is left over.
+export function Round({ view, seat }: { view: View; seat: Seat }) {
+  const { round, players, meId, target, code } = view;
+  const { now, ready } = useServerNow();
+  useReached(round?.goAt ?? null); // draws again at GO, and at the end of the 90 seconds
+  const over = useReached(round?.captureEndsAt ?? null);
+  const { send, sending, problem, shot } = useSend(seat);
+  const [typing, setTyping] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const start = useMutation(api.rounds.start);
+  const typeInstead = useMutation(api.capture.typeInstead);
+  const confirm = useMutation(api.capture.confirm);
+  const hostGone = useHostGone(view);
+
+  // Until the server's time is known nobody can say that GO has passed, and the countdown says so.
+  const step = stepOf(round, ready ? now() : -Infinity, sending);
+  const open = OPEN.includes(step);
+  const screen: Screen = open && typing ? "type" : step;
+  useScreen(screen);
+  usePastedPicture(open && !over ? send : null);
+
+  const slow = useLasting(step === "reading", SLOW_MS);
+  const choose = () => picker.current?.click();
+  const type = () => setTyping(true);
+  const room = { players, meId };
+  const mine = round?.mine;
+
+  const screens: Record<Screen, () => ReactNode> = {
+    lobby: () => <Lobby view={view} seat={seat} />,
+    countdown: () => <Countdown goAt={round!.goAt} />,
+    capture: () => (
+      <Capture round={round!} players={players} sending={sending} problem={problem} onChoose={choose} onType={type} />
+    ),
+    type: () => (
+      <TypePrice target={target} onSend={(edits) => typeInstead({ ...seat, edits })} onBack={() => setTyping(false)} />
+    ),
+    reading: () => <Reading round={round!} {...room} onType={slow ? type : null} />,
+    check: () => (
+      <CheckYours
+        key={mine!.attempt}
+        target={target}
+        mine={mine!}
+        shot={shot?.attempt === mine!.attempt ? shot.url : null}
+        onConfirm={(edits: Edits) => confirm({
+          entryId: mine!.entryId, playerKey: seat.playerKey, edits,
+          // @ts-expect-error arrives with Task 7
+          attempt: mine!.attempt,
+        })}
+        onSendAnother={over ? null : choose}
+      />
+    ),
+    waiting: () => <Waiting round={round!} {...room} />,
+    watching: () => <Watching round={round!} />,
+    reveal: () => (
+      <>
+        <Reveal view={view} onAgain={() => start(seat)} />
+        {hostGone && <TakeOver seat={seat} />}
+      </>
+    ),
+  };
+
+  return (
+    <Frame code={code} black={BLACK.includes(screen)}>
+      {screens[screen]()}
+      {/* The GO screen shows this next to its button. The others that can send have no place for it. */}
+      {open && screen !== "capture" && problem && <p className="line" role="alert">{problem}</p>}
+      <p className="unseen" aria-live="assertive">{step === "capture" && !mine && "Go. Take your screenshot now."}</p>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Your screenshot"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = ""; // so the same picture can be chosen again
+          if (file) void send(file);
+        }}
+      />
+    </Frame>
+  );
+}

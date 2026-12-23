@@ -1,0 +1,340 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { App } from "../../src/App";
+import { getPlayerKey } from "../../src/lib/identity";
+import type { View } from "../../src/room/Reveal";
+import { answers, clock, END, GO, HOTEL, pass, playing, resetServer, room, server, settle } from "./room";
+
+vi.mock("convex/react", async () => (await import("./room")).convexReact);
+vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
+vi.mock("../../src/lib/serverClock", async () => (await import("./room")).serverClock);
+vi.mock("../../src/room/CheckYours", async () => (await import("./room")).standIn("CheckYours"));
+vi.mock("../../src/room/Reveal", async () => (await import("./room")).standIn("Reveal"));
+
+const PHONE = "Mozilla/5.0 (Linux; Android 15) Mobile";
+const RETRY = "That didn’t go through. Try again.";
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: GO - 60_000 });
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); // jsdom can't draw
+  navigator.sendBeacon = vi.fn<Navigator["sendBeacon"]>(() => true);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  resetServer();
+  localStorage.clear();
+});
+
+let rerender: (ui: React.ReactElement) => void;
+/** Opens the room's page as it would be at `at`, a moment on the server's clock. */
+async function open(view: View, at = GO - 60_000) {
+  server.view = view;
+  vi.setSystemTime(at + clock.ahead);
+  window.history.pushState({}, "", "/r/0482");
+  ({ rerender } = render(<App />));
+  await settle();
+}
+/** The server sends something new. */
+async function change(view: View) {
+  server.view = view;
+  rerender(<App />);
+  await settle();
+}
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+const button = (name: string) => screen.queryByRole<HTMLButtonElement>("button", { name });
+async function press(name: string) {
+  fireEvent.click(button(name)!);
+  await settle();
+}
+const seat = () => ({ code: "0482", playerKey: getPlayerKey() });
+
+describe("the lobby", () => {
+  test("the host sees what to look up, the code, who's here, and Start", async () => {
+    await open(room());
+    expect(heading()).toBe("Uber Comfort from Test Road to Test Airport");
+    screen.getByText("Open Uber, enter this route and stop at the price.");
+    screen.getByText("Room code 0482");
+    const people = screen.getAllByRole("listitem").map((person) => person.textContent);
+    expect(people).toEqual(["Anathis phone", "Benlaptop", "Waiting for more"]);
+    expect(button("Start the countdown")!.disabled).toBe(false);
+  });
+
+  test("nobody but the host sees Start and Remove", async () => {
+    await open(room({ me: 1 }));
+    screen.getByText("Waiting for Ana to start.");
+    expect(button("Start the countdown")).toBeNull();
+    expect(button("Remove someone")).toBeNull();
+  });
+
+  test("Start waits for a second device", async () => {
+    await open(room({ count: 1 }));
+    screen.getByText("Waiting for one more device.");
+    expect(button("Start the countdown")!.disabled).toBe(true);
+    await change(room());
+    expect(screen.queryByText("Waiting for one more device.")).toBeNull();
+    expect(button("Start the countdown")!.disabled).toBe(false);
+  });
+
+  test("two presses of Start make one call", async () => {
+    const start = answers("rounds:start", () => new Promise(() => {}));
+    await open(room());
+    fireEvent.click(button("Start the countdown")!);
+    await press("Start the countdown");
+    expect(start).toHaveBeenCalledExactlyOnceWith(seat());
+  });
+
+  test("the host can remove someone, and not themselves", async () => {
+    const remove = answers("rooms:removePlayer", { ok: true });
+    await open(room({ count: 3 }));
+    await press("Remove someone");
+    expect(button("Remove Ana")).toBeNull();
+    await press("Remove Cleo");
+    expect(remove).toHaveBeenCalledExactlyOnceWith({ ...seat(), playerId: "player2" });
+    await press("Done");
+    expect(button("Remove Ben")).toBeNull();
+  });
+
+  test("a full room has no place left", async () => {
+    await open(room({ count: 12 }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(12);
+    expect(screen.queryByText("Waiting for more")).toBeNull();
+  });
+
+  test("a hotel's page opens in a new tab, and one we don't know says where it goes", async () => {
+    await open(room({ target: HOTEL }));
+    expect(heading()).toBe("Double room at Test Hotel, 12 Mar 2027 to 14 Mar 2027, 2 guests");
+    const link = screen.getByRole("link", { name: "Open the hotel page" });
+    expect(link.getAttribute("href")).toMatch(/^https:\/\/www\.booking\.com\/hotel\/xx\/test\.html\?.*checkin=2027-03-12/);
+    expect([link.getAttribute("rel"), link.getAttribute("target")]).toEqual(["noopener noreferrer", "_blank"]);
+
+    await change(room({ target: { ...HOTEL, app: "other", appName: "Test Stays", url: "https://stays.example/a" } as View["target"] }));
+    screen.getByRole("link", { name: "Open the hotel page on stays.example" });
+  });
+});
+
+describe("inviting", () => {
+  // jsdom has neither, so a test adds what it needs.
+  afterEach(() => {
+    for (const name of ["clipboard", "share"]) Reflect.deleteProperty(navigator, name);
+  });
+
+  test("a laptop shows the link in words and as a QR code, and copies it", async () => {
+    const writeText = vi.fn<Clipboard["writeText"]>(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    await open(room());
+    screen.getByText("localhost:3000/r/0482");
+    await vi.waitFor(() => screen.getByRole("img", { name: "QR code that opens room 0482" }));
+    await press("Copy the link");
+    expect(writeText).toHaveBeenCalledWith("http://localhost:3000/r/0482");
+    await pass(1_900);
+    expect(button("Copied")).not.toBeNull();
+    await pass(200);
+    expect(button("Copy the link")).not.toBeNull();
+  });
+
+  test("a phone hands the link to its share sheet, and closing that is no failure", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(PHONE);
+    const share = vi.fn<Navigator["share"]>(async () => { throw new DOMException("closed", "AbortError"); });
+    Object.assign(navigator, { share });
+    await open(room());
+    expect(screen.queryByRole("img")).toBeNull();
+    await press("Share the link");
+    expect(share).toHaveBeenCalledWith({ title: "Same Second", url: "http://localhost:3000/r/0482" });
+    expect(screen.queryByText("localhost:3000/r/0482")).toBeNull();
+  });
+
+  test("if the browser won't copy, the link shows so it can be copied by hand", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(PHONE);
+    await open(room());
+    expect(screen.queryByText("localhost:3000/r/0482")).toBeNull();
+    await press("Copy the link");
+    screen.getByText("localhost:3000/r/0482");
+  });
+});
+
+describe("a host who's gone", () => {
+  const gone = room({ me: 1, hostAwaySince: GO - 60_000 });
+
+  test("someone else can take over after 30 seconds, and not before", async () => {
+    const take = answers("rooms:takeHost", { ok: true });
+    await open(gone);
+    await pass(29_800);
+    expect(button("Take over")).toBeNull();
+    await pass(300);
+    screen.getByText("Anyone can take over now.");
+    await press("Take over");
+    expect(take).toHaveBeenCalledExactlyOnceWith(seat());
+  });
+
+  test("the offer goes when they're back", async () => {
+    await open(gone, GO);
+    expect(button("Take over")).not.toBeNull();
+    await change(room({ me: 1 }));
+    expect(button("Take over")).toBeNull();
+    screen.getByText("Waiting for Ana to start.");
+  });
+
+  test("it's offered under a result too, where the next round starts", async () => {
+    const view = playing(["locked", "locked"], { status: "locked" }, { state: "revealed", revealAt: GO + 30_000 }, { me: 1 });
+    await open({ ...view, hostAwaySince: GO }, GO + 40_000);
+    expect(heading()).toBe("Reveal");
+    expect(button("Take over")).not.toBeNull();
+  });
+});
+
+describe("a call that's refused or never arrives says so by its button", () => {
+  const cases: [string, View, string, string[]][] = [
+    ["rounds:start", room(), "Start the countdown",
+      ["You need one more device to start.", "Only the host can start.", "This room has played 50 rounds. Start a new one."]],
+    ["rooms:takeHost", room({ me: 1, hostAwaySince: GO - 120_000 }), "Take over", ["The host is still here."]],
+    ["rooms:removePlayer", room(), "Remove Ben", ["Only the host can remove people."]],
+  ];
+
+  test.each(cases)("%s", async (name, view, label, problems) => {
+    const call = answers(name, { ok: true });
+    await open(view);
+    if (label.startsWith("Remove")) await press("Remove someone");
+    for (const problem of problems) {
+      call.mockResolvedValueOnce({ problem });
+      await press(label);
+      expect(screen.getByRole("alert").textContent).toBe(problem);
+    }
+    call.mockRejectedValueOnce(new Error("offline"));
+    await press(label);
+    expect(screen.getByRole("alert").textContent).toBe(RETRY);
+    await press(label);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("the countdown", () => {
+  const started = playing(["waiting", "waiting"]);
+  const big = () => screen.getByRole("timer").textContent;
+
+  test("counts 5 to 1 and turns to GO, by the server's clock and not the device's", async () => {
+    clock.ahead = 7 * 60_000;
+    await open(started, GO - 5_000);
+    expect(heading()).toBe("Have the price on your screen.");
+    const seen = [big()];
+    for (let second = 0; second < 4; second++) {
+      await pass(1_000);
+      seen.push(big());
+    }
+    expect(seen).toEqual(["5", "4", "3", "2", "1"]);
+    await pass(980);
+    expect(document.querySelector(".scene.now")).toBeNull();
+    await pass(40);
+    expect(document.querySelector(".scene.now")).not.toBeNull();
+    expect(heading()).toBe("GO90 seconds left");
+  });
+
+  test("a clock a moment behind never shows 6", async () => {
+    await open(started, GO - 5_300);
+    expect(big()).toBe("5");
+  });
+
+  test("shows no number until the server's time is known", async () => {
+    clock.ready = false;
+    await open(started, GO + 10_000);
+    expect(heading()).toBe("Getting the time from the server.");
+    expect(screen.queryByRole("timer")).toBeNull();
+    clock.ready = true;
+    await change(started);
+    expect(heading()).toBe("80seconds left");
+  });
+});
+
+describe("the screens where there's nothing to do", () => {
+  const reveal = { state: "revealed", revealAt: GO + 30_000 } as const;
+  const out = (why: "missing" | "late" | "unreadable" | "unconfirmed" | null, status = "out" as const) => ({ status, why });
+
+  // Opening the page afresh at each of these is what a reload does.
+  test.each<[string, View, number, string]>([
+    ["my price is in", playing(["locked", "waiting", "sent"], { status: "locked" }), GO + 20_000, "Locked in. Waiting for Ben and Cleo."],
+    ["someone else is out", playing(["locked", "out", "sending"], { status: "locked" }), GO + 95_000, "Locked in. Waiting for Cleo."],
+    ["everyone's price is in", playing(["locked", "locked"], { status: "locked" }), GO + 20_000, "Locked in."],
+    ["I sent nothing", playing(["waiting", "locked"]), END, "Time ran out before you sent a price."],
+    ["my picture never arrived", playing(["sending", "locked"], { status: "sending" }), END, "Your screenshot arrived too late for this round."],
+    ["my picture wasn't a price", playing(["waiting", "locked"], { status: "retake" }), END, "We couldn’t read your screenshot in time."],
+    ["out: missing", playing(["out", "sent"], out("missing")), END, "Time ran out before you sent a price. Waiting for Ben."],
+    ["out: late", playing(["out", "locked"], out("late")), END, "Your screenshot arrived too late for this round."],
+    ["out: unreadable", playing(["out", "locked"], out("unreadable")), END, "We couldn’t read your screenshot in time."],
+    ["out: unconfirmed", playing(["out", "locked"], out("unconfirmed")), END, "Time ran out before you locked your price in."],
+    ["reading", playing(["sent", "waiting"], { status: "reading" }), GO + 20_000, "Reading your screenshot. Waiting for Ben."],
+    ["watching", playing(["waiting", "waiting"], null, { playing: false }, { count: 3, me: 2 }), GO + 5_000,
+      "This round started before you joined. You’re in the next one."],
+    ["check yours", playing(["sent", "waiting"], { status: "check" }), GO + 20_000, "CheckYours"],
+    ["the reveal", playing(["locked", "locked"], { status: "locked" }, reveal), GO + 29_000, "Reveal"],
+  ])("%s", async (_, view, at, title) => {
+    await open(view, at);
+    expect(heading()).toBe(title);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  test("a card is face down for each price that's in", async () => {
+    await open(playing(["locked", "sent", "waiting"], { status: "locked" }), GO + 20_000);
+    const cards = document.querySelectorAll(".card .side");
+    expect([...cards].map((card) => card.className)).toEqual(["side back", "side open", "side open"]);
+  });
+
+  test("the next round puts everyone back on the countdown", async () => {
+    await open(playing(["locked", "locked"], { status: "locked" }, reveal), GO + 40_000);
+    const goAt = GO + 60_000;
+    await change(playing(["waiting", "waiting"], null, { number: 2, goAt, captureEndsAt: goAt + 90_000 }));
+    expect(heading()).toBe("Have the price on your screen.");
+  });
+});
+
+describe("being here", () => {
+  const beats = () => server.calls["presence:heartbeat"]!;
+
+  test("says so at once, every 10 seconds, and when the page is shown again", async () => {
+    answers("presence:heartbeat", { sessionToken: "token1" });
+    await open(room());
+    expect(beats()).toHaveBeenCalledExactlyOnceWith({ ...seat(), sessionId: expect.any(String) });
+    await pass(10_000);
+    expect(beats()).toHaveBeenCalledTimes(2);
+    fireEvent(document, new Event("visibilitychange"));
+    await settle();
+    expect(beats()).toHaveBeenCalledTimes(3);
+  });
+
+  test("a failed one is silent, and the next goes out", async () => {
+    answers("presence:heartbeat", async () => { throw new Error("offline"); });
+    await open(room());
+    await pass(10_000);
+    expect(beats()).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("while one waits for a connection, no more pile up", async () => {
+    answers("presence:heartbeat", () => new Promise(() => {}));
+    await open(room());
+    await pass(60_000);
+    expect(beats()).toHaveBeenCalledTimes(1);
+  });
+
+  test("closing the page says goodbye, without the person's key", async () => {
+    answers("presence:heartbeat", { sessionToken: "token1" });
+    await open(room());
+    fireEvent(window, new Event("pagehide"));
+    const [url, body] = vi.mocked(navigator.sendBeacon).mock.calls[0]!;
+    expect(url).toBe("https://test.invalid/api/mutation");
+    expect(await readBlob(body as Blob)).toEqual(
+      { path: "presence:disconnect", args: { sessionToken: "token1" }, format: "json" });
+  });
+});
+
+async function readBlob(blob: Blob) {
+  vi.useRealTimers(); // jsdom reads a file on a timer
+  const text = await new Promise((done) => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result);
+    reader.readAsText(blob);
+  });
+  return JSON.parse(String(text));
+}
