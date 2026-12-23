@@ -7,6 +7,12 @@ export type Timed = { entry: Entry; offset: number }; // offset is NaN with no r
 export const out = (e: Entry, reason: Reason, detail: string): Out => ({ playerId: e.playerId, reason, detail });
 export const clockDetail = (e: Entry, from: string) => `The clock on this screen says ${e.clock}, too far from ${from}.`;
 
+/** Said of all the prices together. Every other reason is about one of them. */
+export const MIXED = {
+  currency: "The prices are in different currencies.",
+  basis: "Some prices include taxes and some don't.",
+};
+
 /** Groups by currency and tax basis. Unknown taxes join the bigger group of their currency. */
 function group(entries: Timed[]): Timed[][] {
   return [...new Set(entries.map(t => t.entry.currency))].flatMap(currency => {
@@ -35,11 +41,8 @@ export function largestGroup(entries: Timed[]): { kept: Timed[]; dropped: Out[] 
   const size = Math.max(0, ...groups.map(g => g.length));
   const biggest = groups.filter(g => g.length === size);
   if (biggest.length > 1) {
-    const byCurrency = new Set(biggest.map(g => g[0].entry.currency)).size > 1;
-    const dropped = entries.map(({ entry }) => byCurrency
-      ? out(entry, "currency", "The prices are in different currencies.")
-      : out(entry, "basis", "Some prices include taxes and some don't."));
-    return { kept: [], dropped };
+    const reason = new Set(biggest.map(g => g[0].entry.currency)).size > 1 ? "currency" : "basis";
+    return { kept: [], dropped: entries.map(({ entry }) => out(entry, reason, MIXED[reason])) };
   }
   const kept = biggest[0] ?? [];
   return { kept, dropped: entries.filter(t => !kept.includes(t)).map(t => leftOut(t.entry, kept[0].entry)) };

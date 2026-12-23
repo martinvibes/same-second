@@ -17,9 +17,7 @@ type Round = NonNullable<View["round"]>;
 // From the moment the result arrives: face down until `revealAt`, then everything about it.
 export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<unknown> }) {
   const { round } = view;
-  // This device's own clock may be minutes fast, so nothing turns before the server's time is known.
-  const { ready } = useServerNow();
-  const turned = useReached(ready && round ? round.revealAt : null);
+  const turned = useTurned(round?.revealAt ?? null);
   if (!round?.result) return null;
 
   // Everything drawn below comes from `result`, and there is none until the flip.
@@ -46,6 +44,16 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
       {result && <Below view={view} round={round} result={result} />}
     </main>
   );
+}
+
+/** Whether the cards have turned. Once they have, a clock that is put back a little can't hide them again. */
+function useTurned(revealAt: number | null): boolean {
+  // This device's own clock may be minutes fast, so nothing turns before the server's time is known.
+  const { ready } = useServerNow();
+  const reached = useReached(ready ? revealAt : null);
+  const [turnedAt, setTurnedAt] = useState<number | null>(null);
+  if (reached && turnedAt !== revealAt) setTurnedAt(revealAt);
+  return reached || (revealAt !== null && turnedAt === revealAt);
 }
 
 type Shown = { view: View; round: Round; result: Result };

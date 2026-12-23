@@ -99,7 +99,8 @@ function unread(target: Target, option: string): Check[] {
     ? checked : [...checked, settled("option", "mismatch", butRound(option, target.option))];
 }
 
-const usable = (raw: RawReading | null) => (raw?.isPriceScreen && raw.offers.length > 0 ? raw : null);
+/** The reading, if there's a price in it to go on. */
+export const usable = (raw: RawReading | null) => (raw?.isPriceScreen && raw.offers.length > 0 ? raw : null);
 
 /** The offer the owner chose, or else the one that can only be the one. */
 function choose(target: Target, offers: Offer[], picked?: number): number | null {
@@ -127,6 +128,19 @@ export function draft(target: Target, raw: RawReading | null, picked?: number):
   }
   return { priceText, currency: price?.currency ?? null, offerIndex, questions };
 }
+
+/** Whether this is already for something else than the round asked for: the screen says so, or the owner said no. */
+export function mismatch(target: Target, raw: RawReading | null, { offerIndex, answers }: Edits): { detail?: string } | null {
+  const screen = usable(raw);
+  const chosen = screen && choose(target, screen.offers, offerIndex);
+  if (!screen || chosen === null) return null;
+  const wrong = checks(target, screen, screen.offers[chosen])
+    .find(c => ("asked" in c ? answers?.[c.field] === false : c.seen === "mismatch"));
+  return wrong ? { detail: "detail" in wrong ? wrong.detail : undefined } : null;
+}
+
+/** How a reason starts that only the owner could give. */
+export const OWNER_SAYS = "The owner says";
 
 const UNANSWERED = { problem: "Please answer every question first." };
 const NO_CURRENCY = { problem: "Which currency is this price in?" };
@@ -175,7 +189,7 @@ export function buildEntry(target: Target, raw: RawReading | null, edits: Edits,
     const answer = edits.answers?.[field];
     if (answer === undefined) return UNANSWERED;
     seen[field] = answer ? check.yes : "mismatch";
-    if (!answer && field === "place") mismatchDetail.place = "The owner says this is a different place.";
+    if (!answer && field === "place") mismatchDetail.place = `${OWNER_SAYS} this is a different place.`;
   }
 
   const clock = screen?.clock?.trim() ?? "";

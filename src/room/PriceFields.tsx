@@ -38,23 +38,31 @@ const REST = Intl.supportedValuesOf("currency")
 
 /** Starts empty: the currency is never guessed for them. */
 export function Currency({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const id = useId();
   return (
-    <label className="field">
-      <span>Currency</span>
-      <select value={value} onChange={event => onChange(event.target.value)}>
-        <option value="">Choose</option>
-        {[...COMMON, ...REST].map(code => <option key={code} value={code}>{names.of(code)} ({code})</option>)}
-      </select>
-    </label>
+    <>
+      <label className="field">
+        <span>Currency</span>
+        <select value={value} onChange={event => onChange(event.target.value)} aria-describedby={id}>
+          <option value="">Choose</option>
+          {[...COMMON, ...REST].map(code => <option key={code} value={code}>{names.of(code)} ({code})</option>)}
+        </select>
+      </label>
+      {/* The others' currency is a secret until the flip, so this can't say more. */}
+      <p className="hint" id={id}>We can only compare prices in the same currency.</p>
+    </>
   );
 }
 
-type End = { busy: boolean; problem: string | null; confirmBy?: number | null; children?: ReactNode };
+type End = {
+  notice: string | null; busy: boolean; problem: string | null; confirmBy?: number | null; children?: ReactNode;
+};
 
-/** How both forms end: the button, why it was refused, whatever else can be done, and the time left. */
-export function LockIn({ busy, problem, confirmBy, children }: End) {
+/** How both forms end: what to know first, the button, why it was refused, what else can be done, and the time left. */
+export function LockIn({ notice, busy, problem, confirmBy, children }: End) {
   return (
     <>
+      <p className="notice" aria-live="polite">{notice}</p>
       <button type="submit" className="button wide" disabled={busy}>Lock it in</button>
       {problem && <p className="refused" role="alert">{problem}</p>}
       <div className="also">{children}</div>

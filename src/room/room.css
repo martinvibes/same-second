@@ -517,13 +517,16 @@
   white-space: nowrap;
 }
 
+/* One line: a long name ends in "…" and is still read out in full. */
 .who {
   max-width: 100%;
   margin-top: 6cqw;
   font-size: max(0.8125rem, 9cqw);
   font-weight: 640;
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .note {

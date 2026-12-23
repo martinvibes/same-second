@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { Edits } from "../../shared/match";
+import { parsePrice } from "../../shared/money";
 import type { Target } from "../../shared/types";
 import { useAct } from "../lib/act";
 import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
-import { optionName } from "./words";
+import { optionName, wontCompare } from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -71,7 +72,9 @@ export function PriceForm({ target, onSend, confirmBy, children }: Form) {
           <p className="hint">We can only compare prices for the same {kind}.</p>
         </>
       )}
-      <LockIn busy={busy} problem={problem} confirmBy={confirmBy}>{children}</LockIn>
+      <LockIn notice={wontCompare(null, parsePrice(priceText)?.isRange)} busy={busy} problem={problem} confirmBy={confirmBy}>
+        {children}
+      </LockIn>
     </form>
   );
 }

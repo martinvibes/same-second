@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { buildEntry, draft } from "../../shared/match";
-import type { Absent, Entry, RawReading, Reason, Target } from "../../shared/types";
+import type { Absent, Entry, Field, RawReading, Reason, Target } from "../../shared/types";
 import {
   aside, asked, checks, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
   splitWords, waitingFor,
@@ -19,8 +19,12 @@ describe("the headline", () => {
     expect(headline(three, "Kemi")).toBe("Book on Tobi’s phone. You save ₦2,600.");
     expect(headline(three, "Ada")).toBe("Book on Tobi’s phone. You save ₦1,400.");
   });
-  test("someone with no price of their own is told the whole gap", () =>
-    expect(headline(three, "Femi")).toBe("Book on Tobi’s phone. You save ₦2,600."));
+  test("someone whose own price wasn’t compared isn’t told that they save", () => {
+    const sentences = "Book on Tobi’s phone. It’s ₦2,600 less than the highest.";
+    expect(headline(three, "joined late")).toBe(sentences);
+    expect(headline(resultOf([tobi, ada, kemi], [gone("Femi", "missing")]), "Femi")).toBe(sentences);
+    expect(headline(resultOf([tobi, ada, kemi, price("Femi", 1500000, otherRide)]), "Femi")).toBe(sentences);
+  });
   test("a laptop is called a laptop", () =>
     expect(headline(resultOf([price("Tobi", 1, { device: "laptop" }), price("Ada", 200)]), "Ada"))
       .toMatch(/^Book on Tobi’s laptop\. /));
@@ -128,15 +132,36 @@ describe("who was left out", () => {
     expect(leftOut(resultOf([...rest, price("Kemi", 900, { taxes: "excluded" })]), ""))
       .toEqual(["Kemi: This price leaves out taxes, the others include them."]);
   });
+  const [tobis, adas] = [price("Tobi", 1, otherRide), price("Ada", 2, otherRide)];
+  const dollars = (name: string) => price(name, 2490, { currency: "USD" });
+  test.each<[string, Entry[], string]>([
+    ["taxes", [tobi, ada, price("Bola", 3), price("Kemi", 4, { taxes: "excluded" }), price("Femi", 5, { taxes: "excluded" })],
+      "Kemi: This price leaves out taxes, the others include them. Same for Femi."],
+    ["currency", [tobi, ada, price("Bola", 3), price("Uche", 4), dollars("Kemi"), dollars("Femi"), dollars("Zed")],
+      "Kemi: This price is in USD, the others are in NGN. Same for Femi and Zed."],
+    ["ranges", [tobi, ada, price("Kemi", 4, { isRange: true }), price("Femi", 5, { isRange: true })],
+      "Kemi: This is a price range, not one price. Same for Femi."],
+    ["nobody’s was right", [tobis, adas], "Tobi: Comfort, but the round is for UberX. Same for Ada."],
+  ])("a reason written about one price is right for more than one: %s", (_, prices, sentence) =>
+    expect(leftOut(resultOf(prices), "")).toEqual([sentence]));
+  test("and yours comes first", () =>
+    expect(leftOut(resultOf([tobis, adas]), "Ada")).toEqual(["Yours: Comfort, but the round is for UberX. Same for Tobi."]));
+
   test("one reason for everyone is said once, with no names", () => {
-    expect(cant(price("Ada", 2490, { currency: "USD" }))).toEqual(["The prices are in different currencies."]);
+    expect(cant(dollars("Ada"))).toEqual(["The prices are in different currencies."]);
     expect(cant(price("Ada", 2490, { taxes: "excluded" }))).toEqual(["Some prices include taxes and some don’t."]);
+    expect(leftOut(resultOf([tobi, dollars("Ada"), price("Kemi", 3, otherRide)]), ""))
+      .toEqual(["The prices are in different currencies.", "Kemi: Comfort, but the round is for UberX."]);
   });
 
-  test("but what only the owners said keeps their names", () => {
-    const elsewhere = { seen: { place: "mismatch" as const },
-      mismatchDetail: { place: "The owner says this is a different place." } };
-    expect(leftOut(resultOf([price("Tobi", 1, elsewhere), price("Ada", 2, elsewhere)]), "Ada"))
+  test("what the server writes when an owner says no is said as theirs", () => {
+    const screen: RawReading = {
+      isPriceScreen: true, appName: "Uber", offers: [{ option: "UberX", priceText: "₦9,900" }], hotelName: null,
+      checkIn: null, checkOut: null, guests: null, from: "Lekki Phase 1", to: "Ikeja", taxes: null, clock: "8:14", labels: [],
+    };
+    const elsewhere = (name: string) => buildEntry(ride, screen, { answers: { place: false } }, price(name, 1)) as Entry;
+    expect(cant(elsewhere("Ada"))).toEqual(["Ada said this is a different place."]);
+    expect(leftOut(resultOf([elsewhere("Tobi"), elsewhere("Ada")]), "Ada"))
       .toEqual(["You and Tobi said this is a different place."]);
   });
 
@@ -164,7 +189,7 @@ describe("who was left out", () => {
 
 describe("what was compared", () => {
   const rows = (over: Partial<Entry> = {}, target: Target = ride) =>
-    checks(target, resultOf([price("Tobi", 1, over), price("Ada", 2, over)]).verdict);
+    checks(target, resultOf([price("Tobi", 1, over), price("Ada", 2, over)]));
 
   test("a ride seen in full", () => expect(rows()).toEqual([
     { same: "Same route", detail: "Lekki Phase 1 to Airport", sure: true },
@@ -175,7 +200,7 @@ describe("what was compared", () => {
     ["Same hotel", "Sea View"], ["Same dates", "28 Dec 2026 to 30 Dec 2026"], ["Same guests", "2 guests"],
     ["Same room", "Double Room"], ["Same moment", "The clocks say 8:14."],
   ]));
-  test("one guest", () => expect(checks({ ...hotel, guests: 1 } as Target, three.verdict)[2]!.detail).toBe("1 guest"));
+  test("one guest", () => expect(checks({ ...hotel, guests: 1 } as Target, three)[2]!.detail).toBe("1 guest"));
   test("what is only on their word says so", () => expect(rows({
     seen: { app: "word", place: "word", option: "word", currency: "word" }, clock: null,
   })).toEqual([
@@ -185,10 +210,17 @@ describe("what was compared", () => {
     { same: "Same currency, on their word", detail: "NGN", sure: false },
     { same: "Same moment", detail: "No clocks to read, so we went by when the prices arrived.", sure: false },
   ]));
-  test("two clocks", () => {
-    const { verdict } = resultOf([tobi, price("Ada", 1, { clock: "8:15" })]);
-    expect(checks(ride, verdict).at(-1)!.detail).toBe("The clocks say 8:14 to 8:15.");
+  const moment = (...prices: Entry[]) => checks(ride, resultOf(prices)).find(row => row.same === "Same moment");
+  const clockless = (name: string) => price(name, 1, { clock: null });
+  test("two clocks", () =>
+    expect(moment(tobi, price("Ada", 1, { clock: "8:15" }))!.detail).toBe("The clocks say 8:14 to 8:15."));
+  test("the moment is only sure when every price compared came with a clock", () => {
+    const mixed = "Clocks we could read: 8:14. For the rest, we went by when the price arrived.";
+    expect(moment(tobi, clockless("Ada"), clockless("Kemi"))).toEqual({ same: "Same moment", detail: mixed, sure: false });
+    expect(moment(tobi, ada, clockless("Kemi"))).toEqual({ same: "Same moment", detail: mixed, sure: false });
   });
+  test("a price that wasn’t compared doesn’t need one", () =>
+    expect(moment(tobi, ada, price("Kemi", 1, { ...otherRide, clock: null }))!.sure).toBe(true));
   test("taxes nobody can be sure of", () => expect(rows({ taxes: "not_shown" }).at(-1)).toEqual(
     { same: "Taxes may differ", detail: "Not every screen says if they’re included.", sure: false }));
 });
@@ -228,9 +260,18 @@ describe("the shared line", () => {
   const when = new Date(GO).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   test("has the prices, the app and the time", () => {
     expect(shareText(ride, three, GO))
-      .toBe(`Same ride, same moment, on Uber: ₦9,800, ₦11,200 and ₦12,400. ${when}.`);
+      .toBe(`Same ride on Uber: ₦9,800, ₦11,200 and ₦12,400. ${when}.`);
     expect(shareText(hotel, resultOf([tobi, price("Ada", 980000)]), GO))
-      .toBe(`Same room, same moment, on Booking.com: ₦9,800 for both. ${when}.`);
+      .toBe(`Same room on Booking.com: ₦9,800 for both. ${when}.`);
+  });
+  test("only calls it the same when every screen showed it", () => {
+    const start = (target: Target, field: Field) => {
+      const onWord = price("Ada", 1240000, { seen: { ...tobi.seen, [field]: "word" } });
+      return shareText(target, resultOf([tobi, onWord]), GO).split(":")[0];
+    };
+    for (const field of ["app", "place", "option"] as const) expect(start(ride, field)).toBe("Our prices on Uber");
+    for (const field of ["dates", "guests"] as const) expect(start(hotel, field)).toBe("Our prices on Booking.com");
+    expect(start(ride, "currency")).toBe("Same ride on Uber");
   });
   test("a price more than two people got", () =>
     expect(shareText(ride, resultOf([tobi, price("Ada", 980000), price("Femi", 980000)]), GO))
