@@ -1,17 +1,30 @@
-/* Short enough for one screen on a laptop */
+/* Short enough for one screen on a laptop. `.page` is named too, to come before its own spacing. */
 .page.privacy {
-  padding-block: 2rem 3rem;
+  max-width: 68rem;
+  padding-block: 1.5rem 2rem;
 }
 
-.privacy h1 {
-  margin-bottom: 0.5rem;
+.page.privacy h1 {
+  margin-bottom: 1rem;
 }
 
-.privacy h2 {
-  margin: 1.25rem 0 0.25rem;
+.page.privacy h2 {
+  margin: 0 0 0.25rem;
   font-size: var(--head-s);
 }
 
-.privacy p {
-  margin-bottom: 0.5rem;
+.page.privacy p {
+  margin-bottom: 0.625rem;
+}
+
+.privacy section {
+  margin-bottom: 1.25rem;
+  break-inside: avoid;
+}
+
+@media (min-width: 60rem) {
+  .privacy .parts {
+    columns: 2;
+    column-gap: 4rem;
+  }
 }
