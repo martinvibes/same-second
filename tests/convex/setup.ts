@@ -10,8 +10,8 @@ import schema from "../../convex/schema";
 const modules = import.meta.glob("../../convex/**/*.{ts,js}");
 
 // Names must match the ones used in convex/convex.config.ts.
-export function initTest() {
-  const t = convexTest(schema, modules);
+export function initTest(options: { transactionLimits?: boolean } = {}) {
+  const t = convexTest({ schema, modules, ...options });
   staticHosting.register(t);
   presence.register(t);
   rateLimiter.register(t);
