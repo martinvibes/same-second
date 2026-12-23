@@ -6,7 +6,6 @@ import { PublicLine } from "../components/PublicLine";
 import { useAct } from "../lib/act";
 import { getPlayerKey } from "../lib/identity";
 import type { View } from "./Reveal";
-import { curly } from "./words";
 import "./publish.css";
 
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
@@ -87,7 +86,7 @@ function Question({ title, until, mine, waiting, others, onAnswer, children }: P
         {answer(true, "Yes")}
         {answer(false, "No")}
       </div>
-      {problem && <p role="alert">{curly(problem)}</p>}
+      {problem && <p role="alert">{problem.replaceAll("'", "’")}</p>}
       <output>
         {others.length > 0 && `Still to answer: ${and.format(others)}. There’s no rush.`}
         {waiting.length === 0 && "Not everyone said yes, so this round stays private."}
