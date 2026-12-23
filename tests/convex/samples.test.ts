@@ -30,13 +30,13 @@ test("the list says which hotel, where and when, and nothing else", async () => 
   expect(await list(t)).toEqual([{ id, name: "Test Hotel One", city: "Testville", lastSeenAt: START - DAY }]);
 });
 
-test("one last seen 8 days ago isn't listed, one seen 7 days ago is, and the newest comes first", async () => {
+test("one last seen 15 days ago isn't listed, one seen 14 days ago is, and the newest comes first", async () => {
   const t = initTest();
   // The test database moves its clock on by 1 ms with each row, hence the second to spare.
-  await add(t, { name: "Seven", url: `${url}7`, lastSeenAt: START - 7 * DAY + 1000 });
-  await add(t, { name: "Eight", url: `${url}8`, lastSeenAt: START - 8 * DAY });
+  await add(t, { name: "Fourteen", url: `${url}14`, lastSeenAt: START - 14 * DAY + 1000 });
+  await add(t, { name: "Fifteen", url: `${url}15`, lastSeenAt: START - 15 * DAY });
   await add(t);
-  expect((await list(t)).map(sample => sample.name)).toEqual(["Test Hotel One", "Seven"]);
+  expect((await list(t)).map(sample => sample.name)).toEqual(["Test Hotel One", "Fourteen"]);
 });
 
 test("the same link again updates the hotel it already has", async () => {
@@ -87,7 +87,7 @@ test("the dates roll forward by themselves", async () => {
 test("one that has gone from the list, or was deleted, can't be opened", async () => {
   const t = initTest();
   const id = await add(t);
-  vi.setSystemTime(START + 6 * DAY + 1000);
+  vi.setSystemTime(START + 13 * DAY + 1000);
   expect(await list(t)).toEqual([]);
   expect(await open(t, id)).toEqual(GONE);
   await t.run(ctx => ctx.db.delete("samples", id));

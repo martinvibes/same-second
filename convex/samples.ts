@@ -12,7 +12,7 @@ import { openRoom } from "./rooms";
 import { newcomer } from "./schema";
 
 const DAY_MS = 86_400_000;
-const LISTED_MS = 7 * DAY_MS; // after this it has to be seen again
+const LISTED_MS = 14 * DAY_MS; // after this it has to be seen again
 
 const targetOf = ({ name, url, room }: Pick<Doc<"samples">, "name" | "url" | "room">, now: number): Target => ({
   kind: "hotel", app: "booking", appName: "Booking.com", url, hotelName: name, option: room, guests: 2, ...sampleDates(now),

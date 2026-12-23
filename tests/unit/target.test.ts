@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { cleanTarget } from "../../shared/target";
 import type { Target } from "../../shared/types";
 
@@ -98,6 +98,47 @@ test.each([
   const message = "Open the hotel's page on Booking.com and copy the link from there.";
   expect(problem({ ...hotel, url })).toBe(message);
   expect(problem({ ...hotel, app: "other", appName: "Agoda", url })).toBe(message);
+});
+
+describe("the first thing wrong, from the top of the form down, and which field it is", () => {
+  const refusal = (target: object) => {
+    const result = cleanTarget(target as Target, TODAY);
+    return "problem" in result ? [result.field, result.problem] : null;
+  };
+  const LINK = "Open the hotel's page on Booking.com and copy the link from there.";
+
+  test("a hotel", () => {
+    const empty = { kind: "hotel", app: "other", appName: "", url: "", hotelName: "", option: "", checkIn: "", checkOut: "", guests: 0 };
+    const filled: object[] = [{ appName: "Agoda" }, { url: "https://agoda.com/h" }, { hotelName: "Adlon" }, { option: "Double" },
+      { checkIn: "2027-01-05" }, { checkOut: "2027-01-07" }, { guests: 2 }];
+    let target = empty;
+    const said = [refusal(target)];
+    for (const next of filled) said.push(refusal(target = { ...target, ...next }));
+    expect(said).toEqual([
+      ["appName", "Type the app's name, in 40 characters or fewer."],
+      ["url", "Paste a link that starts with https://"],
+      ["hotelName", "Type the hotel's name, in 100 characters or fewer."],
+      ["option", "Type the room, in 80 characters or fewer."],
+      ["checkIn", "Choose the check-in date."],
+      ["checkOut", "Choose the check-out date."],
+      ["guests", "Choose from 1 to 12 guests."],
+      null,
+    ]);
+  });
+  test("a ride", () => {
+    const empty = { kind: "ride", app: "uber", appName: "", pickup: "", dropoff: "", option: "" };
+    expect(refusal(empty)?.[0]).toBe("pickup");
+    expect(refusal({ ...empty, pickup: "A" })?.[0]).toBe("dropoff");
+    expect(refusal({ ...empty, pickup: "A", dropoff: "B" })?.[0]).toBe("option");
+  });
+  test.each([
+    [{ url: "https://www.booking.com/" }, "url", LINK],
+    [{ checkIn: "2026-12-20", checkOut: "" }, "checkIn", "Choose a check-in date that hasn't passed."],
+    [{ checkOut: "2027-01-05" }, "checkOut", "Choose a check-out date after the check-in date."],
+    [{ checkOut: "2027-02-05" }, "checkOut", "Choose 30 nights or fewer."],
+  ])("%j", (change, field, problem) => expect(refusal({ ...hotel, ...change })).toEqual([field, problem]));
+  test("an app that doesn't fit the kind is about no field", () =>
+    expect(refusal({ ...ride, app: "booking" })![0]).toBeUndefined());
 });
 
 test("a Booking.com hotel page is fine under another name", () => {
