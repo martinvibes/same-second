@@ -22,8 +22,8 @@ export const TOO_MANY_ROOMS = { problem: "Too many rooms opened. Try again in a 
 // A device key is made up by the caller, so opening rooms and wrong codes are also counted by network
 // address. Friends on one Wi-Fi, and phones on one mobile network, share an address, so that limit is
 // generous. The app-wide ones are a backstop no single address can use up: 300 rooms an hour is under
-// 10,000 a day, so codes can't run out. Their shards keep bursts from failing with write
-// conflicts. Each shard holds 20: more shards mean fewer conflicts but refusals that start further below
+// 10,000 a day, so codes can't run out. Their shards cut write conflicts only between calls from
+// different addresses: each address has one bucket, so its own calls can still conflict. Each shard holds 20: more shards mean fewer conflicts but refusals that start further below
 // the total, so those two totals are approximate (refusals can start about a tenth early).
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   createRoom: { kind: "token bucket", rate: 10, period: HOUR }, // per device

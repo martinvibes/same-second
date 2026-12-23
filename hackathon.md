@@ -90,7 +90,9 @@ to remove. A new host gets the same 30 seconds as the first. Text that looks
 blank is refused, look-alike nicknames with invisible characters are caught, and
 every Booking.com link has to be a hotel page (`shared/text.ts`,
 `shared/target.ts`, `shared/links.ts`). Tried bursts of 200 calls on a local
-Convex backend: 200 wrong codes at once from one address all got an answer, but
-200 rooms opened at once from one address still fail about half the time with a
-write conflict. Whether a caller can fake the address on a deployed backend
+Convex backend: while one address floods the app with wrong codes, some of its
+own calls fail with a write conflict, and people at other addresses still get in
+(36 of 36 right codes answered in the review's run, on a local backend with
+stand-in addresses). 200 rooms opened at once from one address fail about half
+the time in the same way. Whether a caller can fake the address on a deployed backend
 isn't checked yet: the local one accepts a faked header. Nothing is deployed.
