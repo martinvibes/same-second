@@ -75,10 +75,10 @@ test("both leave the countdown at the same moment", async ({ browser }) => {
     await page.getByText("GO", { exact: true }).waitFor();
     return page.evaluate(() => (window as any).yellowAt as number);
   }));
-  expect(Math.abs(yellow[0]! - yellow[1]!)).toBeLessThan(100);
+  expect(Math.abs(yellow[0]! - yellow[1]!), "ms between the two screens").toBeLessThan(100);
   // Five seconds after the server heard Start, with time for a slow computer.
-  expect(yellow[0]! - started).toBeGreaterThan(4_000);
-  expect(yellow[0]! - started).toBeLessThan(6_500);
+  expect(yellow[0]! - started, "ms after Start").toBeGreaterThan(4_000);
+  expect(yellow[0]! - started, "ms after Start").toBeLessThan(6_500);
 });
 
 test("12 people with long names fit a phone 360 wide, in the lobby and after GO", async ({ browser }) => {
