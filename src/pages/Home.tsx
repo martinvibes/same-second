@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { JoinByCode } from "../components/JoinByCode";
 import { Phones } from "../components/Phones";
+import { Replay } from "../components/Replay";
 import { Top } from "../components/Top";
 import proof from "../data/proof.json";
 import { useTitle } from "../lib/arrive";
+import { convex } from "../lib/convex";
 import { usePrefersStill } from "../lib/still";
 import { Ring } from "../ring/Ring";
 import "./home.css";
@@ -41,6 +43,7 @@ export function Home() {
               </Link>
             </div>
             <JoinByCode />
+            {convex && <Replay still={still} paused={paused} />}
           </div>
           {!still && (
             <button

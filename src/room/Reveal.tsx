@@ -7,6 +7,7 @@ import { useReached } from "../lib/when";
 import { Cards } from "./Cards";
 import { Checked } from "./Checked";
 import { FairSplit } from "./FairSplit";
+import { Publish } from "./Publish";
 import { asked, curly, headline, leftOut, lockedIn, lowest, pastRound, shareText, waitingFor, type Result } from "./words";
 import "./room.css";
 import "./reveal.css";
@@ -122,6 +123,7 @@ function Below({ view, round, result }: Shown) {
         <FairSplit fare={low[0]!.amountMinor} currency={low[0]!.currency} players={round.statuses.length}
           booker={mine ? "you" : booker} />
       )}
+      {compared && <Publish view={view} />}
       {past && (
         <section>
           <h2>Earlier rounds</h2>

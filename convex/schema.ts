@@ -29,6 +29,7 @@ export default defineSchema({
     hostSince: v.number(), // a new host gets the same grace as the first
     isSample: v.boolean(),
     expiresAt: v.number(),
+    recording: v.optional(v.boolean()), // people here are also asked about a replay on the home page
   }).index("by_code", ["code", "expiresAt"]),
 
   players: defineTable({
@@ -51,6 +52,11 @@ export default defineSchema({
     captureEndsAt: v.number(),
     revealAt: v.optional(v.number()),
     verdict: v.optional(verdict),
+    // Each person's yes or no to /rounds, and to a replay. The marks stop either from happening twice.
+    publishing: v.optional(v.record(v.id("players"), v.boolean())),
+    published: v.optional(v.boolean()),
+    recording: v.optional(v.record(v.id("players"), v.boolean())),
+    recorded: v.optional(v.boolean()),
   }).index("by_room", ["roomId", "number"]),
 
   entries: defineTable({
@@ -66,10 +72,32 @@ export default defineSchema({
     address: v.optional(v.string()), // hashed, for the AI limit; here only until the reading is over
     confirmBy: v.optional(v.number()),
     entry: v.optional(entry),
+    lockedAt: v.optional(v.number()), // for a replay; never sent to anyone in the room
     why: v.optional(why),
   })
     .index("by_round_player", ["roundId", "playerId"])
     .index("by_storage", ["storageId"]),
+
+  // These two outlive their rooms, so nothing in them leads back to a room or its people.
+  publicRounds: defineTable({
+    app, kind: v.union(v.literal("ride"), v.literal("hotel")), currency: v.string(),
+    prices: v.number(), // how many were compared
+    gapPct: v.number(), // above 0 whenever the prices differed
+    date: v.string(), // YYYY-MM-DD in UTC
+  }).index("by_date", ["date"]),
+
+  recordings: defineTable({
+    appName: v.string(), option: v.string(), date: v.string(),
+    revealMs: v.number(), // after GO, like lockedMs
+    prices: v.array(v.object({
+      name: v.string(), amountMinor: v.number(), lockedMs: v.number(), lowest: v.boolean(),
+    })),
+    verdict: v.object({
+      kind: v.union(v.literal("different"), v.literal("same")),
+      currency: v.string(), gapMinor: v.number(), gapPct: v.number(),
+    }),
+    leftOut: v.number(), // people who played and weren't compared
+  }),
 
   // What the AI has cost, one row per UTC day.
   spend: defineTable({ day: v.string(), micros: v.number() }).index("by_day", ["day"]),

@@ -65,7 +65,7 @@ export const typeInstead = mutation({
     if (!typed) return TOO_LONG;
     const entry = buildEntry(room.target, null, typed, whoIs(player));
     if ("problem" in entry) return entry;
-    const locked = { status: "locked" as const, entry };
+    const locked = { status: "locked" as const, entry, lockedAt: now };
     if (row) await ctx.db.patch("entries", row._id, locked);
     else await ctx.db.insert("entries",
       { roundId: round._id, playerId: player._id, attempt: 0, pickedAt: now, ...locked });
@@ -88,7 +88,7 @@ export const confirm = mutation({
     const { target } = (await ctx.db.get("rooms", round.roomId))!;
     const entry = buildEntry(target, row.raw ?? null, typed, whoIs(player));
     if ("problem" in entry) return entry;
-    await ctx.db.patch("entries", entryId, { status: "locked", entry });
+    await ctx.db.patch("entries", entryId, { status: "locked", entry, lockedAt: Date.now() });
     await settle(ctx, round._id, Date.now());
     return ok;
   },
