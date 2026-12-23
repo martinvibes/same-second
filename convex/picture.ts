@@ -28,7 +28,7 @@ export async function takePicture(ctx: MutationCtx, row: Doc<"entries">, storage
   // The address can only be asked for here, not inside the job. It goes on the row, not into the
   // job: Convex keeps a scheduled function's arguments for 7 days.
   const address = await addressHash(ctx) ?? undefined;
-  await ctx.db.patch("entries", row._id, { status: "reading", storageId, address });
+  await ctx.db.patch("entries", row._id, { status: "reading", raw: undefined, storageId, address });
   const job = { entryId: row._id, attempt: row.attempt };
   await readers.enqueueAction(ctx, internal.reading.read, job,
     { retry: TWICE, onComplete: internal.reading.onRead, context: job });

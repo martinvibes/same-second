@@ -194,6 +194,26 @@ p + .past {
   margin-top: 0.75rem;
 }
 
+/* One button with two texts in the same place. Only one of them shows. */
+.either {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+
+.either > span {
+  grid-area: 1 / 1;
+}
+
+.either > [aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.either[aria-busy="true"] {
+  text-decoration: none;
+  cursor: progress;
+}
+
 /* Its line is kept free, so nothing moves when the last seconds start. */
 .time-left {
   min-height: 1.5em;

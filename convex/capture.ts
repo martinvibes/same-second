@@ -7,14 +7,14 @@ import { isTaken } from "./files";
 import { rateLimiter, SLOW_DOWN } from "./limits";
 import { takePicture } from "./picture";
 import { settle } from "./settle";
-import { LOCKED, MOVED_ON, myEntry, myTurn, TIME_UP, tidy, TOO_LONG, whoIs } from "./turn";
+import { cantConfirm, LOCKED, MOVED_ON, myEntry, myTurn, TIME_UP, tidy, TOO_LONG, whoIs } from "./turn";
 import { edits } from "./validators";
 
 const seat = { code: v.string(), playerKey: v.string() };
 const own = { entryId: v.id("entries"), playerKey: v.string() };
 const ok = { ok: true as const };
 
-// A new attempt: the earlier picture and what was read from it are gone.
+// A new attempt: the earlier picture is gone. What was read from it stays until the new one arrives, see cantConfirm.
 export const begin = mutation({
   args: seat,
   handler: async (ctx, { code, playerKey }) => {
@@ -27,7 +27,8 @@ export const begin = mutation({
     if (row?.status === "out" || round.state === "revealed") return MOVED_ON;
     if (!(await rateLimiter.limit(ctx, "screenshot", { key: player._id })).ok) return SLOW_DOWN;
     const attempt = (row?.attempt ?? 0) + 1;
-    const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now };
+    const raw = row?.status === "check" ? row.raw : undefined;
+    const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now, raw };
     if (row?.storageId) await ctx.storage.delete(row.storageId);
     if (row) await ctx.db.replace("entries", row._id, next);
     const entryId = row?._id ?? await ctx.db.insert("entries", next);
@@ -79,10 +80,8 @@ export const confirm = mutation({
   handler: async (ctx, { entryId, playerKey, attempt, edits }) => {
     const { player, row, round } = await myEntry(ctx, entryId, playerKey);
     if (row.status === "locked") return ok;
-    // What's being agreed to must still be what's there, such as after a retake in a second tab.
-    if (attempt !== row.attempt) return { problem: "That price has changed. Check it again." };
-    if (row.status === "out") return MOVED_ON;
-    if (row.status !== "check") return { problem: "That price isn't ready to confirm yet." };
+    const no = cantConfirm(row, attempt);
+    if (no) return no;
     const typed = tidy(edits);
     if (!typed) return TOO_LONG;
     const { target } = (await ctx.db.get("rooms", round.roomId))!;

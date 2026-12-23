@@ -33,13 +33,13 @@ const who = { playerId: "p1", nickname: "Ada", device: "phone" as const, tzOffse
 const server = (target: Target, raw: RawReading | null) =>
   vi.fn<(edits: Edits) => Promise<Entry | { problem: string }>>(async edits => buildEntry(target, raw, edits, who));
 
-type Set = { onConfirm?: (edits: Edits) => Promise<unknown>; again?: (() => void) | null; shot?: string | null; left?: number };
+type Set = { onConfirm?: (edits: Edits) => Promise<unknown>; again?: (() => void) | null; shot?: string | null; left?: number; sending?: boolean };
 
-function check(target: Target, raw: RawReading | null, { onConfirm, again = null, shot = "blob:shot", left = 90 }: Set = {}) {
+function check(target: Target, raw: RawReading | null, { onConfirm, again = null, shot = "blob:shot", left = 90, sending = false }: Set = {}) {
   const send = server(target, raw);
   const mine = { entryId: "e1", attempt: 1, status: "check", why: null, confirmBy: NOW + left * 1000, raw, entry: null };
   const { container } = render(<CheckYours target={target} mine={mine as unknown as Mine} shot={shot}
-    onConfirm={onConfirm ?? send} onSendAnother={again} />);
+    onConfirm={onConfirm ?? send} onSendAnother={again} sending={sending} />);
   return { send, container };
 }
 const typeIt = (target: Target) => {
@@ -523,6 +523,50 @@ describe("around it", () => {
     expect(screen.queryByRole("button", { name: "Send another screenshot" })).toBeNull();
   });
 
+  describe("while another screenshot is being sent", () => {
+    const two = offers(["Comfort", "₦12,000"], ["Black", "₦20,000"]);
+    test.each([
+      ["under one price", rideScreen()],
+      ["under a list of prices", rideScreen({ offers: two })],
+      ["under the box to type in", null],
+    ])("the button %s says so, keeps the focus and can't be pressed", async (_, raw) => {
+      const again = vi.fn<() => void>();
+      const props = { target: ride, shot: null, onConfirm: async () => null, onSendAnother: again };
+      const mine = { entryId: "e1", attempt: 1, status: "check", confirmBy: null, raw } as unknown as Mine;
+      const { rerender } = render(<CheckYours {...props} mine={mine} sending={false} />);
+      const button = screen.getByRole("button", { name: "Send another screenshot" });
+      expect(button.getAttribute("aria-busy")).toBe("false");
+      button.focus();
+
+      rerender(<CheckYours {...props} mine={mine} sending />);
+      expect(screen.getByRole("button", { name: "Sending your new screenshot…" })).toBe(button);
+      expect(button.getAttribute("aria-busy")).toBe("true");
+      expect(document.activeElement).toBe(button);
+      await press("Sending your new screenshot…");
+      expect(again).not.toHaveBeenCalled();
+
+      rerender(<CheckYours {...props} mine={mine} sending={false} />);
+      await press("Send another screenshot");
+      expect(again).toHaveBeenCalledOnce();
+    });
+
+    test("the price can still be locked in", async () => {
+      const { send } = check(ride, rideScreen(), { again: () => {}, sending: true });
+      await lockIn();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    test("it says so until the answer comes, even past the end, and then the heading takes the focus", () => {
+      const props = { target: ride, shot: null, onConfirm: async () => null, onSendAnother: null };
+      const mine = { entryId: "e1", attempt: 1, status: "check", confirmBy: null, raw: rideScreen() } as unknown as Mine;
+      const { rerender } = render(<CheckYours {...props} mine={mine} sending />);
+      screen.getByRole("button", { name: "Sending your new screenshot…" }).focus();
+      rerender(<CheckYours {...props} mine={mine} sending={false} />);
+      expect(screen.queryByRole("button", { name: /screenshot/ })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    });
+  });
+
   test("the seconds left show only for the last 20", async () => {
     const { container } = check(ride, rideScreen(), { left: 22 });
     const time = () => container.querySelector(".time-left [aria-hidden]")?.textContent ?? null;
@@ -542,7 +586,7 @@ describe("around it", () => {
   });
 
   test("a new reading starts clean", async () => {
-    const props = { target: ride, shot: null, onConfirm: async () => null, onSendAnother: null };
+    const props = { target: ride, shot: null, onConfirm: async () => null, onSendAnother: null, sending: false };
     const reading = (attempt: number, priceText: string) =>
       ({ entryId: "e1", attempt, status: "check", confirmBy: null, raw: rideScreen({ offers: offers(["UberX", priceText]) }) }) as unknown as Mine;
     const { rerender } = render(<CheckYours {...props} mine={reading(1, "₦9,800")} />);

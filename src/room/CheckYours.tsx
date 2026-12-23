@@ -5,6 +5,7 @@ import { draft, mismatch, usable, type Edits, type Question } from "../../shared
 import { parsePrice } from "../../shared/money";
 import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
+import { useHandOver } from "../lib/arrive";
 import { Currency, LockIn, needsCurrency, PriceBox, TimeLeft } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
 import { optionName, questionWords, wontCompare } from "./words";
@@ -20,6 +21,7 @@ type Props = {
   shot: string | null; // the picture they sent, if this tab still has it
   onConfirm: (edits: Edits) => Promise<unknown>;
   onSendAnother: (() => void) | null; // null once the 90 seconds are up
+  sending: boolean; // another one is on its way
 };
 
 export function CheckYours(props: Props) {
@@ -37,13 +39,11 @@ export function CheckYours(props: Props) {
   );
 }
 
-function Check({ target, mine, onConfirm, onSendAnother }: Props) {
+function Check({ target, mine, onConfirm, onSendAnother, sending }: Props) {
   const [picked, setPicked] = useState<number>();
   const { confirmBy } = mine;
   const raw = usable(mine.raw);
-  const another = onSendAnother && (
-    <button type="button" className="quiet" onClick={onSendAnother}>Send another screenshot</button>
-  );
+  const another = (onSendAnother || sending) && <SendAnother sending={sending} onPress={onSendAnother} />;
 
   if (!raw) {
     return (
@@ -77,6 +77,18 @@ function Check({ target, mine, onConfirm, onSendAnother }: Props) {
         </Confirm>
       )}
     </div>
+  );
+}
+
+/** Keeps room for the longer of its two texts, so nothing moves when they change places. */
+function SendAnother({ sending, onPress }: { sending: boolean; onPress: (() => void) | null }) {
+  const button = useHandOver();
+  return (
+    <button ref={button} type="button" className="quiet either" aria-busy={sending} aria-disabled={sending}
+      onClick={() => !sending && onPress?.()}>
+      <span aria-hidden={sending}>Send another screenshot</span>
+      <span aria-hidden={!sending}>Sending your new screenshot…</span>
+    </button>
   );
 }
 

@@ -88,6 +88,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
           attempt: mine!.attempt,
         })}
         onSendAnother={take && choose}
+        sending={sending}
       />
     ),
     waiting: () => <Waiting round={round!} {...room} />,

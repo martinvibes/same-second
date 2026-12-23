@@ -201,6 +201,33 @@ test("confirming an older attempt changes nothing, so a second tab can't lock a 
   expect((await round(t, code)).mine).toMatchObject({ entry: { amountMinor: 200_000 } });
 });
 
+test("a price confirmed before its replacement has arrived is locked in, and the replacement is thrown away", async () => {
+  const { t, code } = await started();
+  await at(t, 1000);
+  const old = await checked(t, code, 1, screen("₦1,000"));
+  const next = good(await begin(t, code, 1));
+  expect(await confirm(t, 1, old.entryId, {}, old.attempt)).toEqual({ ok: true });
+  expect((await round(t, code)).mine).toMatchObject({ status: "locked", entry: { amountMinor: 100_000, typed: false } });
+
+  const late = await image(t);
+  expect(await finish(t, 1, next.entryId, next.attempt, late)).toEqual({ ok: true });
+  expect(await fileExists(t, late)).toBe(false);
+  expect((await round(t, code)).mine).toMatchObject({ status: "locked", entry: { amountMinor: 100_000 } });
+});
+
+test("once the replacement has arrived, the earlier price can't be confirmed, nor under the new attempt", async () => {
+  const { t, code } = await started();
+  await at(t, 1000);
+  const old = await checked(t, code, 1, screen("₦1,000"));
+  const next = good(await begin(t, code, 1));
+  const NOT_YET = { problem: "That price isn't ready to confirm yet." };
+  expect(await confirm(t, 1, next.entryId, {}, next.attempt)).toEqual(NOT_YET);
+  good(await finish(t, 1, next.entryId, next.attempt, await image(t)));
+  expect(await confirm(t, 1, old.entryId, {}, old.attempt)).toEqual({ problem: "That price has changed. Check it again." });
+  expect(await confirm(t, 1, next.entryId, {}, next.attempt)).toEqual(NOT_YET);
+  expect((await round(t, code)).mine).toMatchObject({ status: "reading", raw: null, entry: null });
+});
+
 test("text read off a screenshot is cleaned before others can see it", async () => {
   const { t, code } = await started();
   await at(t, 1000);
@@ -304,13 +331,13 @@ test("retaking: the old picture goes, and its late upload and reading change not
   const next = good(await begin(t, code, 1));
   expect(next.attempt).toBe(3);
   expect(await fileExists(t, old.storageId)).toBe(false);
-  expect((await round(t, code)).mine).toMatchObject({ status: "sending", raw: null, entry: null, confirmBy: null });
+  expect((await round(t, code)).mine).toMatchObject({ status: "sending", entry: null, confirmBy: null });
 
   const slow = await image(t);
   expect(await finish(t, 1, first.entryId, first.attempt, slow)).toEqual({ ok: true });
   expect(await fileExists(t, slow)).toBe(false);
   await read(t, old.entryId, old.attempt, screen("₦1,000"));
-  expect((await round(t, code)).mine).toMatchObject({ status: "sending", raw: null });
+  expect((await round(t, code)).mine).toMatchObject({ status: "sending", attempt: 3 });
 
   const picture = await image(t);
   good(await finish(t, 1, next.entryId, next.attempt, picture));

@@ -418,6 +418,28 @@ describe("checking what was read", () => {
     expect(given.CheckYours.onSendAnother).toBeNull();
   });
 
+  test("another picture is said to be on its way as soon as it's picked, until the server has answered", async () => {
+    await open(check());
+    expect(given.CheckYours.sending).toBe(false);
+    const small = later<Blob>();
+    vi.mocked(shrinkImage).mockReturnValueOnce(small.answer);
+    const answer = later<{ problem: string }>();
+    answers("capture:begin", () => answer.answer);
+    await choose();
+    expect(server.calls["capture:begin"]).not.toHaveBeenCalled();
+    expect(given.CheckYours.sending).toBe(true);
+    small.arrive(new Blob(["small"]));
+    await settle();
+    expect(server.calls["capture:begin"]).toHaveBeenCalledOnce();
+    expect(given.CheckYours).toMatchObject({ sending: true, mine: { attempt: 1 } });
+    expect(problem()).toBeUndefined();
+
+    answer.arrive({ problem: "Slow down. Try again in a moment." });
+    await settle();
+    expect(given.CheckYours.sending).toBe(false);
+    expect(problem()).toBe("Slow down. Try again in a moment.");
+  });
+
   test("a picture is let go once it's replaced, and when the page closes", async () => {
     await open(nothingYet);
     await choose();

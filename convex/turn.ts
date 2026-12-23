@@ -42,6 +42,17 @@ export async function myEntry(ctx: MutationCtx, entryId: Id<"entries">, playerKe
 export const whoIs = ({ _id, nickname, device, tzOffsetMin }: Doc<"players">) =>
   ({ playerId: _id, nickname, device, tzOffsetMin });
 
+/** Why the price read for `attempt` can't be locked in now, or null. */
+export function cantConfirm(row: Doc<"entries">, attempt: number) {
+  // On a slow connection someone can confirm what they see after picking another picture. Until that
+  // one arrives, the price they saw still stands.
+  if (row.status === "sending" && attempt === row.attempt - 1) return null;
+  // What's being agreed to must still be what's there, such as after a retake in a second tab.
+  if (attempt !== row.attempt) return { problem: "That price has changed. Check it again." };
+  if (row.status === "out") return MOVED_ON;
+  return row.status === "check" ? null : { problem: "That price isn't ready to confirm yet." };
+}
+
 /** Kept short, and the option cleaned: others can end up reading it. */
 export function tidy(typed: Infer<typeof edits>): Infer<typeof edits> | null {
   const { priceText, currency, option } = typed;
