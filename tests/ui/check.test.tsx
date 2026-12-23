@@ -203,6 +203,48 @@ describe("a price the comparison will leave out", () => {
     expect(notice()).toBeNull();
   });
 
+  const unreadScreen = (target: Target) => check(target, null).send;
+  describe.each([["typing a price", typeIt], ["a screenshot nobody could read", unreadScreen]])("%s", (_, open) => {
+    const hint = () => screen.queryByText(/^We can only compare prices for the same/);
+    const other = (label: string, text: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: `${label}, as you see it` }), { target: { value: text } });
+
+    test.each<[Target, string, string, string, string]>([
+      [ride, "Ride type", "₦12,000", "Comfort", "Comfort, but the round is for UberX."],
+      [hotel, "Room", "₦80,000", " Twin Room ", "Twin Room, but the round is for Double Room."],
+    ])("something else than the round asked for ($kind)", async (target, label, amount, text, reason) => {
+      const send = open(target);
+      write(amount);
+      choose("Something else");
+      expect(notice()).toBeNull(); // nothing is written yet, so there's only the rule
+      expect(hint()).not.toBeNull();
+      other(label, text);
+      expect(notice()).toBe(`This won’t be compared: ${reason}`);
+      expect(hint()).toBeNull();
+      await lockIn();
+      expect(leftOutAlone(await locked(send))).toBe(true);
+    });
+
+    test.each(["Uber X", "uberx", "X"])("%s is the same thing, so there's no notice", async text => {
+      const send = open(ride);
+      write("₦9,800");
+      choose("Something else");
+      other("Ride type", text);
+      expect(notice()).toBeNull();
+      await lockIn();
+      expect(leftOutAlone(await locked(send))).toBe(false);
+    });
+
+    test("choosing what the room asked for takes the notice back", () => {
+      open(ride);
+      choose("Something else");
+      other("Ride type", "Comfort");
+      expect(notice()).not.toBeNull();
+      choose("UberX, as the room asked");
+      expect(notice()).toBeNull();
+    });
+  });
+
   // Nobody can know the others' currency before the flip, so this is only said as a rule.
   test("wherever a currency is chosen, it says which prices can be compared", () => {
     const rule = "We can only compare prices in the same currency.";

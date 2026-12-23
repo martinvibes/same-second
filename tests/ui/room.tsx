@@ -13,7 +13,7 @@ type Status = Round["statuses"][number]["status"];
 
 type Call = (args: Record<string, unknown>) => Promise<unknown>;
 export const server = {
-  view: undefined as View | null | undefined,
+  view: undefined as View | null | undefined | Error,
   connected: true,
   calls: {} as Record<string, ReturnType<typeof vi.fn<Call>>>,
 };
@@ -48,7 +48,7 @@ export const standIn = (name: string) => ({
 
 /** Takes the place of "convex/react". */
 export const convexReact = {
-  useQuery: () => server.view,
+  useQueries: (asked: object) => Object.fromEntries(Object.keys(asked).map(key => [key, server.view])),
   useConvexConnectionState: () => ({ isWebSocketConnected: server.connected }),
   useMutation: (reference: FunctionReference<"mutation">) => mutation(getFunctionName(reference)),
 };

@@ -27,7 +27,7 @@
 }
 
 .pitch h1 {
-  font-size: var(--head-l);
+  font-size: min(var(--head-l), 10.5svh); /* leaves room for the ring on a laptop's short screen */
   letter-spacing: -0.035em;
   line-height: 0.96;
 }
@@ -36,12 +36,21 @@
   display: block;
 }
 
-.pitch > p {
+.pitch h1 + p {
   max-width: 30rem;
   margin: 1.5rem 0 2rem;
   font-size: var(--text-l);
   line-height: 1.4;
   text-wrap: balance;
+}
+
+/* Its line is kept free until the words come, so nothing above it moves. */
+.both {
+  min-height: 1lh;
+}
+
+.join + .both {
+  margin-top: 0.5rem;
 }
 
 .ways {
@@ -198,7 +207,7 @@
 
 @media (min-width: 48rem) {
   .stage {
-    padding: 6rem;
+    padding: 6rem 6rem 7rem;
   }
 
   .stage .ring {

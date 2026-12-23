@@ -8,6 +8,8 @@ import { Top } from "../components/Top";
 import proof from "../data/proof.json";
 import { useTitle } from "../lib/arrive";
 import { convex } from "../lib/convex";
+import { deviceKind } from "../lib/identity";
+import { useServerNow } from "../lib/serverClock";
 import { usePrefersStill } from "../lib/still";
 import { Ring } from "../ring/Ring";
 import "./home.css";
@@ -23,13 +25,15 @@ export function Home() {
   useTitle();
   const still = usePrefersStill();
   const [paused, setPaused] = useState(false);
+  const { now, ready } = useServerNow();
+  const onLaptop = convex !== null && deviceKind() === "laptop";
 
   return (
     <div className="home">
       <Top />
       <main>
         <section className="stage">
-          <Ring playing={!still && !paused} />
+          <Ring playing={!still && !paused} now={now} />
           <div className="pitch">
             <h1>
               <span>Same ride.</span> <span>Same second.</span> <span>Who’s paying more?</span>
@@ -44,6 +48,9 @@ export function Home() {
               </Link>
             </div>
             <JoinByCode />
+            {onLaptop && !still && (
+              <p className="both">{ready && "Open this page on your phone too. Both rings turn together."}</p>
+            )}
             {convex && <Crash instead={null}><Replay still={still} paused={paused} /></Crash>}
           </div>
           {!still && (

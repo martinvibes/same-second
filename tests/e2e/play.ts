@@ -37,6 +37,7 @@ export async function typePrice(page: Page, price: string) {
 
 /** Nothing is pushed out sideways. With SHOTS set, also saves what it looks like. */
 export async function look(page: Page, name: string) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
+  // Not innerWidth: on a phone that grows to fit whatever is too wide.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 }

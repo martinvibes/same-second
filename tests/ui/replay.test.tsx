@@ -7,6 +7,7 @@ import { clearServer, queries } from "./queries";
 
 vi.mock("convex/react", async () => (await import("./queries")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
+vi.mock("../../src/lib/serverClock", async () => (await import("./room")).serverClock);
 vi.mock("../../src/lib/sentry", () => ({ reportError: vi.fn<() => void>() }));
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); // jsdom can't draw
 
