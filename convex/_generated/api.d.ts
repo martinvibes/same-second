@@ -24,6 +24,7 @@ import type * as rounds from "../rounds.js";
 import type * as settle from "../settle.js";
 import type * as turn from "../turn.js";
 import type * as validators from "../validators.js";
+import type * as time from "../time.js";
 import type * as verdict from "../verdict.js";
 
 import type {
@@ -49,6 +50,7 @@ declare const fullApi: ApiFromModules<{
   settle: typeof settle;
   turn: typeof turn;
   validators: typeof validators;
+  time: typeof time;
   verdict: typeof verdict;
 }>;
 
