@@ -1,5 +1,5 @@
-.rounds {
-  max-width: 60rem;
+.page.rounds {
+  max-width: 56rem;
 }
 
 /* The number is read after its label, and seen above it. */
@@ -26,7 +26,7 @@
 }
 
 .totals dt {
-  max-width: 15rem;
+  max-width: 12rem;
 }
 
 .page .latest {
@@ -53,7 +53,8 @@
 
 @media (min-width: 48rem) {
   .totals {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
   }
 
   .latest li {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Link } from "wouter";
 import { api } from "../../convex/_generated/api";
 import { PublicLine } from "../components/PublicLine";
@@ -72,15 +72,16 @@ type Props = {
 
 function Question({ title, until, mine, waiting, others, onAnswer, children }: Props) {
   const { act, busy, problem } = useAct();
+  const heading = useId();
   const answer = (yes: boolean, word: string) => (
-    <button type="button" className="answer" aria-pressed={mine === yes} aria-busy={busy}
+    <button type="button" className="answer" aria-describedby={heading} aria-pressed={mine === yes} aria-busy={busy}
       onClick={() => void act(() => onAnswer(yes))}>
       {word}
     </button>
   );
   return (
     <section className="question">
-      <h2>{title}</h2>
+      <h2 id={heading}>{title}</h2>
       {children}
       <div className="answers">
         {answer(true, "Yes")}
