@@ -25,8 +25,10 @@ export function Room() {
 function Inside({ code }: { code: string }) {
   const [seat] = useState(() => ({ code, playerKey: getPlayerKey() }));
   const view = useQuery(api.rooms.view, seat);
+  const [wasIn, setWasIn] = useState(false);
+  if (view && !wasIn) setWasIn(true);
   if (view) return <Present view={view} seat={seat} />;
-  return <Frame code={code}>{view === null ? <Join seat={seat} /> : <Connecting />}</Frame>;
+  return <Frame code={code}>{view === null ? <Join seat={seat} wasIn={wasIn} /> : <Connecting />}</Frame>;
 }
 
 function Present({ view, seat }: { view: View; seat: Seat }) {
