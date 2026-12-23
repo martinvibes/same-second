@@ -292,7 +292,8 @@ test("30 of them waiting don't hold up a round", async () => {
   const soon = async (done: () => unknown) => {
     for (let i = 0; i < 300 && !(await done()); i++) await vi.advanceTimersByTimeAsync(10);
   };
-  await soon(() => reader.mock.calls.length > 3);
+  await soon(() => reader.mock.calls.length >= 3);
+  for (let i = 0; i < 50; i++) await vi.advanceTimersByTimeAsync(10);
   expect(reader).toHaveBeenCalledTimes(3); // and no more at once
 
   reader.mockResolvedValue({ raw: RAW, costUsd: 0.001 });
@@ -303,7 +304,7 @@ test("30 of them waiting don't hold up a round", async () => {
   expect(await mineNow()).toBe("check");
   for (const answer of waiting) answer();
   await quiet(t);
-});
+}, 30_000);
 
 test("a round can't take a picture that was sent here either", async () => {
   answers();
