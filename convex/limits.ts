@@ -5,15 +5,12 @@ import { components } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 
 export * from "../shared/times";
+export * from "./lifetimes";
 
 export const READ_TIMEOUT_MS = 20_000; // one try at one screenshot
 export const UNKNOWN_COST_USD = 0.02; // counted when the gateway reports no cost
 
 export const MAX_PLAYERS = 12; // the host included
-export const ROOM_LIFE_MS = DAY;
-export const PICTURE_LIFE_MS = HOUR; // after its round ended
-export const UNCLAIMED_MS = 50 * MINUTE; // an upload nobody claimed: with the sweep, gone within the hour
-export const LIMIT_LIFE_MS = 25 * HOUR; // rate-limit counts: the longest window is a day
 export const JOIN_WINDOW_MS = 2 * HOUR; // after this, no new people
 
 export const CAPTURE_MS = 90_000; // from GO, to pick a picture or type
@@ -31,6 +28,7 @@ export const RESERVED_MICROS = 20_000; // held for a try until its real cost is 
 export const SLOW_DOWN = { problem: "Slow down. Try again in a moment." };
 export const TOO_MANY = { problem: "Too many tries. Wait a minute and try again." };
 export const TOO_MANY_ROOMS = { problem: "Too many rooms opened. Try again in a few minutes." };
+export const TOO_MANY_DEMOS = { problem: "Too many screenshots for now. Try again in a few minutes." };
 
 // A token bucket starts full and refills steadily: `rate` at once, then `rate` more per period. Spread
 // out, nearly twice `rate` gets through in one period (19 in the first minute of "10 a minute").
@@ -51,10 +49,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   join: { kind: "token bucket", rate: 10, period: MINUTE }, // per device
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
   screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
+  demo: { kind: "token bucket", rate: 5, period: HOUR }, // per device, for a screenshot without a room
+  demoAddress: { kind: "token bucket", rate: 30, period: HOUR },
+  demoAnyone: { kind: "token bucket", rate: 300, period: HOUR, shards: 15 },
   aiAddress: { kind: "token bucket", rate: 300, period: DAY, capacity: 120 }, // AI readings
 });
 
-type Counted = "createRoom" | "wrongCode";
+type Counted = "createRoom" | "wrongCode" | "demo";
 
 // The caller's own buckets (device, and address if there is one), or null if either is used up.
 async function ownBuckets(ctx: MutationCtx, what: Counted, keyHash: string) {

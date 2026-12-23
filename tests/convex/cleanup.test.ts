@@ -367,7 +367,7 @@ test("every sweep runs every 10 minutes", () => {
   const jobs = Object.values(crons.crons).map(j => [j.name, j.schedule] as const).sort(([a], [b]) => a.localeCompare(b));
   const every = { type: "interval", minutes: 10 };
   expect(jobs).toEqual(
-    ["cleanup:pictures", "cleanup:uploads", "expiry:limits", "expiry:rooms"].map(name => [name, every]));
+    ["cleanup:pictures", "cleanup:uploads", "demoReading:sweep", "expiry:limits", "expiry:rooms"].map(name => [name, every]));
 });
 
 test("nothing typed or read off a screen is ever handed to a scheduled function", async () => {

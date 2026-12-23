@@ -28,6 +28,15 @@ export const settleCost = internalMutation({
   handler: (ctx, { day, costUsd }) => settleSpend(ctx, day, costUsd),
 });
 
+/** One try's money, counted for its address too. The day it's held on, or null if either is used up. */
+export async function holdCost(ctx: MutationCtx, address?: string): Promise<string | null> {
+  const limit = address ? { key: address } : null;
+  if (limit && !(await rateLimiter.check(ctx, "aiAddress", limit)).ok) return null;
+  const day = await reserveSpend(ctx);
+  if (day && limit) await rateLimiter.limit(ctx, "aiAddress", limit);
+  return day;
+}
+
 // All a job is told.
 export const jobArgs = { entryId: v.id("entries"), attempt: v.number() };
 
@@ -36,16 +45,11 @@ export const claim = internalMutation({
   args: jobArgs,
   handler: async (ctx, { entryId, attempt }) => {
     const stop = { kind: "stop" as const };
-    const over = { kind: "over" as const };
     const row = await ctx.db.get("entries", entryId);
     if (!row?.storageId || row.attempt !== attempt || row.status !== "reading") return stop;
     const round = (await ctx.db.get("rounds", row.roundId))!;
     if (round.state === "revealed" || Date.now() >= round.captureEndsAt + HARD_STOP_MS) return stop;
-    const limit = row.address ? { key: row.address } : null;
-    if (limit && !(await rateLimiter.check(ctx, "aiAddress", limit)).ok) return over;
-    const day = await reserveSpend(ctx);
-    if (!day) return over;
-    if (limit) await rateLimiter.limit(ctx, "aiAddress", limit);
-    return { kind: "go" as const, day, storageId: row.storageId };
+    const day = await holdCost(ctx, row.address);
+    return day ? { kind: "go" as const, day, storageId: row.storageId } : { kind: "over" as const };
   },
 });

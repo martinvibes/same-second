@@ -7,8 +7,9 @@ import { NotReady } from "./pages/NotReady";
 import { Privacy } from "./pages/Privacy";
 import { Proof } from "./pages/Proof";
 import { Room } from "./pages/Room";
+import { Solo } from "./pages/Solo";
 
-const unbuilt = ["/solo", "/rounds"];
+const unbuilt = ["/rounds"];
 
 export function App() {
   useArrival();
@@ -16,6 +17,7 @@ export function App() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/new" component={NewRound} />
+      <Route path="/solo" component={Solo} />
       <Route path="/r/:code" component={Room} />
       <Route path="/proof" component={Proof} />
       <Route path="/privacy" component={Privacy} />

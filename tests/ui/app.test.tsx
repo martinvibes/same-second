@@ -133,7 +133,7 @@ describe("joining with a code", () => {
 });
 
 describe("parts that aren't built yet", () => {
-  test.each(["/solo", "/rounds"])("%s says so and links home", (path) => {
+  test.each(["/rounds"])("%s says so and links home", (path) => {
     openAt(path);
 
     screen.getByRole("heading", { name: "This part isn’t ready yet." });
@@ -143,7 +143,7 @@ describe("parts that aren't built yet", () => {
 });
 
 describe("a copy with no server", () => {
-  test.each(["/new", "/r/1234"])("%s says so and links home", (path) => {
+  test.each(["/new", "/solo", "/r/1234"])("%s says so and links home", (path) => {
     openAt(path);
 
     screen.getByRole("heading", { level: 1, name: "This copy isn’t connected to its server." });
