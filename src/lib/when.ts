@@ -44,3 +44,17 @@ export function useSecondsLeft(at: number): number {
   const now = useTick(time => (time < at ? at - (secondsAt(time) - 1) * 1000 : null));
   return secondsAt(now);
 }
+
+/** Whether `on` has stayed true for `ms`. By the device's own timer, so it works with no connection. */
+export function useLasting(on: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => setLasted(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setLasted(false);
+    };
+  }, [on, ms]);
+  return on && lasted;
+}

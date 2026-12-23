@@ -8,7 +8,7 @@ export function NotReady() {
     <>
       <Top />
       <main className="page">
-        <h1>This part isn't ready yet.</h1>
+        <h1>This part isn’t ready yet.</h1>
         <p>
           <Link href="/">Go to the home page</Link>
         </p>

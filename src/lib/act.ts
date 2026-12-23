@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-const DIDNT_GO = "That didn’t go through. Try again.";
+export const DIDNT_GO = "That didn’t go through. Try again.";
 
 const problemIn = (answer: unknown) =>
   typeof answer === "object" && answer !== null && "problem" in answer ? String(answer.problem) : null;
