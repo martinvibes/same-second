@@ -1,7 +1,8 @@
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { MODEL, RawReading, readScreenshot, ReadingFailed } from "../../convex/reader";
+import { RawReading, readScreenshot, ReadingFailed } from "../../convex/reader";
+import { MODEL } from "../../shared/readerModel";
 
 const gateway = vi.hoisted(() => vi.fn<(model: string, options: { zdr: boolean }) => unknown>());
 vi.mock("@convex-dev/ai-sdk-provider", () => ({ convexGateway: gateway }));
