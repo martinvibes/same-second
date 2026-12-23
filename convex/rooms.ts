@@ -7,7 +7,9 @@ import { enter, look } from "./door";
 import * as limits from "./limits";
 import * as players from "./players";
 import { hostAwaySince, roomView, type RoomView } from "./roomView";
+import { roundView, type RoundView } from "./roundView";
 import { newcomer, target } from "./schema";
+import { isRunning, WAIT_FOR_ROUND } from "./settle";
 
 const who = { ...newcomer, playerKey: v.string() };
 const seat = { code: v.string(), playerKey: v.string() };
@@ -66,6 +68,7 @@ export const takeHost = mutation({
   args: seat,
   handler: async (ctx, { code, playerKey }) => {
     const { room, player } = await players.requirePlayer(ctx, code, playerKey);
+    if (await isRunning(ctx, room._id)) return WAIT_FOR_ROUND;
     const since = hostAwaySince(room, await players.presence.listRoom(ctx, room._id));
     if (since === null || Date.now() - since < limits.HOST_AWAY_MS) return { problem: "The host is still here." };
     await ctx.db.patch("rooms", room._id, { hostId: player._id, hostSince: Date.now() });
@@ -79,6 +82,7 @@ export const removePlayer = mutation({
     const { room, player } = await players.requirePlayer(ctx, code, playerKey);
     if (room.hostId !== player._id) return { problem: "Only the host can remove people." };
     if (playerId === player._id) return { problem: "You can't remove yourself." };
+    if (await isRunning(ctx, room._id)) return WAIT_FOR_ROUND;
     const other = await ctx.db.get("players", playerId);
     if (other?.roomId !== room._id) throw new ConvexError("That person isn't in this room.");
     if (!other.removed) {
@@ -93,8 +97,10 @@ export const removePlayer = mutation({
 
 export const view = query({
   args: seat,
-  handler: async (ctx, { code, playerKey }): Promise<RoomView | null> => {
+  handler: async (ctx, { code, playerKey }): Promise<(RoomView & RoundView) | null> => {
     const found = await players.currentPlayer(ctx, code, playerKey);
-    return found && roomView(ctx, found.room, found.player._id);
+    if (!found) return null;
+    const { room, player } = found;
+    return { ...await roomView(ctx, room, player._id), ...await roundView(ctx, room._id, player._id) };
   },
 });

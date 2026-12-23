@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { entry, rawReading, status, verdict, why } from "./validators";
 
 const app = v.union(v.literal("uber"), v.literal("bolt"), v.literal("booking"), v.literal("other"));
 
@@ -40,4 +41,31 @@ export default defineSchema({
   })
     .index("by_room", ["roomId"])
     .index("by_room_key", ["roomId", "keyHash"]),
+
+  rounds: defineTable({
+    roomId: v.id("rooms"),
+    number: v.number(),
+    state: v.union(v.literal("running"), v.literal("revealed")),
+    playerIds: v.array(v.id("players")), // who was there at the start, and so who plays
+    goAt: v.number(),
+    captureEndsAt: v.number(),
+    revealAt: v.optional(v.number()),
+    verdict: v.optional(verdict),
+  }).index("by_room", ["roomId", "number"]),
+
+  entries: defineTable({
+    roundId: v.id("rounds"),
+    playerId: v.id("players"),
+    attempt: v.number(), // goes up with each new picture, so an older one can't take its place
+    status,
+    pickedAt: v.optional(v.number()), // nothing was picked by someone who missed the round
+    storageId: v.optional(v.id("_storage")),
+    raw: v.optional(rawReading),
+    readAt: v.optional(v.number()),
+    confirmBy: v.optional(v.number()),
+    entry: v.optional(entry),
+    why: v.optional(why),
+  })
+    .index("by_round_player", ["roundId", "playerId"])
+    .index("by_storage", ["storageId"]),
 });

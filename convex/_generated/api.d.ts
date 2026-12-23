@@ -9,14 +9,21 @@
  */
 
 import type * as address from "../address.js";
+import type * as capture from "../capture.js";
 import type * as door from "../door.js";
 import type * as limits from "../limits.js";
 import type * as players from "../players.js";
 import type * as presence from "../presence.js";
 import type * as reader from "../reader.js";
 import type * as readerCheck from "../readerCheck.js";
+import type * as reading from "../reading.js";
 import type * as roomView from "../roomView.js";
 import type * as rooms from "../rooms.js";
+import type * as roundView from "../roundView.js";
+import type * as rounds from "../rounds.js";
+import type * as settle from "../settle.js";
+import type * as turn from "../turn.js";
+import type * as validators from "../validators.js";
 import type * as verdict from "../verdict.js";
 
 import type {
@@ -27,14 +34,21 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   address: typeof address;
+  capture: typeof capture;
   door: typeof door;
   limits: typeof limits;
   players: typeof players;
   presence: typeof presence;
   reader: typeof reader;
   readerCheck: typeof readerCheck;
+  reading: typeof reading;
   roomView: typeof roomView;
   rooms: typeof rooms;
+  roundView: typeof roundView;
+  rounds: typeof rounds;
+  settle: typeof settle;
+  turn: typeof turn;
+  validators: typeof validators;
   verdict: typeof verdict;
 }>;
 

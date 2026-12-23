@@ -1,0 +1,104 @@
+// Nobody is sent another player's price, reading or picture while a round is running.
+import { expect, test } from "vitest";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import {
+  at, begin, checked, confirm, fakeClock, finish, good, image, key, screen, sent, start, started, typed, view, type T,
+} from "./game";
+
+fakeClock();
+
+const RAW = screen("₦9,800", { from: "Rawfrom Lane", labels: ["Busier than A-label"] });
+const PRICE = ["980000", "9,800", "9800"];
+const READING = ["Rawfrom", "A-label", "11:00"];
+
+type A = { entryId?: Id<"entries">; storageId?: Id<"_storage"> };
+const STATES: Record<string, (t: T, code: string) => Promise<A>> = {
+  none: async () => ({}),
+  sending: async (t, code) => ({ entryId: good(await begin(t, code, 1)).entryId }),
+  reading: (t, code) => sent(t, code, 1),
+  check: (t, code) => checked(t, code, 1, RAW),
+  locked: async (t, code) => {
+    const a = await checked(t, code, 1, RAW);
+    good(await confirm(t, 1, a.entryId, { answers: { place: true } }));
+    return a;
+  },
+  retake: async (t, code) => {
+    const a = await checked(t, code, 1, RAW);
+    await t.run(ctx => ctx.db.patch("entries", a.entryId, { status: "retake" }));
+    return a;
+  },
+  out: async (t, code) => {
+    const a = await checked(t, code, 1, RAW);
+    await sent(t, code, 3); // still being read at 90 seconds, so the round goes on
+    await at(t, 90_000);
+    return a;
+  },
+};
+
+const said = async (call: Promise<unknown>) => call.catch((error: Error) => error.message);
+
+// Everything B can call, including with A's ids.
+async function asB(t: T, code: string, a: A) {
+  const b = { code, playerKey: key(2) };
+  const seen = [
+    await view(t, code, 2),
+    await said(t.mutation(api.rooms.peek, b)),
+    await said(t.mutation(api.rooms.join, { ...b, nickname: "P2", device: "phone", tzOffsetMin: 60 })),
+    await said(t.mutation(api.rooms.takeHost, b)),
+    await said(t.mutation(api.rooms.removePlayer, { ...b, playerId: (await view(t, code, 2)).players[0].playerId })),
+    await said(start(t, code, 2)),
+    await said(t.mutation(api.presence.heartbeat, { ...b, sessionId: "tab" })),
+  ];
+  if (a.entryId) {
+    seen.push(await said(confirm(t, 2, a.entryId)));
+    seen.push(await said(finish(t, 2, a.entryId, 1, await image(t))));
+  }
+  const own = await said(begin(t, code, 2));
+  seen.push(own);
+  if (typeof own === "object" && own && "entryId" in own && a.storageId) {
+    seen.push(await said(finish(t, 2, own.entryId as Id<"entries">, 1, a.storageId)));
+    seen.push(await said(confirm(t, 2, own.entryId as Id<"entries">)));
+  }
+  seen.push(await said(typed(t, code, 2, "₦1,111")));
+  seen.push(await view(t, code, 2));
+  return JSON.stringify(seen);
+}
+
+test.each(Object.keys(STATES))("B is told nothing of A's price, reading or picture while A is %s", async state => {
+  const { t, code } = await started(3); // a third player keeps the round running
+  await at(t, 1000);
+  const a = await STATES[state](t, code);
+  const theirs = await asB(t, code, a);
+  expect((await view(t, code, 2)).round!.state).toBe("running");
+  for (const secret of [...PRICE, ...READING, a.storageId].filter(s => s !== undefined)) {
+    expect(theirs).not.toContain(secret);
+  }
+});
+
+test("the same things are really there to be found", async () => {
+  const { t, code } = await started();
+  await at(t, 1000);
+  const a = await STATES.locked(t, code);
+  const own = JSON.stringify(await view(t, code, 1));
+  for (const secret of [...PRICE, ...READING]) expect(own).toContain(secret);
+  expect(own).not.toContain(a.storageId);
+});
+
+test("after the reveal B gets A's price and labels, but never the reading or the picture", async () => {
+  const { t, code } = await started();
+  await at(t, 1000);
+  const a = await STATES.locked(t, code);
+  const b = await sent(t, code, 2);
+  good(await typed(t, code, 2, "₦12,000"));
+  const seen = await view(t, code, 2);
+  expect(seen.round!.state).toBe("revealed");
+  const text = JSON.stringify(seen);
+  for (const shown of ["980000", "A-label", "11:00"]) expect(text).toContain(shown);
+  for (const secret of ["Rawfrom", a.storageId, b.storageId]) expect(text).not.toContain(secret);
+  expect(await asB(t, code, a)).not.toContain(a.storageId);
+  expect(await asB(t, code, a)).not.toContain("Rawfrom");
+  expect(Object.keys(seen.round!.result!.prices[0]).sort()).toEqual([
+    "amountMinor", "clock", "currency", "device", "isRange", "labels", "nickname", "playerId", "taxes", "typed",
+  ]);
+});
