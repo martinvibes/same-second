@@ -1,39 +1,55 @@
-// A reading arrives (Task 7 calls this) and its owner is asked to confirm it.
-import { cleanText } from "../shared/text";
+// The queued job that has one screenshot read, and what happens when it's done. Nothing the AI
+// said about a failure is logged or kept, only the reason and the status.
+import { vOnCompleteArgs } from "@convex-dev/workpool";
+import { v } from "convex/values";
+import { imageType } from "../shared/imageType";
 import type { RawReading } from "../shared/types";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import { CONFIRM_MS, HARD_STOP_MS } from "./limits";
-import { settleIfDue } from "./settle";
+import { internalAction, internalMutation } from "./_generated/server";
+import { jobArgs } from "./budget";
+import { UNKNOWN_COST_USD } from "./limits";
+import { readScreenshot, ReadingFailed } from "./reader";
+import { clip, notAPrice, showReading } from "./show";
 
-// Others can end up reading it. Cut by whole characters: half of an emoji can't be stored.
-const short = (text: string) => Array.from(cleanText(text)).slice(0, 200).join("");
-const cut = (text: string | null) => text && short(text);
+type Outcome = { kind: "stop" | "over" | "not_price" } | { kind: "read"; raw: RawReading };
 
-// Far more than any price screen holds. Without a limit, a wild reading could make the
-// round too big to store, and so never revealed.
-const clip = (raw: RawReading): RawReading => ({
-  isPriceScreen: raw.isPriceScreen, appName: cut(raw.appName),
-  offers: raw.offers.slice(0, 20).map(o => ({ option: cut(o.option), priceText: cut(o.priceText) })),
-  hotelName: cut(raw.hotelName), checkIn: cut(raw.checkIn), checkOut: cut(raw.checkOut), guests: cut(raw.guests),
-  from: cut(raw.from), to: cut(raw.to), taxes: cut(raw.taxes), clock: cut(raw.clock),
-  labels: raw.labels.slice(0, 10).map(short),
+export const read = internalAction({
+  args: jobArgs,
+  handler: async (ctx, job): Promise<Outcome> => {
+    const claim = await ctx.runMutation(internal.budget.claim, job);
+    if (claim.kind !== "go") return { kind: claim.kind };
+    let costUsd = 0;
+    try {
+      const file = await ctx.storage.get(claim.storageId);
+      if (!file) return { kind: "stop" }; // replaced by a newer picture just now
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const type = imageType(bytes);
+      if (!type) return { kind: "not_price" };
+      costUsd = UNKNOWN_COST_USD; // from here on it may be charged for
+      const reading = await readScreenshot(bytes, type);
+      costUsd = reading.costUsd;
+      return reading.raw.isPriceScreen ? { kind: "read", raw: clip(reading.raw) } : { kind: "not_price" };
+    } catch (error) {
+      if (!(error instanceof ReadingFailed)) throw new Error("reading failed");
+      costUsd = error.costUsd;
+      // The queue logs what's thrown here, and tries once more.
+      throw new Error(`reading failed: ${error.reason} ${error.status ?? ""}`);
+    } finally {
+      // If the cost can't be saved, the $0.02 stays counted, and the reading still counts.
+      await ctx.runMutation(internal.budget.settleCost, { day: claim.day, costUsd }).catch(() => {});
+    }
+  },
 });
 
-// Does nothing unless this attempt is still waiting to be read. `raw` is null if reading failed.
-export async function showReading(
-  ctx: MutationCtx, entryId: Id<"entries">, attempt: number, raw: RawReading | null,
-): Promise<void> {
-  const found = await ctx.db.get("entries", entryId);
-  if (!found) return;
-  const now = Date.now();
-  await settleIfDue(ctx, found.roundId, now);
-  const row = (await ctx.db.get("entries", entryId))!;
-  if (row.attempt !== attempt || row.status !== "reading") return;
-  const { captureEndsAt } = (await ctx.db.get("rounds", row.roundId))!;
-  const confirmBy = Math.min(Math.max(now + CONFIRM_MS, captureEndsAt), captureEndsAt + HARD_STOP_MS);
-  await ctx.db.patch("entries", entryId,
-    { status: "check", raw: raw ? clip(raw) : undefined, readAt: now, confirmBy });
-  await ctx.scheduler.runAt(confirmBy, internal.settle.run, { roundId: row.roundId, at: confirmBy });
-}
+/** Runs once for every job, however it ended. */
+export const onRead = internalMutation({
+  args: vOnCompleteArgs(v.object({ entryId: v.id("entries"), attempt: v.number() })),
+  handler: async (ctx, { context: { entryId, attempt }, result }) => {
+    // Both tries failed, or the job was cancelled: the owner types.
+    if (result.kind !== "success") return showReading(ctx, entryId, attempt, null);
+    const outcome = result.returnValue as Outcome;
+    if (outcome.kind === "read") await showReading(ctx, entryId, attempt, outcome.raw);
+    if (outcome.kind === "over") await showReading(ctx, entryId, attempt, null);
+    if (outcome.kind === "not_price") await notAPrice(ctx, entryId, attempt);
+  },
+});

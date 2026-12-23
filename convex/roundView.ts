@@ -17,7 +17,7 @@ const priceOf = (e: Entry) => ({
 
 const mineOf = (row: Doc<"entries">) => ({
   entryId: row._id, attempt: row.attempt, status: row.status, why: row.why ?? null,
-  confirmBy: row.confirmBy ?? null, raw: row.raw ?? null, entry: row.entry ?? null,
+  confirmBy: row.confirmBy ?? null, raw: row.raw ?? null, entry: row.entry ?? null, aiDown: row.aiDown ?? false,
 });
 
 async function current(ctx: QueryCtx, round: Doc<"rounds">, me: Id<"players">) {

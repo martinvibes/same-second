@@ -62,10 +62,14 @@ export default defineSchema({
     storageId: v.optional(v.id("_storage")),
     raw: v.optional(rawReading),
     readAt: v.optional(v.number()),
+    aiDown: v.optional(v.boolean()), // nothing could be read, so its owner types
     confirmBy: v.optional(v.number()),
     entry: v.optional(entry),
     why: v.optional(why),
   })
     .index("by_round_player", ["roundId", "playerId"])
     .index("by_storage", ["storageId"]),
+
+  // What the AI has cost, one row per UTC day.
+  spend: defineTable({ day: v.string(), micros: v.number() }).index("by_day", ["day"]),
 });

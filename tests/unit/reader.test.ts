@@ -101,15 +101,16 @@ describe("failures", () => {
     expect(await failure()).toMatchObject({ reason: "bad_reply", status: null });
   });
 
-  test.each([[429, true, 2], [404, false, 1], [503, true, 2]])(
-    "the service answering %i", async (status, retryable, calls) => {
+  // The queue tries again, not the reader.
+  test.each([429, 404, 503])(
+    "the service answering %i", async status => {
       const model = mock(async () => {
-        throw apiError(status, retryable);
+        throw apiError(status, status !== 404);
       });
       const error = await failure();
       expect(error).toBeInstanceOf(ReadingFailed);
       expect(error).toMatchObject({ reason: "service", status, costUsd: 0.02 });
-      expect(model.doGenerateCalls).toHaveLength(calls);
+      expect(model.doGenerateCalls).toHaveLength(1);
       nothingLeaks(error);
     });
 

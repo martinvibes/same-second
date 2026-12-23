@@ -1,8 +1,9 @@
-// Plays a round in tests: rooms, phones, the clock and the reading that Task 7 will bring.
+// Plays a round in tests: rooms, phones, the clock and readings.
+import { Workpool } from "@convex-dev/workpool";
 import { afterEach, beforeEach, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { showReading } from "../../convex/reading";
+import { showReading } from "../../convex/show";
 import type { Edits } from "../../shared/match";
 import type { RawReading, Target } from "../../shared/types";
 import { initTest } from "./setup";
@@ -10,10 +11,12 @@ import { initTest } from "./setup";
 export const START = new Date("2026-12-23T10:00:00Z").getTime();
 export const GO = START + 5000;
 
-export function fakeClock() {
+/** Unless `queue`, sent pictures aren't queued for reading: a test hands in readings with `read`. */
+export function fakeClock({ queue = false } = {}) {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(START);
+    if (!queue) vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("not queued" as never);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -68,7 +71,9 @@ export const view = async (t: T, code: string, n: number) =>
   (await t.query(api.rooms.view, { code, playerKey: key(n) }))!;
 export const start = (t: T, code: string, n = 1) => t.mutation(api.rounds.start, { code, playerKey: key(n) });
 export const begin = (t: T, code: string, n: number) => t.mutation(api.capture.begin, { code, playerKey: key(n) });
-export const image = (t: T) => t.run(ctx => ctx.storage.store(new Blob(["picture"])));
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+export const image = (t: T, parts: BlobPart[] = [PNG], type = "image/png") =>
+  t.run(ctx => ctx.storage.store(new Blob(parts, { type })));
 export const fileExists = (t: T, id: Id<"_storage">) => t.run(async ctx => (await ctx.db.system.get("_storage", id)) !== null);
 export const finish = (t: T, n: number, entryId: Id<"entries">, attempt: number, storageId: Id<"_storage">) =>
   t.mutation(api.capture.finish, { entryId, attempt, storageId, playerKey: key(n) });

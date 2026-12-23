@@ -66,7 +66,7 @@ export async function readScreenshot(image: Uint8Array, mediaType: string, model
       messages: [{ role: "user", content: [{ type: "file", mediaType, data: image }] }],
       output: Output.object({ schema: RawReading }),
       temperature: 0,
-      maxRetries: 1,
+      maxRetries: 0, // the queue tries again
       timeout: READ_TIMEOUT_MS,
       // Runs before the reply is checked, so the cost is known even when the check fails.
       onStepEnd: ({ providerMetadata }) => {

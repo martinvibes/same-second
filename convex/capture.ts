@@ -1,8 +1,10 @@
-// Getting a price in: a picture or typing, then confirming. Every deadline is checked here on the
+// Getting a price in: a picture or typing, then confirming. Every deadline is checked on the
 // server's clock, whether or not its scheduled run has happened.
 import { ConvexError, v } from "convex/values";
 import { buildEntry } from "../shared/match";
 import { mutation } from "./_generated/server";
+import { rateLimiter, SLOW_DOWN } from "./limits";
+import { takePicture } from "./picture";
 import { settle } from "./settle";
 import { LOCKED, MOVED_ON, myEntry, myTurn, TIME_UP, tidy, TOO_LONG, whoIs } from "./turn";
 import { edits } from "./validators";
@@ -22,6 +24,7 @@ export const begin = mutation({
     if (row?.status === "locked") return LOCKED;
     if (now >= round.captureEndsAt) return TIME_UP;
     if (row?.status === "out" || round.state === "revealed") return MOVED_ON;
+    if (!(await rateLimiter.limit(ctx, "screenshot", { key: player._id })).ok) return SLOW_DOWN;
     const attempt = (row?.attempt ?? 0) + 1;
     const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now };
     if (row?.storageId) await ctx.storage.delete(row.storageId);
@@ -40,19 +43,15 @@ export const finish = mutation({
     const used = await ctx.db.query("entries").withIndex("by_storage", q => q.eq("storageId", storageId)).first();
     if (used) return { problem: "That picture was already sent." };
     if (attempt > row.attempt) throw new ConvexError("No such attempt");
-    if (attempt === row.attempt && row.status === "sending") {
-      await ctx.db.patch("entries", entryId, { status: "reading", storageId });
-      return ok;
-    }
-    // Not wanted: a newer picture is on its way, the price is in already, or time ran out.
+    if (attempt === row.attempt && row.status === "sending") return takePicture(ctx, row, storageId);
+    // Not wanted: there is a newer picture, the price is in, or time ran out.
     await ctx.storage.delete(storageId);
     const late = attempt === row.attempt && row.status === "out";
     return late ? { problem: "That arrived too late for this round." } : ok;
   },
 });
 
-// For when the reading is down or wrong. Before 90 seconds, anyone not locked in; after that, only
-// those whose own picture is still under way.
+// For when the reading is down or wrong. After 90 seconds, only for a picture still under way.
 export const typeInstead = mutation({
   args: { ...seat, edits },
   handler: async (ctx, { code, playerKey, edits }) => {
