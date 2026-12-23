@@ -1,17 +1,18 @@
-// The queued job that has one screenshot read, and what happens when it's done. Nothing the AI
-// said about a failure is logged or kept, only the reason and the status.
+// The queued job that has one screenshot read, and what happens when it's done. Convex keeps what
+// it schedules for 7 days, so the job never passes on what was read: it saves that itself. Of a
+// failure only the reason and the status are logged.
 import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { v } from "convex/values";
 import { imageType } from "../shared/imageType";
-import type { RawReading } from "../shared/types";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { jobArgs } from "./budget";
 import { UNKNOWN_COST_USD } from "./limits";
 import { readScreenshot, ReadingFailed } from "./reader";
-import { clip, notAPrice, showReading } from "./show";
+import { clip, forgetAddress, notAPrice, showReading } from "./show";
+import { rawReading } from "./validators";
 
-type Outcome = { kind: "stop" | "over" | "not_price" } | { kind: "read"; raw: RawReading };
+type Outcome = { kind: "stop" | "over" | "not_price" | "read" };
 
 export const read = internalAction({
   args: jobArgs,
@@ -28,8 +29,11 @@ export const read = internalAction({
       costUsd = UNKNOWN_COST_USD; // from here on it may be charged for
       const reading = await readScreenshot(bytes, type);
       costUsd = reading.costUsd;
-      return reading.raw.isPriceScreen ? { kind: "read", raw: clip(reading.raw) } : { kind: "not_price" };
+      if (!reading.raw.isPriceScreen) return { kind: "not_price" };
+      await ctx.runMutation(internal.reading.save, { ...job, raw: clip(reading.raw) });
+      return { kind: "read" };
     } catch (error) {
+      // Such as the save failing, whose message can quote the screenshot.
       if (!(error instanceof ReadingFailed)) throw new Error("reading failed");
       costUsd = error.costUsd;
       // The queue logs what's thrown here, and tries once more.
@@ -41,15 +45,20 @@ export const read = internalAction({
   },
 });
 
+export const save = internalMutation({
+  args: { ...jobArgs, raw: rawReading },
+  handler: (ctx, { entryId, attempt, raw }) => showReading(ctx, entryId, attempt, raw),
+});
+
 /** Runs once for every job, however it ended. */
 export const onRead = internalMutation({
   args: vOnCompleteArgs(v.object({ entryId: v.id("entries"), attempt: v.number() })),
   handler: async (ctx, { context: { entryId, attempt }, result }) => {
-    // Both tries failed, or the job was cancelled: the owner types.
-    if (result.kind !== "success") return showReading(ctx, entryId, attempt, null);
-    const outcome = result.returnValue as Outcome;
-    if (outcome.kind === "read") await showReading(ctx, entryId, attempt, outcome.raw);
-    if (outcome.kind === "over") await showReading(ctx, entryId, attempt, null);
-    if (outcome.kind === "not_price") await notAPrice(ctx, entryId, attempt);
+    const kind = result.kind === "success" ? (result.returnValue as Outcome).kind : "failed";
+    // Both tries failed, the job was cancelled, or no money is left for it: the owner types.
+    // After a reading was saved the entry is no longer waiting, so this changes nothing.
+    if (kind === "failed" || kind === "over") await showReading(ctx, entryId, attempt, null);
+    if (kind === "not_price") await notAPrice(ctx, entryId, attempt);
+    await forgetAddress(ctx, entryId, attempt);
   },
 });

@@ -57,3 +57,9 @@ export async function notAPrice(ctx: MutationCtx, entryId: Id<"entries">, attemp
   const row = await stillWaiting(ctx, entryId, attempt);
   if (row) await turnAway(ctx, row);
 }
+
+/** The reading is over, however it ended. A newer attempt has its own address, which stays. */
+export async function forgetAddress(ctx: MutationCtx, entryId: Id<"entries">, attempt: number): Promise<void> {
+  const row = await ctx.db.get("entries", entryId);
+  if (row?.attempt === attempt) await ctx.db.patch("entries", entryId, { address: undefined });
+}

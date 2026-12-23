@@ -28,19 +28,20 @@ export const settleCost = internalMutation({
   handler: (ctx, { day, costUsd }) => settleSpend(ctx, day, costUsd),
 });
 
-export const jobArgs = { entryId: v.id("entries"), attempt: v.number(), address: v.union(v.string(), v.null()) };
+// All a job is told.
+export const jobArgs = { entryId: v.id("entries"), attempt: v.number() };
 
 /** Asked at the start of every try: is the picture still wanted, and can it be paid for? */
 export const claim = internalMutation({
   args: jobArgs,
-  handler: async (ctx, { entryId, attempt, address }) => {
+  handler: async (ctx, { entryId, attempt }) => {
     const stop = { kind: "stop" as const };
     const over = { kind: "over" as const };
     const row = await ctx.db.get("entries", entryId);
     if (!row?.storageId || row.attempt !== attempt || row.status !== "reading") return stop;
     const round = (await ctx.db.get("rounds", row.roundId))!;
     if (round.state === "revealed" || Date.now() >= round.captureEndsAt + HARD_STOP_MS) return stop;
-    const limit = address ? { key: address } : null;
+    const limit = row.address ? { key: row.address } : null;
     if (limit && !(await rateLimiter.check(ctx, "aiAddress", limit)).ok) return over;
     const day = await reserveSpend(ctx);
     if (!day) return over;

@@ -1,8 +1,13 @@
 // A sent picture is read by the AI: through the real queue, with the AI itself stood in for.
+import { Workpool } from "@convex-dev/workpool";
+import workpool from "@convex-dev/workpool/test";
 import { beforeEach, expect, test, vi } from "vitest";
+import { internal } from "../../convex/_generated/api";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
 import { readScreenshot, ReadingFailed } from "../../convex/reader";
+import type { Id } from "../../convex/_generated/dataModel";
+import type { QueryCtx } from "../../convex/_generated/server";
 import type { RawReading } from "../../shared/types";
 import {
   at, begin, confirm, fakeClock, fileExists, finish, GO, good, image, rows, screen, sent, start, started, typed, view,
@@ -76,8 +81,9 @@ const RESULTS = {
   "a failure both times": { ai: () => void reader.mockRejectedValue(broken()), calls: 2, micros: 4000 },
   "over budget": { ai: () => void answers(), calls: 0, micros: 4_990_000 },
 };
-const sendAs = async ({ t, code }: Made, kind: keyof typeof RESULTS) => {
-  if (kind === "over budget") await spendAlready(t, 4_990_000);
+const sendAs = async (made: Made, kind: keyof typeof RESULTS) => {
+  if (kind === "over budget") await spendAlready(made.t, 4_990_000);
+  const [t, code] = [fromAddress(made.t), made.code];
   if (kind !== "not a picture") return sent(t, code, 1);
   const { entryId, attempt } = good(await begin(t, code, 1));
   const storageId = await image(t, [HTML]); // an HTML file, sent as shot.png
@@ -108,6 +114,7 @@ test.each([
   await quiet();
   expect(reader).toHaveBeenCalledTimes(RESULTS[kind].calls);
   expect(await spent(made.t)).toEqual(total(RESULTS[kind].micros));
+  expect(await addresses(made.t)).toEqual([]); // forgotten once the reading is over
 });
 
 test("the last one turned away after capture closes reveals the round", async () => {
@@ -341,4 +348,83 @@ test("a refused file after capture closes puts its sender out", async () => {
   const storageId = await image(t, ["x"], "text/html");
   expect(await finish(t, 1, entryId, attempt, storageId)).toHaveProperty("problem");
   expect((await view(t, code, 1)).round).toMatchObject({ state: "revealed", mine: { status: "out", why: "unreadable" } });
+});
+
+const addresses = async (t: T) => (await rows(t)).flatMap(row => row.address ?? []);
+
+// Not in convex-test's types, though it's there.
+type Inside = { runInComponent: (path: string, look: (ctx: QueryCtx) => Promise<unknown>) => Promise<unknown> };
+
+/** Everything the queue has stored or scheduled, which Convex can keep for days. */
+async function queued(t: T) {
+  const app = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+  const inside = [];
+  for (const [path, tables] of [["workpool", Object.keys(workpool.schema.tables)], ["workpool/batchWorker", []]] as const) {
+    inside.push(await (t as unknown as Inside).runInComponent(path, async ctx => [
+      await ctx.db.system.query("_scheduled_functions").collect(),
+      ...await Promise.all(tables.map(table => ctx.db.query(table as never).collect())),
+    ]));
+  }
+  return JSON.stringify([app, inside], (_, value) => typeof value === "bigint" ? String(value) : value);
+}
+
+test("nothing the queue schedules or stores holds the address or what was read", async () => {
+  answers(screen("₦9,800", { from: "Zanzibar Quay" }));
+  const { t, code } = await round();
+  const a = await sent(fromAddress(t), code, 1);
+  expect(await addresses(t)).toEqual([await sha256(IP)]); // on the row, while it waits
+  expect(await outcome(t, code)).toMatchObject({ status: "check", raw: { from: "Zanzibar Quay" } });
+  await quiet();
+  const kept = await queued(t);
+  expect(kept).toContain(a.entryId); // it really did look where the job's arguments are
+  expect(kept).not.toContain(await sha256(IP));
+  expect(kept).not.toContain("Zanzibar");
+  expect(await addresses(t)).toEqual([]);
+});
+
+test("the job is given only its entry and attempt, and gives back only what kind of answer it got", async () => {
+  answers(screen("₦9,800", { from: "Zanzibar Quay" }));
+  const queue = vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("held" as never);
+  const { t, code } = await round();
+  const { entryId, attempt } = await sent(fromAddress(t), code, 1);
+  expect(queue.mock.calls[0][2]).toEqual({ entryId, attempt });
+  expect(await t.action(internal.reading.read, { entryId, attempt })).toEqual({ kind: "read" });
+  expect(await mine(t, code)).toMatchObject({ status: "check", raw: { from: "Zanzibar Quay" } });
+});
+
+const ended = (t: T, context: { entryId: Id<"entries">; attempt: number }, result: object) =>
+  t.mutation(internal.reading.onRead, { workId: "w" as never, context, result: result as never });
+
+test("a job that ends badly after its reading was saved changes nothing", async () => {
+  answers();
+  const { t, code } = await round();
+  const { entryId, attempt } = await sent(t, code, 1);
+  const read = await outcome(t, code);
+  await ended(t, { entryId, attempt }, { kind: "failed", error: "lost" });
+  expect(await mine(t, code)).toEqual(read);
+});
+
+test("an older job ending doesn't forget the newer picture's address", async () => {
+  vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("held" as never);
+  const { t, code } = await round();
+  const first = await sent(fromAddress(t), code, 1);
+  await sent(fromAddress(t), code, 1);
+  await ended(t, { entryId: first.entryId, attempt: first.attempt }, { kind: "success", returnValue: { kind: "stop" } });
+  expect(await addresses(t)).toEqual([await sha256(IP)]);
+});
+
+test("if a reading can't be saved it is tried once more, paid for, and left out of the logs", async () => {
+  const lines: unknown[] = [];
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
+  }
+  answers({ ...RAW, isPriceScreen: "SECRET" as never }); // the server won't store this
+  const { t, code } = await round();
+  await sent(t, code, 1);
+  expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true, raw: null });
+  expect(reader).toHaveBeenCalledTimes(2);
+  expect(await spent(t)).toEqual(total(2000));
+  const logged = lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join();
+  expect(logged).toContain("reading failed");
+  expect(logged).not.toContain("SECRET");
 });

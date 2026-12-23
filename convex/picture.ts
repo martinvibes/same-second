@@ -25,10 +25,12 @@ export async function takePicture(ctx: MutationCtx, row: Doc<"entries">, storage
     await turnAway(ctx, row);
     return { problem }; // returned, not thrown, so all of this is saved
   }
-  await ctx.db.patch("entries", row._id, { status: "reading", storageId });
+  // The address can only be asked for here, not inside the job. It goes on the row, not into the
+  // job: Convex keeps a scheduled function's arguments for 7 days.
+  const address = await addressHash(ctx) ?? undefined;
+  await ctx.db.patch("entries", row._id, { status: "reading", storageId, address });
   const job = { entryId: row._id, attempt: row.attempt };
-  // Queued in this transaction. The address can only be asked for here, not inside the job.
-  await readers.enqueueAction(ctx, internal.reading.read, { ...job, address: await addressHash(ctx) },
+  await readers.enqueueAction(ctx, internal.reading.read, job,
     { retry: TWICE, onComplete: internal.reading.onRead, context: job });
   return { ok: true as const };
 }

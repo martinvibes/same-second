@@ -63,6 +63,7 @@ export default defineSchema({
     raw: v.optional(rawReading),
     readAt: v.optional(v.number()),
     aiDown: v.optional(v.boolean()), // nothing could be read, so its owner types
+    address: v.optional(v.string()), // hashed, for the AI limit; here only until the reading is over
     confirmBy: v.optional(v.number()),
     entry: v.optional(entry),
     why: v.optional(why),

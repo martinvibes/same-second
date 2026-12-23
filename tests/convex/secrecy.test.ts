@@ -2,8 +2,9 @@
 import { expect, test } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { sha256 } from "../../convex/players";
 import {
-  at, begin, checked, confirm, fakeClock, finish, good, image, join, key, screen, sent, start, started, typed, view, type T,
+  at, begin, checked, confirm, fakeClock, finish, good, image, join, key, rows, screen, sent, start, started, typed, view, type T,
 } from "./game";
 
 fakeClock();
@@ -11,6 +12,8 @@ fakeClock();
 const RAW = screen("₦9,800", { from: "Rawfrom Lane", labels: ["Busier than A-label"] });
 const PRICE = ["980000", "9,800", "9800"];
 const READING = ["Rawfrom", "A-label", "11:00"];
+const IP = "203.0.113.7"; // A's, which is kept (hashed) while A's picture is being read
+const fromHome = (t: T) => t.withRequestMetadata({ ip: IP }) as unknown as T;
 
 type A = { entryId?: Id<"entries">; storageId?: Id<"_storage"> };
 const STATES: Record<string, (t: T, code: string) => Promise<A>> = {
@@ -72,11 +75,11 @@ async function asB(t: T, code: string, a: A) {
 test.each(Object.keys(STATES))("B is told nothing of A's price, reading or picture while A is %s", async state => {
   const { t, code } = await started(3); // a third player keeps the round running
   await at(t, 1000);
-  const a = await STATES[state](t, code);
+  const a = await STATES[state](fromHome(t), code);
   await join(t, code, 4); // someone who came after the round started is told no more
   const theirs = await asB(t, code, a) + text([await view(t, code, 4), await said(begin(t, code, 4))]);
   expect((await view(t, code, 2)).round!.state).toBe("running");
-  for (const secret of [...PRICE, ...READING, a.storageId].filter(s => s !== undefined)) {
+  for (const secret of [...PRICE, ...READING, a.storageId, await sha256(IP)].filter(s => s !== undefined)) {
     expect(theirs).not.toContain(secret);
   }
 });
@@ -84,8 +87,10 @@ test.each(Object.keys(STATES))("B is told nothing of A's price, reading or pictu
 test("the same things are really there to be found", async () => {
   const { t, code } = await started();
   await at(t, 1000);
-  const a = await STATES.locked(t, code);
+  const a = await STATES.locked(fromHome(t), code);
   const own = text(await view(t, code, 1));
+  expect((await rows(t)).map(row => row.address)).toContain(await sha256(IP));
+  expect(own).not.toContain(await sha256(IP)); // not even to A
   for (const secret of [...PRICE, ...READING]) expect(own).toContain(secret);
   expect(own).not.toContain(a.storageId);
 });
