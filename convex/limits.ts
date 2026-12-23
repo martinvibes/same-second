@@ -21,6 +21,7 @@ export const REVEAL_DELAY_MS = 1_500; // so every screen flips together
 export const MAX_ROUNDS = 50;
 export const MAX_TEXT = 80; // anything typed about a price
 
+export const DEMO_LIFE_MS = HOUR; // a screenshot sent without a room, and what was read from it
 export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
 export const DAILY_SPEND_MICROS = 5_000_000; // $5 of AI a day, in millionths of a dollar
 export const RESERVED_MICROS = 20_000; // held for a try until its real cost is known
@@ -28,6 +29,7 @@ export const RESERVED_MICROS = 20_000; // held for a try until its real cost is 
 export const SLOW_DOWN = { problem: "Slow down. Try again in a moment." };
 export const TOO_MANY = { problem: "Too many tries. Wait a minute and try again." };
 export const TOO_MANY_ROOMS = { problem: "Too many rooms opened. Try again in a few minutes." };
+export const TOO_MANY_DEMOS = { problem: "Too many screenshots for now. Try again in a few minutes." };
 
 // A token bucket starts full and refills steadily: `rate` at once, then `rate` more per period. Spread
 // out, nearly twice `rate` gets through in one period (19 in the first minute of "10 a minute").
@@ -48,10 +50,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   join: { kind: "token bucket", rate: 10, period: MINUTE }, // per device
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
   screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
+  demo: { kind: "token bucket", rate: 5, period: HOUR }, // per device, for a screenshot without a room
+  demoAddress: { kind: "token bucket", rate: 30, period: HOUR },
+  demoAnyone: { kind: "token bucket", rate: 300, period: HOUR, shards: 15 },
   aiAddress: { kind: "token bucket", rate: 300, period: DAY, capacity: 120 }, // AI readings
 });
 
-type Counted = "createRoom" | "wrongCode";
+type Counted = "createRoom" | "wrongCode" | "demo";
 
 // The caller's own buckets (device, and address if there is one), or null if either is used up.
 async function ownBuckets(ctx: MutationCtx, what: Counted, keyHash: string) {

@@ -11,6 +11,7 @@
 import type * as address from "../address.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
+import type * as demo from "../demo.js";
 import type * as door from "../door.js";
 import type * as limits from "../limits.js";
 import type * as picture from "../picture.js";
@@ -23,6 +24,7 @@ import type * as roomView from "../roomView.js";
 import type * as rooms from "../rooms.js";
 import type * as roundView from "../roundView.js";
 import type * as rounds from "../rounds.js";
+import type * as samples from "../samples.js";
 import type * as settle from "../settle.js";
 import type * as show from "../show.js";
 import type * as time from "../time.js";
@@ -40,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   address: typeof address;
   budget: typeof budget;
   capture: typeof capture;
+  demo: typeof demo;
   door: typeof door;
   limits: typeof limits;
   picture: typeof picture;
@@ -52,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   rooms: typeof rooms;
   roundView: typeof roundView;
   rounds: typeof rounds;
+  samples: typeof samples;
   settle: typeof settle;
   show: typeof show;
   time: typeof time;

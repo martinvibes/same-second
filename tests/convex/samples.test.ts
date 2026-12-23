@@ -1,0 +1,104 @@
+// Hotels to try. Every hotel in here is made up.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, internal } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { good, key, START, type T } from "./game";
+import { initTest } from "./setup";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(START);
+});
+afterEach(() => void vi.useRealTimers());
+
+const DAY = 86_400_000;
+const url = "https://www.booking.com/hotel/xx/test-one.html";
+const hotel = { name: "Test Hotel One", city: "Testville", url, room: "Double room", lastSeenAt: START - DAY };
+const add = (t: T, change: Partial<typeof hotel> = {}) => t.mutation(internal.samples.upsert, { ...hotel, ...change });
+const list = (t: T) => t.query(api.samples.list, {});
+const me = (n = 1) => ({ nickname: `P${n}`, device: "laptop" as const, tzOffsetMin: 60, playerKey: key(n) });
+const open = (t: T, sampleId: Id<"samples">, n = 1) => t.mutation(api.samples.open, { sampleId, ...me(n) });
+const GONE = { problem: "That hotel is no longer on our list. Pick another." };
+
+test("with none stored, the list is empty", async () => {
+  expect(await list(initTest())).toEqual([]);
+});
+
+test("the list says which hotel, where and when, and nothing else", async () => {
+  const t = initTest();
+  const id = await add(t);
+  expect(await list(t)).toEqual([{ id, name: "Test Hotel One", city: "Testville", lastSeenAt: START - DAY }]);
+});
+
+test("one last seen 8 days ago isn't listed, one seen 7 days ago is, and the newest comes first", async () => {
+  const t = initTest();
+  // The test database moves its clock on by 1 ms with each row, hence the second to spare.
+  await add(t, { name: "Seven", url: `${url}7`, lastSeenAt: START - 7 * DAY + 1000 });
+  await add(t, { name: "Eight", url: `${url}8`, lastSeenAt: START - 8 * DAY });
+  await add(t);
+  expect((await list(t)).map(sample => sample.name)).toEqual(["Test Hotel One", "Seven"]);
+});
+
+test("the same link again updates the hotel it already has", async () => {
+  const t = initTest();
+  const id = await add(t);
+  expect(await add(t, { url: `${url}?aid=1&label=x`, name: "New name", lastSeenAt: START })).toBe(id);
+  expect(await list(t)).toEqual([{ id, name: "New name", city: "Testville", lastSeenAt: START }]);
+});
+
+test.each([
+  ["a link that isn't a hotel's page", { url: "https://www.booking.com/searchresults.html" }],
+  ["no name", { name: " " }], ["no city", { city: "\u200b" }], ["no room", { room: "" }],
+  ["a date that hasn't come", { lastSeenAt: START + 1000 }],
+  ["seconds instead of milliseconds", { lastSeenAt: START / 1000 }],
+])("%s is refused, out loud", async (_, change) => {
+  const t = initTest();
+  await expect(add(t, change)).rejects.toThrow();
+  expect(await list(t)).toEqual([]);
+});
+
+test("a round on one is a sample, for the hotel, room and dates the server chose", async () => {
+  const t = initTest();
+  const { code } = good(await open(t, await add(t)));
+  expect(await t.query(api.rooms.view, { code, playerKey: key(1) })).toMatchObject({
+    isSample: true, isHost: true,
+    target: {
+      kind: "hotel", app: "booking", appName: "Booking.com", url, hotelName: "Test Hotel One", option: "Double room",
+      checkIn: "2027-01-13", checkOut: "2027-01-14", guests: 2,
+    },
+  });
+});
+
+test("the browser has no say in whether it counts", async () => {
+  const t = initTest();
+  const sampleId = await add(t);
+  await expect(t.mutation(api.samples.open, { sampleId, ...me(), isSample: false } as never)).rejects.toThrow("isSample");
+});
+
+test("the dates roll forward by themselves", async () => {
+  const t = initTest();
+  const id = await add(t);
+  vi.setSystemTime(START + DAY);
+  const { code } = good(await open(t, id));
+  const view = await t.query(api.rooms.view, { code, playerKey: key(1) });
+  expect(view!.target).toMatchObject({ checkIn: "2027-01-20", checkOut: "2027-01-21" });
+});
+
+test("one that has gone from the list, or was deleted, can't be opened", async () => {
+  const t = initTest();
+  const id = await add(t);
+  vi.setSystemTime(START + 6 * DAY + 1000);
+  expect(await list(t)).toEqual([]);
+  expect(await open(t, id)).toEqual(GONE);
+  await t.run(ctx => ctx.db.delete("samples", id));
+  expect(await open(t, id)).toEqual(GONE);
+});
+
+test("opening one follows the same rules as any room", async () => {
+  const t = initTest();
+  const sampleId = await add(t);
+  expect(await t.mutation(api.samples.open, { sampleId, ...me(), nickname: " " })).toEqual({ problem: "Type a nickname." });
+  for (let i = 0; i < 10; i++) good(await open(t, sampleId));
+  expect(await open(t, sampleId)).toEqual({ problem: "Too many rooms opened. Try again in a few minutes." });
+  good(await open(t, sampleId, 2));
+});

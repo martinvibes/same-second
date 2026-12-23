@@ -4,44 +4,55 @@
 import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { v } from "convex/values";
 import { imageType } from "../shared/imageType";
+import type { RawReading } from "../shared/types";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
 import { jobArgs } from "./budget";
 import { UNKNOWN_COST_USD } from "./limits";
 import { readScreenshot, ReadingFailed } from "./reader";
 import { clip, forgetAddress, notAPrice, showReading } from "./show";
 import { rawReading } from "./validators";
 
-type Outcome = { kind: "stop" | "over" | "not_price" | "read" };
+export type Outcome = { kind: "stop" | "over" | "not_price" | "read" };
+
+type Paid = { day: string; storageId: Id<"_storage"> };
+
+/** One try at a picture whose cost is held. What was read goes to `save` and nowhere else. */
+export async function readPicture(
+  ctx: ActionCtx, { day, storageId }: Paid, save: (raw: RawReading) => Promise<unknown>,
+): Promise<Outcome> {
+  let costUsd = 0;
+  try {
+    const file = await ctx.storage.get(storageId);
+    if (!file) return { kind: "stop" }; // replaced by a newer picture just now
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const type = imageType(bytes);
+    if (!type) return { kind: "not_price" };
+    costUsd = UNKNOWN_COST_USD; // from here on it may be charged for
+    const reading = await readScreenshot(bytes, type);
+    costUsd = reading.costUsd;
+    if (!reading.raw.isPriceScreen) return { kind: "not_price" };
+    await save(clip(reading.raw));
+    return { kind: "read" };
+  } catch (error) {
+    // Such as the save failing, whose message can quote the screenshot.
+    if (!(error instanceof ReadingFailed)) throw new Error("reading failed");
+    costUsd = error.costUsd;
+    // The queue logs what's thrown here, and tries once more.
+    throw new Error(`reading failed: ${error.reason} ${error.status ?? ""}`);
+  } finally {
+    // If the cost can't be saved, the $0.02 stays counted, and the reading still counts.
+    await ctx.runMutation(internal.budget.settleCost, { day, costUsd }).catch(() => {});
+  }
+}
 
 export const read = internalAction({
   args: jobArgs,
   handler: async (ctx, job): Promise<Outcome> => {
     const claim = await ctx.runMutation(internal.budget.claim, job);
     if (claim.kind !== "go") return { kind: claim.kind };
-    let costUsd = 0;
-    try {
-      const file = await ctx.storage.get(claim.storageId);
-      if (!file) return { kind: "stop" }; // replaced by a newer picture just now
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const type = imageType(bytes);
-      if (!type) return { kind: "not_price" };
-      costUsd = UNKNOWN_COST_USD; // from here on it may be charged for
-      const reading = await readScreenshot(bytes, type);
-      costUsd = reading.costUsd;
-      if (!reading.raw.isPriceScreen) return { kind: "not_price" };
-      await ctx.runMutation(internal.reading.save, { ...job, raw: clip(reading.raw) });
-      return { kind: "read" };
-    } catch (error) {
-      // Such as the save failing, whose message can quote the screenshot.
-      if (!(error instanceof ReadingFailed)) throw new Error("reading failed");
-      costUsd = error.costUsd;
-      // The queue logs what's thrown here, and tries once more.
-      throw new Error(`reading failed: ${error.reason} ${error.status ?? ""}`);
-    } finally {
-      // If the cost can't be saved, the $0.02 stays counted, and the reading still counts.
-      await ctx.runMutation(internal.budget.settleCost, { day: claim.day, costUsd }).catch(() => {});
-    }
+    return readPicture(ctx, claim, raw => ctx.runMutation(internal.reading.save, { ...job, raw }));
   },
 });
 

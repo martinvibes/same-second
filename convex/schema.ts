@@ -71,6 +71,16 @@ export default defineSchema({
     .index("by_round_player", ["roundId", "playerId"])
     .index("by_storage", ["storageId"]),
 
+  // Hotels to try, seen by hand (samples.ts). `url` and `room` are never sent to a browser in the list.
+  samples: defineTable({ name: v.string(), city: v.string(), url: v.string(), room: v.string(), lastSeenAt: v.number() })
+    .index("by_url", ["url"]).index("by_last_seen", ["lastSeenAt"]),
+  // One screenshot read without a room (demo.ts). Gone an hour after it began.
+  demos: defineTable({
+    keyHash: v.string(), storageId: v.optional(v.id("_storage")), raw: v.optional(rawReading),
+    status: v.union(v.literal("sending"), v.literal("reading"), v.literal("read"), v.literal("not_price"), v.literal("down")),
+    address: v.optional(v.string()), // hashed, for the AI limit; here only until the reading is over
+  }).index("by_storage", ["storageId"]),
+
   // What the AI has cost, one row per UTC day.
   spend: defineTable({ day: v.string(), micros: v.number() }).index("by_day", ["day"]),
 });
