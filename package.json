@@ -13,6 +13,7 @@
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc --noEmit && tsc --noEmit -p convex && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
+    "test:live": "node tests/live/round.ts",
     "e2e": "playwright test --pass-with-no-tests",
     "deploy": "static-hosting deploy",
     "proof": "node scripts/proof-cr.ts"

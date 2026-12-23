@@ -1,0 +1,154 @@
+// Two full rounds on a running backend, with 12 separate connections: `npm run test:live`.
+// Uses only public functions and a room marked as a sample. Leaves what it makes behind.
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { ConvexClient } from "convex/browser";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../convex/_generated/api.js";
+
+if (!process.env.CONVEX_URL && existsSync(".env.local")) process.loadEnvFile(".env.local");
+const url = process.env.CONVEX_URL || process.env.VITE_CONVEX_URL;
+assert(url, "Set CONVEX_URL, or VITE_CONVEX_URL in .env.local.");
+
+type View = NonNullable<FunctionReturnType<typeof api.rooms.view>>;
+const PLAYERS = 12;
+
+const phones = Array.from({ length: PLAYERS }, (_, i) => ({
+  name: `Phone ${i + 1}`,
+  playerKey: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"),
+  client: new ConvexClient(url),
+  id: "",
+  updates: [] as { at: number; view: View }[],
+}));
+type Phone = (typeof phones)[number];
+
+// A different price for every phone in every round.
+const price = (round: number, i: number) => 7_000 + round * 1_000 + i * 37 + 13;
+const written = (amount: number) => `₦${amount.toLocaleString("en-US")}`;
+
+/** Every number and text anywhere in a message. */
+const values = (data: unknown): unknown[] =>
+  data !== null && typeof data === "object" ? Object.values(data).flatMap(values) : [data];
+
+/** Fails if a message about a running round holds anyone else's price, in any form. */
+function checkSecret(me: number, { round }: View) {
+  if (!round || round.state !== "running") return;
+  assert.equal(round.result, null, `${phones[me].name} got a result while the round was running`);
+  const seen = values(round);
+  for (let other = 0; other < PLAYERS; other++) {
+    if (other === me) continue;
+    const amount = price(round.number, other);
+    const forms = [String(amount * 100), written(amount).slice(1), String(amount)];
+    const leaked = seen.some(v => v === amount * 100 || v === amount
+      || (typeof v === "string" && forms.some(f => v === f || (f.includes(",") && v.includes(f)))));
+    assert(!leaked, `${phones[me].name} got ${phones[other].name}'s price before the reveal`);
+  }
+}
+
+async function until<R>(what: string, ms: number, check: () => R | undefined | false): Promise<R> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const found = check();
+    if (found) return found;
+    assert(Date.now() < end, `Gave up waiting for ${what}`);
+    await sleep(20);
+  }
+}
+
+const resultsOf = (phone: Phone, number: number) =>
+  phone.updates.filter(u => u.view.round?.number === number && u.view.round.result);
+
+async function playRound(code: string, number: number, silent: number, after: number): Promise<number> {
+  const [host] = phones;
+  // Until the last round's cards have flipped, start gives back that round's GO.
+  let goAt = after;
+  while (goAt <= after) {
+    const result = await host.client.mutation(api.rounds.start, { code, playerKey: host.playerKey });
+    assert(!("problem" in result), JSON.stringify(result));
+    goAt = result.goAt;
+    if (goAt <= after) await sleep(200);
+  }
+  await sleep(Math.max(0, goAt - Date.now()) + 250);
+
+  const senders = phones.slice(0, PLAYERS - silent);
+  const sentAt = performance.now();
+  await Promise.all(senders.map(async (phone, i) => {
+    const args = { code, playerKey: phone.playerKey, edits: { priceText: written(price(number, i)), option: "UberX" } };
+    let result = await phone.client.mutation(api.capture.typeInstead, args);
+    // This computer's clock may be ahead of the server's.
+    for (let tries = 0; "problem" in result && result.problem === "Wait for GO." && tries < 50; tries++) {
+      await sleep(200);
+      result = await phone.client.mutation(api.capture.typeInstead, args);
+    }
+    assert(!("problem" in result), `${phone.name}: ${JSON.stringify(result)}`);
+  }));
+  const accepted = performance.now() - sentAt;
+
+  await until(`every phone to get round ${number}'s result`, 200_000,
+    () => phones.every(p => resultsOf(p, number).length > 0));
+  await sleep(2_000); // anything late, such as a second reveal, would show up now
+
+  const arrived = phones.map(p => resultsOf(p, number)[0].at);
+  const reveals = new Set(phones.flatMap(p => resultsOf(p, number).map(u =>
+    JSON.stringify([u.view.round!.revealAt, u.view.round!.result]))));
+  assert.equal(reveals.size, 1, "Phones disagree about the result, or it was revealed twice");
+  for (const phone of phones) {
+    const states = phone.updates.filter(u => u.view.round?.number === number).map(u => u.view.round!.state);
+    assert(!states.slice(states.indexOf("revealed")).includes("running"), `${phone.name} saw the round reopen`);
+    assert(states.includes("running"), `${phone.name} never saw the round running`);
+  }
+
+  const { verdict, prices } = resultsOf(host, number)[0].view.round!.result!;
+  // Joining at once leaves the players in no particular order.
+  assert.deepEqual(prices.map(p => [p.playerId, p.amountMinor]).sort(),
+    senders.map((p, i) => [p.id, price(number, i) * 100]).sort());
+  assert.equal(verdict.kind, "different");
+  assert.deepEqual([verdict.lowIds, verdict.highIds], [[senders[0].id], [senders.at(-1)!.id]]);
+  assert.deepEqual(verdict.absent.map(a => [a.playerId, a.why]).sort(),
+    phones.slice(PLAYERS - silent).map(p => [p.id, "missing"]).sort());
+
+  console.log(`Round ${number}: ${senders.length} sent, ${silent} sent nothing. All sends accepted in `
+    + `${Math.round(accepted)} ms. From the first phone getting the result to the last: `
+    + `${Math.round(Math.max(...arrived) - Math.min(...arrived))} ms.`);
+  return goAt;
+}
+
+try {
+  const [host, ...guests] = phones;
+  const me = (phone: Phone) =>
+    ({ nickname: phone.name, device: "phone" as const, tzOffsetMin: 60, playerKey: phone.playerKey });
+  const made = await host.client.mutation(api.rooms.create, {
+    target: { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" },
+    isSample: true, ...me(host),
+  });
+  assert(!("problem" in made), JSON.stringify(made));
+  const { code } = made;
+  await Promise.all(guests.map(async phone => {
+    const joined = await phone.client.mutation(api.rooms.join, { code, ...me(phone) });
+    assert(!("problem" in joined), `${phone.name}: ${JSON.stringify(joined)}`);
+  }));
+  const failures: unknown[] = [];
+  for (const [i, phone] of phones.entries()) {
+    phone.client.onUpdate(api.rooms.view, { code, playerKey: phone.playerKey }, view => {
+      if (!view) return;
+      phone.id = view.meId;
+      phone.updates.push({ at: performance.now(), view });
+      try {
+        checkSecret(i, view);
+      } catch (error) {
+        failures.push(error);
+      }
+    }, error => failures.push(error));
+  }
+  await until("every phone to see the room", 20_000, () => phones.every(p => p.updates.length > 0));
+  console.log(`Room ${code} on ${url}, ${PLAYERS} connections.`);
+
+  const first = await playRound(code, 1, 0, 0);
+  await playRound(code, 2, 3, first);
+
+  assert.deepEqual(failures, []);
+  console.log(`No phone got another's price early. ${phones.reduce((n, p) => n + p.updates.length, 0)} updates checked.`);
+} finally {
+  await Promise.all(phones.map(p => p.client.close()));
+}
