@@ -6,9 +6,9 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { MODEL_COMPANY } from "../../shared/readerModel";
 import type { RawReading } from "../../shared/types";
 import { useAct } from "../lib/act";
+import { curly } from "../lib/curly";
 import { getPlayerKey } from "../lib/identity";
 import { ImageProblem, shrinkImage } from "../lib/image";
-import { curly } from "../room/words";
 import { Problem } from "./Problem";
 
 const UPLOAD_MS = 60_000;
