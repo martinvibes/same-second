@@ -148,6 +148,11 @@ describe("the cards", () => {
     ]);
     expect(all(".lowest .who").map(e => e.textContent)).toEqual(["Tobi"]);
   });
+  test("a name too long for its card is still there in full, for a screen reader", async () => {
+    const name = "Oluwadamilola-Graces"; // 20 letters, the longest there can be
+    await showTurned({ prices: [tobi, price(name, 1240000)] });
+    expect(cards()[1]![1]).toBe(name);
+  });
   test("a laptop is always named", async () => {
     await showTurned({ prices: [tobi, price("Kemi", 1240000, { device: "laptop" })] });
     expect(cards()[1]).toEqual(["₦12,400", "Kemi", "₦2,600 more, 27%", "laptop"]);

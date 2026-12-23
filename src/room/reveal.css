@@ -41,6 +41,13 @@
   transform: rotateY(180deg) translateY(-0.625rem);
 }
 
+/* Names are up to 20 letters, and may have no place to break. */
+.sheet,
+.reasons,
+.said {
+  overflow-wrap: anywhere;
+}
+
 .reasons {
   max-width: 32rem;
   margin-top: 0.875rem;
