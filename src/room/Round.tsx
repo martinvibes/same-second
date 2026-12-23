@@ -36,8 +36,10 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const over = usePassed(round?.captureEndsAt ?? null);
   useSoundAt(round?.goAt ?? null, "go");
   useSoundAt(round?.revealAt ?? null, "flip");
-  const { send, sending, problem, shot } = useSend(seat);
+  const mine = round?.mine;
+  const { send, sending, problem, shot } = useSend(seat, mine?.status === "retake" ? mine.attempt : null);
   const [typing, setTyping] = useState(false);
+  const [late, setLate] = useState<string | null>(null); // said to someone whose picture came after the end
   const picker = useRef<HTMLInputElement>(null);
   const start = useMutation(api.rounds.start);
   const typeInstead = useMutation(api.capture.typeInstead);
@@ -51,16 +53,20 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const open = OPEN.includes(step);
   const screen: Screen = open && typing ? "type" : step;
   useScreen(screen);
-  useReadingSpan(sending, step, round?.mine);
+  useReadingSpan(sending, step, mine);
   const take = open && !over ? send : null; // null once a picture would come too late
-  usePastedPicture(take);
+  // The file picker can still be open when the time ends.
+  const tooLate = over ? () => setLate(`The 90 seconds are up.${open ? " Your earlier screenshot still counts." : ""}`) : null;
+  usePastedPicture(take ?? (open ? tooLate : null));
 
   const slow = useLasting(step === "reading", SLOW_MS);
   const told = useLasting(problem !== null, LINE_MS);
+  const lateTold = useLasting(late !== null, LINE_MS);
+  // The GO screen shows a problem next to its button. On the others it's about an earlier picture that still counts.
+  const line = late && !lateTold ? late : open && screen !== "capture" && !told ? problem : null;
   const choose = () => picker.current?.click();
   const type = () => setTyping(true);
   const room = { players, meId };
-  const mine = round?.mine;
 
   const screens: Record<Screen, () => ReactNode> = {
     lobby: () => <Lobby view={view} seat={seat} />,
@@ -104,8 +110,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   return (
     <Frame code={code} black={BLACK.includes(screen)}>
       {screens[screen]()}
-      {/* The GO screen shows this next to its button. The others are about an earlier picture that still counts. */}
-      {open && screen !== "capture" && !told && problem && <p className="line" role="alert">{problem}</p>}
+      {line && <p className="line" role="alert">{line}</p>}
       <p className="unseen" aria-live="assertive">{step === "capture" && !mine && "Go. Take your screenshot now."}</p>
       <input
         ref={picker}
@@ -116,7 +121,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = ""; // so the same picture can be chosen again
-          if (file) void take?.(file);
+          if (file) void (take ?? tooLate)?.(file);
         }}
       />
     </Frame>

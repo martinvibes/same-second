@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 function sendBoth() {
-  const hook = renderHook(() => useSend({ code: "0482", playerKey: "key" }));
+  const hook = renderHook(() => useSend({ code: "0482", playerKey: "key" }, null));
   for (const pick of ["A", "B"] as const) {
     act(() => sender.run(pick, () => void hook.result.current.send(new File([], pick))));
   }

@@ -221,6 +221,31 @@ describe("sending a screenshot", () => {
       { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, storageId: "picture1" });
   });
 
+  test("a first one that comes back as no price screen is newer news than a second file that was refused", async () => {
+    await open(nothingYet);
+    await choose(file("one.png"));
+    await change(sent);
+    vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture."));
+    await choose(file("notes.pdf"));
+    await change(playing(["sent", "waiting"], { status: "reading" }));
+    expect(problem()).toBe("Not a picture.");
+    await change(playing(["waiting", "waiting"], { status: "retake" }));
+    expect(problem()).toBe("That doesn’t look like a price screen. Send another.");
+
+    vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture."));
+    await choose(file("notes.pdf"));
+    expect(problem()).toBe("Not a picture.");
+  });
+
+  test("the server's own reason for turning a picture away isn't lost to the general one", async () => {
+    // The answer and the new state of things arrive together, and the answer is handled first.
+    answers("capture:finish", { problem: "That picture is too big." });
+    await open(nothingYet);
+    await choose();
+    await change(playing(["waiting", "waiting"], { status: "retake" }));
+    expect(problem()).toBe("That picture is too big.");
+  });
+
   test("the line about the second one goes after 8 seconds, so it doesn't sit above the first one's price", async () => {
     await open(check());
     vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture."));
@@ -240,7 +265,7 @@ describe("sending a screenshot", () => {
     expect(problem()).toBe("Not a picture.");
   });
 
-  test("a picker answered after the time is up does nothing to the one on its way", async () => {
+  test("a picker answered after the time is up says so, and does nothing to the one on its way", async () => {
     const first = later<Response>();
     upload.mockReturnValueOnce(first.answer);
     await open(nothingYet, END - 1_000);
@@ -249,10 +274,29 @@ describe("sending a screenshot", () => {
     await pass(1_100);
     await choose(file("two.png"));
     expect(shrinkImage).toHaveBeenCalledTimes(1);
-    expect(problem()).toBeUndefined();
+    expect(problem()).toBe("The 90 seconds are up. Your earlier screenshot still counts.");
     first.arrive(Response.json({ storageId: "picture1" }));
     await settle();
     expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attempt: 1 }));
+  });
+
+  test("a picker answered after the time is up, with nothing sent before, says so for 8 seconds", async () => {
+    await open(nothingYet, END - 1_000);
+    await pass(1_100);
+    expect(problem()).toBeUndefined();
+    await choose();
+    expect(shrinkImage).not.toHaveBeenCalled();
+    expect(heading()).toBe("Time ran out before you sent a price. Waiting for Ben.");
+    expect(problem()).toBe("The 90 seconds are up.");
+    await pass(8_100);
+    expect(problem()).toBeUndefined();
+  });
+
+  test("a picker answered once the price is in, with time left, does nothing", async () => {
+    await open(playing(["locked", "waiting"], { status: "locked" }));
+    await choose();
+    expect(shrinkImage).not.toHaveBeenCalled();
+    expect(problem()).toBeUndefined();
   });
 
   test("the choice is emptied each time, or a browser would ignore the same picture chosen twice", async () => {
@@ -292,9 +336,10 @@ describe("pasting and dropping on the page", () => {
     expect(upload).toHaveBeenCalledTimes(2);
   });
 
-  test("does nothing once the time is up, and a dropped file still doesn't replace the page", async () => {
+  test("sends nothing once the time is up, says so, and a dropped file still doesn't replace the page", async () => {
     await open(check(), END + 1_000);
     await paste(file());
+    expect(problem()).toBe("The 90 seconds are up. Your earlier screenshot still counts.");
     const drop = createEvent.drop(document.body, { dataTransfer: { files: [file()] } });
     fireEvent(document.body, drop);
     await settle();

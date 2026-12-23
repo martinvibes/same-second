@@ -567,6 +567,15 @@ describe("around it", () => {
     });
   });
 
+  test("when the time ends with the focus on that button, the heading gets it", () => {
+    const props = { target: ride, shot: null, onConfirm: async () => null, sending: false };
+    const mine = { entryId: "e1", attempt: 1, status: "check", confirmBy: null, raw: rideScreen() } as unknown as Mine;
+    const { rerender } = render(<CheckYours {...props} mine={mine} onSendAnother={() => {}} />);
+    screen.getByRole("button", { name: "Send another screenshot" }).focus();
+    rerender(<CheckYours {...props} mine={mine} onSendAnother={null} />);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+  });
+
   test("the seconds left show only for the last 20", async () => {
     const { container } = check(ride, rideScreen(), { left: 22 });
     const time = () => container.querySelector(".time-left [aria-hidden]")?.textContent ?? null;

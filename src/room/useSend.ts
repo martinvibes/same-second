@@ -7,16 +7,24 @@ import { ImageProblem, shrinkImage } from "../lib/image";
 import type { Seat } from "./seat";
 
 type Shot = { attempt: number; url: string };
+type Trouble = { why: string; attempt?: number }; // which attempt it's about, if the server's answer was about one
 
 // Sends a screenshot: shrink it, tell the server one is coming, upload it, tell the server it's there.
 // Another can be picked meanwhile. The older one keeps going until the server has accepted the newer, which may
 // turn out not to be a picture, or come too late. So the newest one the server accepted wins.
-export function useSend({ code, playerKey }: Seat) {
+// `retake` is the attempt that came back as no price screen, if that's how things stand.
+export function useSend({ code, playerKey }: Seat, retake: number | null) {
   const begin = useMutation(api.capture.begin);
   const finish = useMutation(api.capture.finish);
   const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Trouble | null>(null);
   const [shot, setShot] = useState<Shot | null>(null); // to show them what they sent
+  const [seen, setSeen] = useState(retake);
+  if (seen !== retake) {
+    setSeen(retake);
+    // That's newer than anything said before it, apart from the server's own reason for this very attempt.
+    if (retake !== null && problem?.attempt !== retake) setProblem(null);
+  }
   const picked = useRef(0);
   const live = useRef(new Set<number>()); // the picks still under way, by number: a higher one is newer
   const lastBegin = useRef<Promise<unknown>>(Promise.resolve());
@@ -39,11 +47,11 @@ export function useSend({ code, playerKey }: Seat) {
     picks.add(pick);
     setSending(true);
     setProblem(null);
-    const end = (why: string | null) => {
+    const end = (why: string | null, attempt?: number) => {
       if (!picks.delete(pick)) return; // replaced, or the round is gone
       setSending(picks.size > 0);
       // While a newer one is under way, how the older one ended is no news.
-      if (why && [...picks].every(other => other < pick)) setProblem(curly(why));
+      if (why && [...picks].every(other => other < pick)) setProblem({ why: curly(why), attempt });
     };
 
     try {
@@ -68,11 +76,11 @@ export function useSend({ code, playerKey }: Seat) {
       const { storageId } = await uploaded.json();
       if (!picks.has(pick)) return;
       const finished = await finish({ entryId, playerKey, attempt, storageId });
-      end("problem" in finished ? finished.problem : null);
+      end("problem" in finished ? finished.problem : null, attempt);
     } catch (error) {
       end(error instanceof ImageProblem ? error.message : DIDNT_GO);
     }
   }, [begin, finish, code, playerKey]);
 
-  return { send, sending, problem, shot };
+  return { send, sending, problem: problem?.why ?? null, shot };
 }
