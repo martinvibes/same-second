@@ -126,12 +126,124 @@ describe("the question under the result", () => {
     rerender(<></>);
     ask({ mine: false, waiting: [] });
     expect([button("Yes"), button("No")].map(b => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
-    expect(text()).toContain("You can change your answer until the round is public or the next one starts.");
+  });
+
+  test("always says when it closes, and once answered, how long the answer can change", () => {
+    const CLOSES = "This question closes when the next round starts.";
+    const replay = { ...open, isRecorded: false };
+    const endings = () => [...document.querySelectorAll(".question > p:last-child")].map(p => p.textContent);
+    ask({ replay });
+    expect(endings()).toEqual([CLOSES, CLOSES]);
+    cleanup();
+    ask({ mine: false, replay: { ...replay, mine: true } });
+    expect(endings()).toEqual([
+      `${CLOSES} Until then you can change your answer, as long as the round isn’t public yet.`,
+      `${CLOSES} Until then you can change your answer, as long as the round isn’t recorded yet.`,
+    ]);
+    expect(text()).not.toContain("rush");
+  });
+
+  describe("a second press while the first is still being sent", () => {
+    const PUBLIC = { problem: "This round is already public." };
+    const TOO_LATE = "It was too late for your No. These numbers are public.";
+    /** Holds back each answer from the server until the test gives it. */
+    function slow(name = "publish:agree") {
+      const answers: { resolve: (given: unknown) => void; reject: (error: Error) => void }[] = [];
+      calls[name] = vi.fn<(args: object) => Promise<unknown>>(() =>
+        new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+      return {
+        sent: () => calls[name]!.mock.calls.map(([args]) => (args as { yes: boolean }).yes),
+        answer: (n: number, given: unknown) => act(async () => answers[n]!.resolve(given)),
+        fail: (n: number) => act(async () => answers[n]!.reject(new Error("made up"))),
+      };
+    }
+    const pressed = () => ["Yes", "No"].filter(name => button(name).getAttribute("aria-pressed") === "true");
+
+    test("No during a slow Yes shows at once, and is sent when the Yes is answered", async () => {
+      const server = slow();
+      const { again } = ask({});
+      await press("Yes");
+      expect(pressed()).toEqual(["Yes"]);
+      await press("No");
+      expect([pressed(), server.sent()]).toEqual([["No"], [true]]);
+      again({ mine: true });
+      await server.answer(0, { ok: true });
+      expect([pressed(), server.sent()]).toEqual([["No"], [true, false]]);
+      again({ mine: false });
+      await server.answer(1, { ok: true });
+      expect([pressed(), server.sent()]).toEqual([["No"], [true, false]]);
+      again({ mine: true }); // from another tab: what the server has is shown again
+      expect(pressed()).toEqual(["Yes"]);
+    });
+
+    test("if that Yes made the round public, the page says the No was too late", async () => {
+      const server = slow();
+      const { again } = ask({ mine: null, waiting: ["Kemi"] });
+      button("No").focus();
+      await press("Yes");
+      await press("No");
+      again({ mine: true, waiting: [], allYes: true, isPublic: true });
+      const said = screen.getByRole("heading", { level: 2 });
+      expect([said.textContent, document.activeElement]).toEqual([TOO_LATE, said]);
+      expect(text()).toContain("Everyone had already said yes, and a public round can’t be taken back.");
+      await server.answer(0, { ok: true });
+      await server.answer(1, PUBLIC);
+      expect(server.sent()).toEqual([true, false]);
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(TOO_LATE);
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    test("a No on its own that comes after everyone's yes is said to be too late as well", async () => {
+      const server = slow();
+      const { again } = ask({ mine: true, waiting: ["Ada"] });
+      await press("No");
+      await server.answer(0, PUBLIC);
+      again({ mine: true, waiting: [], allYes: true, isPublic: true });
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(TOO_LATE);
+    });
+
+    test("back to Yes before the first is answered: nothing more is sent, and nothing is too late", async () => {
+      const server = slow();
+      const { again } = ask({});
+      for (const name of ["Yes", "No", "Yes"]) await press(name);
+      await server.answer(0, { ok: true });
+      expect(server.sent()).toEqual([true]);
+      again({ mine: true, waiting: [], allYes: true, isPublic: true });
+      screen.getByRole("heading", { level: 2, name: "These numbers are public." });
+    });
+
+    test("the No is sent even if the Yes never arrived, and only the No's own problem is shown", async () => {
+      const server = slow();
+      ask({});
+      await press("Yes");
+      await press("No");
+      await server.fail(0);
+      expect([server.sent(), pressed(), screen.queryByRole("alert")]).toEqual([[true, false], ["No"], null]);
+      await server.fail(1);
+      expect(screen.getByRole("alert").textContent).toBe("That didn’t go through. Try again.");
+      expect(pressed()).toEqual([]); // the server has neither
+    });
+
+    test("the replay's question does the same, apart from the numbers", async () => {
+      const server = slow("recordings:agree");
+      const replay = { mine: null, waiting: ["Kemi"], allYes: false, isRecorded: false };
+      const { again } = ask({ isPublic: true, replay });
+      await press("Yes");
+      await press("No");
+      again({ isPublic: true, replay: { ...replay, mine: true, waiting: [], allYes: true } });
+      expect(screen.getByRole("status").textContent).toBe(""); // not "Everyone said yes" beside a No
+      await server.answer(0, { ok: true });
+      expect(server.sent()).toEqual([true, false]);
+      again({ isPublic: true, replay: { ...replay, mine: true, waiting: [], allYes: true, isRecorded: true } });
+      expect(screen.getAllByRole("heading").map(h => h.textContent)).toEqual([
+        "These numbers are public.", "It was too late for your No. This round is recorded.",
+      ]);
+    });
   });
 
   test("says who hasn't answered, other than you, and never who said no", () => {
     ask({ waiting: ["Tobi", "Kemi"] });
-    expect(screen.getByRole("status").textContent).toBe("Still to answer: Tobi. There’s no rush.");
+    expect(screen.getByRole("status").textContent).toBe("Still to answer: Tobi.");
     cleanup();
     ask({ mine: true, waiting: [] });
     expect(screen.getByRole("status").textContent)
@@ -186,7 +298,7 @@ describe("the question under the result", () => {
     ask({ isPublic: true, replay: { ...open, waiting: ["Ada", "Kemi"], isRecorded: false } });
     screen.getByRole("heading", { level: 2, name: "Can we replay this round on our home page?" });
     for (const shown of ["every price", "when it was locked in", "“UberX” on Uber", "Phone 1"]) expect(text()).toContain(shown);
-    expect(screen.getByRole("status").textContent).toBe("Still to answer: Ada. There’s no rush.");
+    expect(screen.getByRole("status").textContent).toBe("Still to answer: Ada.");
     await press("Yes");
     expect(calls["recordings:agree"]).toHaveBeenCalledExactlyOnceWith(
       { code: "4829", playerKey: getPlayerKey(), number: 2, yes: true });
@@ -201,7 +313,6 @@ describe("the question under the result", () => {
     const replay = { mine: true, waiting: [], isRecorded: false };
     ask({ isPublic: true, replay: { ...replay, allYes: true } });
     expect(screen.getByRole("status").textContent).toBe("Everyone said yes. We can record this round now.");
-    expect(text()).toContain("You can change your answer until the round is recorded or the next one starts.");
     cleanup();
     ask({ isPublic: true, replay: { ...replay, allYes: false } });
     expect(screen.getByRole("status").textContent).toBe("Not everyone said yes, so our home page won’t replay this round.");
