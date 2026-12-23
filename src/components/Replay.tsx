@@ -52,6 +52,9 @@ function outcome({ verdict: { kind, currency, gapMinor, gapPct }, prices }: Reco
   return `${formatPrice(gapMinor, currency)} apart${gapPct ? `, ${gapPct}%` : ""}`;
 }
 
+export const alsoPlayed = (count: number) =>
+  count === 1 ? "1 more person played and wasn’t compared." : `${count} more people played and weren’t compared.`;
+
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 function Played({ recording, still, paused }: Moving & { recording: Recording }) {
@@ -84,8 +87,7 @@ function Played({ recording, still, paused }: Moving & { recording: Recording })
         <span className="unseen">
           {" "}{and.format(prices.map(p => `${p.name} ${price(p.amountMinor)}`))}. {outcome(recording)}.
         </span>
-        {leftOut > 0 && (leftOut === 1
-          ? " 1 more person played and wasn’t compared." : ` ${leftOut} more people played and weren’t compared.`)}
+        {leftOut > 0 && ` ${alsoPlayed(leftOut)}`}
       </figcaption>
     </figure>
   );

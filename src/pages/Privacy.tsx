@@ -50,10 +50,21 @@ export function Privacy() {
             <p>Your screenshot, and the full reading of it, are deleted 1 hour after the round.</p>
             <p>
               The price you confirmed, the notes shown beside it, and a few words from your screen, such as its clock or
-              what didn’t match, stay with the room. They and the names go when it does, about 24 hours after it was
-              opened.
+              what didn’t match, stay with the room. So do the time you confirmed it, and any yes or no to showing the
+              round. They and the names go when it does, about 24 hours after it was opened.
             </p>
             <p>To stop abuse we count tries against a scrambled form of your network address, for up to about 25 hours.</p>
+          </section>
+
+          <section>
+            <h2>What can become public</h2>
+            <p>
+              If everyone we compared says yes, a round’s app, ride or hotel, currency, number of prices, gap and date go
+              on the <Link href="/rounds">public rounds page</Link>. If you’re asked about a replay and everyone says yes
+              to that, our home page keeps every price and when it was locked in, by phone or laptop, with the app, the
+              option, the result, the date and how many more people played. Both leave out names and places, and both
+              stay after the room goes.
+            </p>
           </section>
 
           <section>

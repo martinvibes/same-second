@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import { Crash } from "../components/Crash";
 import { JoinByCode } from "../components/JoinByCode";
 import { Phones } from "../components/Phones";
 import { Replay } from "../components/Replay";
@@ -43,7 +44,7 @@ export function Home() {
               </Link>
             </div>
             <JoinByCode />
-            {convex && <Replay still={still} paused={paused} />}
+            {convex && <Crash instead={null}><Replay still={still} paused={paused} /></Crash>}
           </div>
           {!still && (
             <button
@@ -99,6 +100,7 @@ export function Home() {
 
       <footer className="end">
         <p>We can show you that prices differ. We can’t tell you why.</p>
+        <Link href="/rounds">Public rounds</Link>
         <Link href="/privacy">Privacy</Link>
         <a href="https://github.com/martinvibes/same-second">Code on GitHub</a>
       </footer>

@@ -36,6 +36,7 @@ describe("home", () => {
     const solo = screen.getByRole("link", { name: "I’m on my own" });
     expect(start.getAttribute("href")).toBe("/new");
     expect(solo.getAttribute("href")).toBe("/solo");
+    expect(screen.getByRole("link", { name: "Public rounds" }).getAttribute("href")).toBe("/rounds");
   });
 
   test("takes its numbers from the proof file", () => {

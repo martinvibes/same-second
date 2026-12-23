@@ -85,7 +85,8 @@ export default defineSchema({
     prices: v.number(), // how many were compared
     gapPct: v.number(), // above 0 whenever the prices differed
     date: v.string(), // YYYY-MM-DD in UTC
-  }).index("by_date", ["date"]),
+    // Every field, so that rounds of the same day aren't listed in the order they were published.
+  }).index("by_date", ["date", "gapPct", "app", "kind", "currency", "prices"]),
 
   recordings: defineTable({
     appName: v.string(), option: v.string(), date: v.string(),

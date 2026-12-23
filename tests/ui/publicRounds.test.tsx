@@ -4,7 +4,7 @@ import { App } from "../../src/App";
 import { getPlayerKey } from "../../src/lib/identity";
 import { Publish } from "../../src/room/Publish";
 import type { View } from "../../src/room/Reveal";
-import { GO, price, resultOf, ride } from "../madeUp";
+import { gone, GO, price, resultOf, ride } from "../madeUp";
 import { calls, clearServer, queries } from "./queries";
 
 vi.mock("convex/react", async () => (await import("./queries")).convexReact);
@@ -45,7 +45,7 @@ describe("/rounds", () => {
     ]);
     screen.getByRole("heading", { level: 1, name: "Public rounds" });
     expect(numbers()).toEqual([
-      ["12", "rounds everyone agreed to show"], ["7", "of them had different prices"],
+      ["12", "rounds everyone we compared agreed to show"], ["7", "of them had different prices"],
       ["4.2%", "is the middle gap, with equal prices as 0%"],
     ]);
     expect([...document.querySelectorAll(".latest li")].map(li => li.textContent)).toEqual([
@@ -59,7 +59,7 @@ describe("/rounds", () => {
   test("one round is one round, and a tiny middle gap isn't 0", () => {
     open({ rounds: 1, withGap: 1, middleGapPct: 0.04 }, [{ ...LINE, gapPct: 0.04 }]);
     expect(numbers().map(([number, label]) => `${number} ${label}`)).toEqual([
-      "1 round everyone agreed to show", "1 of them had different prices",
+      "1 round everyone we compared agreed to show", "1 of them had different prices",
       "under 0.1% is the middle gap, with equal prices as 0%",
     ]);
   });
@@ -68,7 +68,11 @@ describe("/rounds", () => {
     for (const rounds of [0, 1]) {
       open({ rounds, withGap: rounds, middleGapPct: rounds || null }, rounds ? [LINE] : []);
       screen.getByRole("heading", { level: 2, name: "What isn’t counted" });
-      for (const left of [/sample hotels/, /typed a price/, /said no/]) expect(text()).toMatch(left);
+      expect([...document.querySelectorAll("main > ul:last-of-type li")].map(li => li.textContent)).toEqual([
+        "Rounds on our sample hotels.",
+        "Rounds where a price we compared was typed, or relied on something its screenshot didn’t show.",
+        "Rounds where someone we compared said no, didn’t answer before the next round, or was removed from the room first.",
+      ]);
       cleanup();
     }
   });
@@ -84,12 +88,19 @@ describe("/rounds", () => {
 describe("the question under the result", () => {
   const tobi = price("Tobi", 980000);
   const trio = [tobi, price("Ada", 1120000), price("Kemi", 1240000)];
-  const asked = { line: LINE, mine: null, waiting: ["Tobi", "Ada", "Kemi"], isPublic: false, replay: null };
-  function ask(question: object | null, { me = "Kemi", prices = trio, isSample = false } = {}) {
+  const open = { mine: null, waiting: ["Tobi", "Ada", "Kemi"], allYes: false };
+  const asked = { line: LINE, ...open, isPublic: false, someoneRemoved: false, replay: null };
+  function ask(question: object | null, { me = "Kemi", prices = trio, isSample = false, absent = [] as string[] } = {}) {
     queries["publish:question"] = question && { ...asked, ...question };
     const view = { code: "4829", meId: me, isSample, target: ride,
-      round: { number: 2, state: "revealed", goAt: GO, result: resultOf(prices) } } as unknown as View;
-    return render(<Publish view={view} />);
+      round: { number: 2, state: "revealed", goAt: GO,
+        result: resultOf(prices, absent.map(name => gone(name, "missing"))) } } as unknown as View;
+    const page = render(<Publish view={view} />);
+    const again = (next: object) => {
+      queries["publish:question"] = { ...asked, ...next };
+      page.rerender(<Publish view={{ ...view }} />);
+    };
+    return { ...page, again };
   }
   const button = (name: string) => screen.getByRole("button", { name });
   const press = (name: string) => act(async () => fireEvent.click(button(name)));
@@ -112,7 +123,7 @@ describe("the question under the result", () => {
     rerender(<></>);
     ask({ mine: false, waiting: [] });
     expect([button("Yes"), button("No")].map(b => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
-    expect(text()).toContain("You can change your answer until the round is public.");
+    expect(text()).toContain("You can change your answer until the round is public or the next one starts.");
   });
 
   test("says who hasn't answered, other than you, and never who said no", () => {
@@ -120,7 +131,8 @@ describe("the question under the result", () => {
     expect(screen.getByRole("status").textContent).toBe("Still to answer: Tobi. There’s no rush.");
     cleanup();
     ask({ mine: true, waiting: [] });
-    expect(screen.getByRole("status").textContent).toBe("Not everyone said yes, so this round stays private.");
+    expect(screen.getByRole("status").textContent)
+      .toBe("Not everyone said yes, so this won’t go on the public rounds page.");
     expect(text()).not.toMatch(/Tobi|Ada/);
     cleanup();
     ask({ waiting: ["Kemi"] }); // only you
@@ -136,9 +148,9 @@ describe("the question under the result", () => {
 
   test("a refusal shows by the buttons", async () => {
     ask({});
-    calls["publish:agree"]!.mockResolvedValueOnce({ problem: "This round can't be made public." });
+    calls["publish:agree"]!.mockResolvedValueOnce({ problem: "This round can't be shown outside the room." });
     await press("Yes");
-    expect(screen.getByRole("alert").textContent).toBe("This round can’t be made public.");
+    expect(screen.getByRole("alert").textContent).toBe("This round can’t be shown outside the room.");
   });
 
   test("a sample, a typed price, or someone not compared: nothing is asked", () => {
@@ -150,7 +162,7 @@ describe("the question under the result", () => {
   });
 
   test("a room opened for recording is asked about the replay too, apart from the numbers", async () => {
-    ask({ isPublic: true, replay: { mine: null, waiting: ["Ada", "Kemi"], isRecorded: false } });
+    ask({ isPublic: true, replay: { ...open, waiting: ["Ada", "Kemi"], isRecorded: false } });
     screen.getByRole("heading", { level: 2, name: "Can we replay this round on our home page?" });
     for (const shown of ["every price", "when it was locked in", "“UberX” on Uber", "Phone 1"]) expect(text()).toContain(shown);
     expect(screen.getByRole("status").textContent).toBe("Still to answer: Ada. There’s no rush.");
@@ -159,8 +171,68 @@ describe("the question under the result", () => {
       { code: "4829", playerKey: getPlayerKey(), number: 2, yes: true });
     expect(calls["publish:agree"]).not.toHaveBeenCalled();
     cleanup();
-    ask({ isPublic: true, replay: { mine: true, waiting: [], isRecorded: true } });
+    ask({ isPublic: true, replay: { mine: true, waiting: [], allYes: true, isRecorded: true } });
     screen.getByRole("heading", { level: 2, name: "This round is recorded." });
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  test("a replay everyone said yes to waits to be recorded, and one with a no isn't", () => {
+    const replay = { mine: true, waiting: [], isRecorded: false };
+    ask({ isPublic: true, replay: { ...replay, allYes: true } });
+    expect(screen.getByRole("status").textContent).toBe("Everyone said yes. We can record this round now.");
+    expect(text()).toContain("You can change your answer until the round is recorded or the next one starts.");
+    cleanup();
+    ask({ isPublic: true, replay: { ...replay, allYes: false } });
+    expect(screen.getByRole("status").textContent).toBe("Not everyone said yes, so our home page won’t replay this round.");
+    expect(text()).not.toMatch(/Tobi|Ada|private/);
+  });
+
+  test("the replay's question says what it would say of people who weren't compared", () => {
+    const replay = { ...open, isRecorded: false };
+    ask({ replay });
+    expect(text()).not.toMatch(/compared/);
+    cleanup();
+    ask({ replay }, { absent: ["Femi"] });
+    expect(text()).toContain("It would also say that 1 more person played and wasn’t compared.");
+    cleanup();
+    ask({ replay }, { absent: ["Femi", "Bola"] });
+    expect(text()).toContain("It would also say that 2 more people played and weren’t compared.");
+  });
+
+  test("once someone we compared is removed nothing more is asked, and what's public is still said to be", () => {
+    const replay = { ...open, isRecorded: false };
+    ask({ someoneRemoved: true, replay });
+    screen.getByRole("heading", { level: 2, name: "This round stays in the room." });
+    expect(text()).toContain("Someone we compared was removed, so it can’t be shown anywhere else.");
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    ask({ someoneRemoved: true, isPublic: true, replay });
+    expect(screen.getAllByRole("heading").map(h => h.textContent)).toEqual(["These numbers are public."]);
+    cleanup();
+    ask({ someoneRemoved: true, replay: { ...replay, isRecorded: true } });
+    expect(screen.getAllByRole("heading").map(h => h.textContent)).toEqual(["This round is recorded."]);
+  });
+
+  test("whoever gives the last yes lands on the words that take the buttons' place, and nobody else is moved", () => {
+    const before = ask({ replay: { ...open, isRecorded: false } });
+    const [numbers] = screen.getAllByRole("button", { name: "Yes" });
+    numbers!.focus();
+    before.again({ isPublic: true, replay: { ...open, isRecorded: false } });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "These numbers are public." }));
+    button("Yes").focus();
+    before.again({ isPublic: true, replay: { ...open, isRecorded: true } });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "This round is recorded." }));
+    cleanup();
+    const both = ask({ replay: { ...open, isRecorded: false } }); // both questions go at once
+    screen.getAllByRole("button", { name: "Yes" })[0]!.focus();
+    both.again({ someoneRemoved: true, replay: { ...open, isRecorded: false } });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "This round stays in the room." }));
+    cleanup();
+    ask({}).again({ isPublic: true });
+    screen.getByRole("heading", { name: "These numbers are public." });
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    ask({ isPublic: true }); // and not on the way in
+    expect(document.activeElement).toBe(document.body);
   });
 });

@@ -1,9 +1,9 @@
 // What leaves a room for everyone to see, and only with everyone's yes.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
-import type { Doc } from "../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../convex/_generated/dataModel";
 import {
-  at, checked, confirm, fakeClock, good, join, key, rounds, screen, started, start, typed, view, type T,
+  at, checked, confirm, fakeClock, good, join, key, rounds, rows, screen, START, started, start, typed, view, type T,
 } from "./game";
 
 fakeClock();
@@ -32,14 +32,18 @@ const agree = (t: T, code: string, n: number, yes = true, number = 1) =>
   t.mutation(api.publish.agree, { code, playerKey: key(n), number, yes });
 const question = (t: T, code: string, n: number, number = 1) =>
   t.query(api.publish.question, { code, playerKey: key(n), number });
-const replay = (t: T, code: string, n: number, yes = true) =>
-  t.mutation(api.recordings.agree, { code, playerKey: key(n), number: 1, yes });
+const replay = (t: T, code: string, n: number, yes = true, number = 1) =>
+  t.mutation(api.recordings.agree, { code, playerKey: key(n), number, yes });
+const remove = async (t: T, code: string, id: string) =>
+  good(await t.mutation(api.rooms.removePlayer, { code, playerKey: key(1), playerId: id as Id<"players"> }));
 const record = (t: T, code: string, number = 1) => t.mutation(internal.recordings.createFromRound, { code, number });
 const publicRows = (t: T) => t.run(ctx => ctx.db.query("publicRounds").collect());
 const recordings = (t: T) => t.run(ctx => ctx.db.query("recordings").collect());
 
 const LINE = { app: "uber", kind: "ride", currency: "NGN", prices: 2, gapPct: 26.5, date: "2026-12-23" };
-const REFUSED = { problem: "This round can't be made public." };
+const REFUSED = { problem: "This round can't be shown outside the room." };
+const TOO_LATE = { problem: "The next round has started, so answers to this one are closed." };
+const REMOVED = { problem: "Someone we compared was removed from the room, so nothing more can be made public." };
 
 describe("publishing a round's numbers", () => {
   test("happens with the last yes, and the row holds nothing but the numbers", async () => {
@@ -143,7 +147,7 @@ describe("publishing a round's numbers", () => {
     const { t, code, ids } = await played({ prices: ["₦9,800", "₦12,400", "₦9,800"] });
     const line = { ...LINE, prices: 3 };
     expect(await question(t, code, 1))
-      .toEqual({ line, mine: null, waiting: ids, isPublic: false, replay: null });
+      .toEqual({ line, mine: null, waiting: ids, allYes: false, isPublic: false, someoneRemoved: false, replay: null });
     good(await agree(t, code, 2, false));
     // Nobody is told who said no.
     expect(await question(t, code, 1)).toMatchObject({ mine: null, waiting: [ids[0], ids[2]] });
@@ -153,10 +157,67 @@ describe("publishing a round's numbers", () => {
     expect(await t.query(api.publish.latest, {})).toEqual([line]);
   });
 
-  test("an earlier round can still be answered for", async () => {
-    const { t, code } = await played();
-    await at(t, 30_000);
+  test("the next round closes the questions of the one before", async () => {
+    const { t, code } = await played({ asksReplay: true });
+    good(await agree(t, code, 1));
+    for (const n of [1, 2]) good(await replay(t, code, n));
+    await at(t, 40_000);
     good(await start(t, code));
+    const [before] = await rounds(t);
+    for (const n of [1, 2]) {
+      expect(await question(t, code, n)).toBeNull();
+      for (const yes of [true, false]) {
+        expect(await agree(t, code, n, yes)).toEqual(TOO_LATE);
+        expect(await replay(t, code, n, yes)).toEqual(TOO_LATE);
+      }
+    }
+    // Everyone had said yes to this one, but could no longer have changed their mind.
+    expect(await record(t, code)).toEqual(TOO_LATE);
+    expect((await rounds(t))[0]).toEqual(before);
+    expect([await publicRows(t), await recordings(t)]).toEqual([[], []]);
+  });
+
+  test("someone removed before answering keeps it private, and can't answer any more", async () => {
+    const { t, code, ids } = await played({ prices: ["₦9,800", "₦12,400", "₦9,800"], asksReplay: true });
+    await remove(t, code, ids[2]);
+    expect(await question(t, code, 1)).toMatchObject({ someoneRemoved: true, isPublic: false });
+    expect(await question(t, code, 3)).toBeNull();
+    for (const n of [1, 2]) {
+      expect(await agree(t, code, n)).toEqual(REMOVED);
+      expect(await replay(t, code, n)).toEqual(REMOVED);
+    }
+    expect(await agree(t, code, 3)).toEqual(REFUSED);
+    expect(await record(t, code)).toEqual(REMOVED);
+    expect([await publicRows(t), await recordings(t)]).toEqual([[], []]);
+  });
+
+  test("so does someone removed after their yes, who can't take it back", async () => {
+    const { t, code, ids } = await played({ prices: ["₦9,800", "₦12,400", "₦9,800"], asksReplay: true });
+    good(await agree(t, code, 3));
+    good(await agree(t, code, 2));
+    for (const n of [1, 2, 3]) good(await replay(t, code, n));
+    await remove(t, code, ids[2]);
+    expect(await agree(t, code, 1)).toEqual(REMOVED); // the last yes
+    expect(await record(t, code)).toEqual(REMOVED);
+    expect([await publicRows(t), await recordings(t)]).toEqual([[], []]);
+  });
+
+  test("what was public or recorded before someone was removed is still said to be", async () => {
+    const { t, code, ids } = await played({ asksReplay: true });
+    for (const n of [1, 2]) { good(await agree(t, code, n)); good(await replay(t, code, n)); }
+    good(await record(t, code));
+    await remove(t, code, ids[1]);
+    expect(await question(t, code, 1)).toMatchObject({ isPublic: true, replay: { isRecorded: true } });
+    expect(await agree(t, code, 1, false)).toEqual({ problem: "This round is already public." });
+    expect(await replay(t, code, 1, false)).toEqual({ problem: "This round is already recorded." });
+  });
+
+  test("removing someone who wasn't compared changes nothing", async () => {
+    const { t, code, ids } = await started(3);
+    await at(t, 1000);
+    for (const n of [1, 2]) good(await confirm(t, n, (await checked(t, code, n)).entryId));
+    await at(t, 95_000);
+    await remove(t, code, ids[2]);
     for (const n of [1, 2]) good(await agree(t, code, n));
     expect(await publicRows(t)).toHaveLength(1);
   });
@@ -179,8 +240,9 @@ describe("the public numbers", () => {
     expect(await t.query(api.publish.latest, {})).toEqual([]);
   });
 
-  test("count the rounds, those with a gap however small, and the middle one", async () => {
+  test("count the rounds, those with a gap however small, and the middle one: the upper of two if they're even", async () => {
     const { t, code } = await started();
+    const middles: (number | null)[] = [];
     const pairs = [["₦9,800", "₦9,800"], ["₦9,800", "₦12,400"], ["₦500,000", "₦500,200"], ["₦10,000", "₦11,000"], ["₦100", "₦150"]];
     for (const [i, pair] of pairs.entries()) {
       const { goAt } = (await rounds(t))[i];
@@ -190,11 +252,30 @@ describe("the public numbers", () => {
         good(await confirm(t, p + 1, entryId));
       }
       for (const n of [1, 2]) good(await agree(t, code, n, true, i + 1));
+      middles.push((await t.query(api.publish.stats, {})).middleGapPct);
       await at(t, 30_000, goAt);
       if (i < pairs.length - 1) good(await start(t, code));
     }
     expect((await publicRows(t)).map(row => row.gapPct)).toEqual([0, 26.5, 0.04, 10, 50]);
+    expect(middles).toEqual([0, 26.5, 0.04, 10, 10]);
     expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 5, withGap: 4, middleGapPct: 10 });
+  });
+
+  test("the order within a day says nothing about when each was published", async () => {
+    const day = [
+      { ...LINE, gapPct: 0 }, { ...LINE, gapPct: 0, app: "bolt" }, { ...LINE, gapPct: 0, prices: 3 },
+      { ...LINE, gapPct: 0, currency: "EUR" }, { ...LINE, gapPct: 0, kind: "hotel" }, LINE, { ...LINE, gapPct: 4 },
+    ];
+    const listed = async (published: object[]) => {
+      const { t } = await started();
+      await t.run(async ctx => {
+        for (const row of published) await ctx.db.insert("publicRounds", row as Omit<Doc<"publicRounds">, "_id" | "_creationTime">);
+      });
+      return t.query(api.publish.latest, {});
+    };
+    const first = await listed(day);
+    expect(first).toHaveLength(7);
+    expect(await listed(day.toReversed())).toEqual(first);
   });
 
   test("the list is newest first, and 50 at most", async () => {
@@ -220,14 +301,25 @@ describe("recording a round for the home page", () => {
 
     const { t, code, ids } = await played({ asksReplay: true });
     for (const n of [1, 2]) good(await agree(t, code, n));
-    expect((await question(t, code, 1))!.replay).toEqual({ mine: null, waiting: ids, isRecorded: false });
+    expect((await question(t, code, 1))!.replay).toEqual({ mine: null, waiting: ids, allYes: false, isRecorded: false });
     expect(await record(t, code)).toEqual({ problem: "Not everyone has said yes to a replay." });
     good(await replay(t, code, 1));
     good(await replay(t, code, 2, false));
     expect(await record(t, code)).toEqual({ problem: "Not everyone has said yes to a replay." });
-    expect((await question(t, code, 1))!.replay).toEqual({ mine: true, waiting: [], isRecorded: false });
+    expect((await question(t, code, 1))!.replay).toEqual({ mine: true, waiting: [], allYes: false, isRecorded: false });
     expect(await recordings(t)).toEqual([]);
     expect(await t.query(api.recordings.current, {})).toBeNull();
+    good(await replay(t, code, 2)); // everyone has said yes, and nothing is recorded until we do it
+    expect((await question(t, code, 1))!.replay).toEqual({ mine: true, waiting: [], allYes: true, isRecorded: false });
+  });
+
+  test("needs to know when each price was locked in", async () => {
+    const { t, code } = await played({ asksReplay: true });
+    for (const n of [1, 2]) good(await replay(t, code, n));
+    await t.run(async ctx => ctx.db.patch("entries", (await ctx.db.query("entries").first())!._id, { lockedAt: undefined }));
+    expect(await record(t, code)).toEqual({ problem: "It isn't known when every price was locked in." });
+    expect(await recordings(t)).toEqual([]);
+    expect((await rounds(t))[0].recorded).toBeUndefined();
   });
 
   test("keeps devices, prices and times after GO, and nobody's name or place", async () => {
@@ -280,13 +372,12 @@ describe("recording a round for the home page", () => {
 
   test("refuses a room or round that isn't there, and a sample", async () => {
     const { t, code } = await played({ asksReplay: true });
-    const nothing = { problem: "There's no round there that could be shown." };
-    expect(await record(t, code, 2)).toEqual(nothing);
+    expect(await record(t, code, 2)).toEqual(REFUSED);
     const other = code === "0000" ? "0001" : "0000";
-    expect(await record(t, other)).toEqual(nothing);
+    expect(await record(t, other)).toEqual({ problem: "No room has that code." });
     expect(await t.mutation(internal.recordings.openRoom, { code: other })).toEqual({ problem: "No room has that code." });
     const sample = await played({ sample: true, asksReplay: true });
-    expect(await record(sample.t, sample.code)).toEqual(nothing);
+    expect(await record(sample.t, sample.code)).toEqual(REFUSED);
   });
 });
 
@@ -295,4 +386,28 @@ test("when a price was locked in isn't sent to anyone", async () => {
   const [first] = await t.run(ctx => ctx.db.query("entries").collect());
   expect(first.lockedAt).toBeGreaterThan(0);
   for (const n of [1, 2]) expect(JSON.stringify(await view(t, code, n))).not.toContain(String(first.lockedAt));
+});
+
+test("the room goes after 24 hours with its answers and times, and what was made public stays", async () => {
+  const { t, code } = await played({ asksReplay: true });
+  for (const n of [1, 2]) { good(await agree(t, code, n)); good(await replay(t, code, n)); }
+  good(await record(t, code));
+  const [round] = await rounds(t);
+  expect([round.publishing, round.recording].map(said => Object.values(said!))).toEqual([[true, true], [true, true]]);
+  expect((await rows(t)).every(row => row.lockedAt)).toBe(true);
+  const shown = async () => [
+    await t.query(api.publish.latest, {}), await t.query(api.publish.stats, {}), await t.query(api.recordings.current, {}),
+  ];
+  const before = await shown();
+
+  vi.setSystemTime(START + 24 * 3_600_000);
+  await t.mutation(internal.expiry.rooms, {});
+  const left = await t.run(async ctx => [
+    ...await ctx.db.query("rooms").collect(), ...await ctx.db.query("players").collect(),
+    ...await ctx.db.query("rounds").collect(), ...await ctx.db.query("entries").collect(),
+  ]);
+  expect(left).toEqual([]); // the answers were on the round, and each time on its price
+  expect([await publicRows(t), await recordings(t)].map(kept => kept.length)).toEqual([1, 1]);
+  expect(await shown()).toEqual(before);
+  expect(before[1]).toEqual({ rounds: 1, withGap: 1, middleGapPct: 26.5 });
 });

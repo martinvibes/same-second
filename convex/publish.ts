@@ -4,14 +4,14 @@ import { v } from "convex/values";
 import { components } from "./_generated/api";
 import type { DataModel, Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
-import { answersFor, askedAbout, asking, everyoneSaidYes, utcDate } from "./consent";
+import { answersFor, askedAbout, asking, everyoneSaidYes, REMOVED, utcDate } from "./consent";
 
 const LATEST = 50;
 
 const gaps = new TableAggregate<{ Key: number; DataModel: DataModel; TableName: "publicRounds" }>(
   components.aggregate, { sortKey: row => row.gapPct });
 
-type Asked = NonNullable<Awaited<ReturnType<typeof askedAbout>>>;
+type Asked = Exclude<Awaited<ReturnType<typeof askedAbout>>, { problem: string }>;
 
 // Everything that becomes public. The app is one of four words, never a name somebody typed.
 async function publicLine(ctx: QueryCtx, { room, round }: Asked) {
@@ -31,11 +31,12 @@ export const question = query({
   args: asking,
   handler: async (ctx, args) => {
     const asked = await askedAbout(ctx, args);
-    if (!asked) return null;
+    if ("problem" in asked) return null;
     const { room, me, round } = asked;
     return {
       line: await publicLine(ctx, asked),
       ...answersFor(me, round.compared, round.publishing), isPublic: round.published ?? false,
+      someoneRemoved: round.someoneRemoved,
       replay: room.recording
         ? { ...answersFor(me, round.compared, round.recording), isRecorded: round.recorded ?? false } : null,
     };
@@ -46,10 +47,11 @@ export const agree = mutation({
   args: { ...asking, yes: v.boolean() },
   handler: async (ctx, { yes, ...args }) => {
     const asked = await askedAbout(ctx, args);
-    if (!asked) return { problem: "This round can't be made public." };
+    if ("problem" in asked) return asked;
     const { me, round } = asked;
     // Nothing in the public row leads back here, so it can't be found again to take down.
     if (round.published) return yes ? { ok: true as const } : { problem: "This round is already public." };
+    if (round.someoneRemoved) return REMOVED;
     const publishing = { ...round.publishing, [me]: yes };
     const published = everyoneSaidYes(round.compared, publishing);
     await ctx.db.patch("rounds", round._id, { publishing, published });

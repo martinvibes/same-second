@@ -37,8 +37,11 @@ function Public() {
         <h2>What isn’t counted</h2>
         <ul>
           <li>Rounds on our sample hotels.</li>
-          <li>Rounds where someone typed a price, or told us something their screenshot didn’t show.</li>
-          <li>Rounds where anyone said no, or didn’t answer.</li>
+          <li>Rounds where a price we compared was typed, or relied on something its screenshot didn’t show.</li>
+          <li>
+            Rounds where someone we compared said no, didn’t answer before the next round, or was removed from the room
+            first.
+          </li>
         </ul>
         <p>People choose which rounds to show, so this isn’t a fair sample of all prices.</p>
       </main>
@@ -50,7 +53,7 @@ function Totals({ rounds, withGap, middleGapPct }: FunctionReturnType<typeof api
   return (
     <dl className="totals">
       <div>
-        <dt>{rounds === 1 ? "round" : "rounds"} everyone agreed to show</dt>
+        <dt>{rounds === 1 ? "round" : "rounds"} everyone we compared agreed to show</dt>
         <dd>{rounds}</dd>
       </div>
       <div>

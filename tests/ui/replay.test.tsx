@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Recording } from "../../src/components/Replay";
+import { reportError } from "../../src/lib/sentry";
 import { Home } from "../../src/pages/Home";
 import { clearServer, queries } from "./queries";
 
 vi.mock("convex/react", async () => (await import("./queries")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
+vi.mock("../../src/lib/sentry", () => ({ reportError: vi.fn<() => void>() }));
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); // jsdom can't draw
 
 const recorded = (over: Partial<Recording> = {}): Recording => ({
@@ -46,6 +48,18 @@ test.each([[null], [undefined]])("with %s for a recording, the home page is as i
   const { container } = show(recording);
   expect(container.querySelector(".replay, figure")).toBeNull();
   expect(container.textContent).not.toContain("Recorded");
+});
+
+test("if the recording can't be had, the rest of the home page is still there, and it's reported", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  queries["recordings:current"] = new Error("made up");
+  const { container } = render(<Home />);
+  screen.getByRole("heading", { level: 1, name: "Same ride. Same second. Who’s paying more?" });
+  screen.getByRole("link", { name: "Start a round" });
+  screen.getByRole("heading", { name: "How a round works" });
+  expect(container.querySelector(".replay")).toBeNull();
+  expect(container.textContent).not.toContain("stopped working");
+  expect(reportError).toHaveBeenCalledOnce();
 });
 
 describe("the replay", () => {
