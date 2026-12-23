@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T07:57:21Z
+- **Last updated:** 2026-12-23T08:33:11Z
 
 ## Partner evidence
 
@@ -80,3 +80,17 @@ checked, and tracking parameters are dropped from Booking.com links
 local Convex backend as well as in tests. No screens for rooms yet, no rounds,
 old rooms aren't deleted yet, and nothing is deployed. Convex features: tables
 and indexes, queries, mutations, presence and rate limiter components.
+
+### 2026-12-23 - d80c1e6
+Hardened the rooms after review. Opening rooms and wrong codes are now limited
+by network address as well as by device, because a script can make up device
+keys; only a hash of the address is used (`convex/address.ts`,
+`convex/limits.ts`). Heartbeats are limited, so one player can't become too big
+to remove. A new host gets the same 30 seconds as the first. Text that looks
+blank is refused, look-alike nicknames with invisible characters are caught, and
+every Booking.com link has to be a hotel page (`shared/text.ts`,
+`shared/target.ts`, `shared/links.ts`). Tried bursts of 200 calls on a local
+Convex backend: 200 wrong codes at once from one address all got an answer, but
+200 rooms opened at once from one address still fail about half the time with a
+write conflict. Whether a caller can fake the address on a deployed backend
+isn't checked yet: the local one accepts a faked header. Nothing is deployed.
