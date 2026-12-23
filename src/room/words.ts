@@ -1,19 +1,18 @@
 // The sentences on the price screens. What is true is decided in shared/ and convex/verdict.ts; this only says it.
+import { MIXED } from "../../shared/comparable";
+import { OWNER_SAYS, type Question } from "../../shared/match";
 import { formatPrice } from "../../shared/money";
-import type { Question } from "../../shared/match";
 import { mentions, writeDate } from "../../shared/screenText";
 import type { Entry, Field, Target, Verdict } from "../../shared/types";
+import { curly } from "../lib/curly";
 
 export type Price = Pick<
-  Entry, "playerId" | "nickname" | "device" | "amountMinor" | "isRange" | "currency" | "typed" | "labels"
+  Entry, "playerId" | "nickname" | "device" | "amountMinor" | "isRange" | "currency" | "typed" | "labels" | "clock"
 >;
 export type Result = { verdict: Verdict; prices: Price[] };
 
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const or = new Intl.ListFormat("en-GB", { type: "disjunction" });
-
-/** The server writes its sentences with straight apostrophes. */
-export const curly = (text: string) => text.replaceAll("'", "’");
 
 /** "Uber Comfort", but not "Uber UberX". A room needs no app's name. */
 export const optionName = ({ kind, option, appName }: Target) =>
@@ -46,19 +45,28 @@ function cheapestDevice(low: Price[], meId: string): string {
     : `${or.format(owners)} ${low[0]!.device}`;
 }
 
-/** Someone in the middle saves less than the whole gap, so they are told their own difference. */
+const comparedPrices = ({ verdict, prices }: Result) => prices.filter(p => verdict.compared.includes(p.playerId));
+
+const comparedPriceOf = (result: Result, meId: string) => comparedPrices(result).find(p => p.playerId === meId);
+
+/** The amount in the second sentence of the headline. */
+export function savedMinor(result: Result, meId: string): number {
+  const mine = comparedPriceOf(result, meId);
+  // Someone in the middle saves less than the whole gap, so they are told their own difference.
+  return (mine && mine.amountMinor - lowest(result)[0]!.amountMinor) || result.verdict.gapMinor;
+}
+
 function saving(result: Result, meId: string): string {
-  const { verdict, prices } = result;
-  const mine = prices.find(p => p.playerId === meId && verdict.compared.includes(meId));
-  const over = mine ? mine.amountMinor - lowest(result)[0]!.amountMinor : 0;
-  return formatPrice(over || verdict.gapMinor, verdict.currency!);
+  const amount = formatPrice(savedMinor(result, meId), result.verdict.currency!);
+  // With no price of their own in the comparison, there's nothing we know they save.
+  return comparedPriceOf(result, meId) ? `You save ${amount}.` : `It’s ${amount} less than the highest.`;
 }
 
 /** One or two sentences, each for a line of its own. */
 export function headline(result: Result, meId: string): string[] {
   const { kind, compared, excluded, absent } = result.verdict;
   if (kind === "different") {
-    return [`Book on ${cheapestDevice(lowest(result), meId)}.`, `You save ${saving(result, meId)}.`];
+    return [`Book on ${cheapestDevice(lowest(result), meId)}.`, saving(result, meId)];
   }
   if (kind === "cant_compare") return ["We can’t compare these."];
   if (kind === "not_enough") return ["Not enough prices to compare."];
@@ -95,7 +103,8 @@ export const labelsLeft = (price: Price) => price.labels.filter(label => label !
 
 export type Compared = { same: string; detail: string; sure: boolean };
 
-export function checks(target: Target, { onTheirWord, currency, clockRange, basisUnknown }: Verdict): Compared[] {
+export function checks(target: Target, result: Result): Compared[] {
+  const { onTheirWord, currency, basisUnknown } = result.verdict;
   const onWord = (field: Field) => onTheirWord.includes(field);
   const row = (field: Field, what: string, detail: string): Compared =>
     ({ same: onWord(field) ? `Same ${what}, on their word` : `Same ${what}`, detail, sure: !onWord(field) });
@@ -108,26 +117,31 @@ export function checks(target: Target, { onTheirWord, currency, clockRange, basi
     row("guests", "guests", `${target.guests} ${target.guests === 1 ? "guest" : "guests"}`),
     row("option", "room", target.option),
   ];
-  const clocks = clockRange && [...new Set(clockRange)].join(" to ");
   return [
     // Nobody doubts these two unless a screen didn't show them.
     ...(onWord("app") ? [row("app", "app", target.appName)] : []),
     ...things,
     ...(onWord("currency") ? [row("currency", "currency", currency!)] : []),
-    {
-      same: "Same moment", sure: clocks !== null,
-      detail: clocks ? `The clocks say ${clocks}.` : "No clocks to read, so we went by when the prices arrived.",
-    },
+    sameMoment(result),
     ...(basisUnknown
       ? [{ same: "Taxes may differ", detail: "Not every screen says if they’re included.", sure: false }] : []),
   ];
+}
+
+/** Only sure when every price compared came with a clock. One that can't be read was never kept. */
+function sameMoment(result: Result): Compared {
+  const same = "Same moment";
+  const { clockRange } = result.verdict;
+  if (!clockRange) return { same, sure: false, detail: "No clocks to read, so we went by when the prices arrived." };
+  const clocks = [...new Set(clockRange)].join(" to ");
+  if (comparedPrices(result).every(p => p.clock)) return { same, sure: true, detail: `The clocks say ${clocks}.` };
+  return { same, sure: false, detail: `Clocks we could read: ${clocks}. For the rest, we went by when the price arrived.` };
 }
 
 const WHY = {
   missing: "didn’t send a price", late: "sent a screenshot too late",
   unreadable: "sent a screenshot we couldn’t read", unconfirmed: "didn’t confirm in time",
 };
-const OWNER_SAYS = "The owner says"; // how shared/match.ts starts a reason only the owner could give
 
 function byReason(people: { playerId: string; why: string }[]): [string, string[]][] {
   const reasons = new Map<string, string[]>();
@@ -138,15 +152,19 @@ function byReason(people: { playerId: string; why: string }[]): [string, string[
 /** One line for each reason somebody isn't in the comparison. */
 export function leftOut({ verdict, prices }: Result, meId: string): string[] {
   const everyone = [...prices, ...verdict.absent];
+  const name = (id: string) => everyone.find(p => p.playerId === id)?.nickname ?? "Someone";
   const names = (ids: string[]) => {
-    const others = ids.filter(id => id !== meId).map(id => everyone.find(p => p.playerId === id)?.nickname ?? "Someone");
+    const others = ids.filter(id => id !== meId).map(name);
     return and.format(others.length < ids.length ? ["You", ...others] : others);
   };
   const excluded = byReason(verdict.excluded.map(e => ({ ...e, why: e.detail }))).map(([detail, ids]) => {
     const why = curly(/[.!?]$/.test(detail) ? detail : `${detail}.`);
     if (why.startsWith(OWNER_SAYS)) return why.replace(OWNER_SAYS, `${names(ids)} said`);
-    if (ids.length > 1 && ids.length === prices.length) return why; // everyone's, so no names
-    return `${names(ids).replace(/^You$/, "Yours")}: ${why}`;
+    if (Object.values(MIXED).includes(detail)) return why; // about them all, so no names
+    // Any other reason speaks of one price, so it's said of one person: whoever is looking, if it's theirs too.
+    const first = ids.includes(meId) ? meId : ids[0]!;
+    const rest = ids.filter(id => id !== first);
+    return `${first === meId ? "Yours" : name(first)}: ${why}${rest.length > 0 ? ` Same for ${names(rest)}.` : ""}`;
   });
   const absent = byReason(verdict.absent.map(a => ({ ...a, why: WHY[a.why] })));
   return [...excluded, ...absent.map(([why, ids]) => `${names(ids)} ${why}.`)];
@@ -167,21 +185,23 @@ export const pastRound = ({ number, kind, gapPct }: Pick<Verdict, "kind" | "gapP
 
 export const waitingFor = (host: string | undefined) => `Waiting for ${host ?? "the host"} to run it again.`;
 
-/** For sending to others, so it holds no names and no addresses. */
-export function shareText(target: Target, { verdict, prices }: Result, goAt: number): string {
-  const { compared, kind, currency } = verdict;
-  const amounts = prices.filter(p => compared.includes(p.playerId)).map(p => p.amountMinor);
+/** For sending to others, so it holds no names and no addresses, and says no more than the screens showed. */
+export function shareText(target: Target, result: Result, goAt: number): string {
+  const { kind, currency, onTheirWord } = result.verdict;
+  const amounts = comparedPrices(result).map(p => p.amountMinor);
   const shown = [...new Set(amounts)].toSorted((a, b) => a - b).map(amount => formatPrice(amount, currency!));
   const got = kind === "same"
     ? `${shown[0]} for ${amounts.length === 2 ? "both" : `all ${amounts.length}`}` : and.format(shown);
   const when = new Date(goAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-  return `Same ${target.kind === "ride" ? "ride" : "room"}, same moment, on ${target.appName}: ${got}. ${when}.`;
+  const shownSame = onTheirWord.every(field => field === "currency");
+  const what = shownSame ? `Same ${target.kind === "ride" ? "ride" : "room"}` : "Our prices";
+  return `${what} on ${target.appName}: ${got}. ${when}.`;
 }
 
 // Questions about someone's own screen
 
 export function questionWords({ field, asked, onScreen }: Question, target: Target): { ask: string; compare: string[] } {
-  const read = (text: string) => text.replace(" → ", " to ");
+  const read = (text: string) => text.replace(" → ", " to ").replace("not shown", "(not shown)");
   const wanted = `Asked for: ${read(asked)}`;
   const screen = onScreen ? `Your screen: ${read(onScreen)}` : "Your screen doesn’t show it.";
   switch (field) {
@@ -192,4 +212,11 @@ export function questionWords({ field, asked, onScreen }: Question, target: Targ
     case "option": if (target.kind === "hotel") return { ask: "Is it the same room?", compare: [wanted, screen] };
   }
   return { ask: `Is this ${asked}?`, compare: [screen] };
+}
+
+/** Said before they lock in a price that will be left out whatever the others send. */
+export function wontCompare(wrong: { detail?: string } | null, isRange = false): string | null {
+  const start = "This won’t be compared";
+  if (wrong) return wrong.detail ? `${start}: ${curly(wrong.detail)}.` : `${start}, because it isn’t what the round asked for.`;
+  return isRange ? `${start}, because it’s a price range.` : null;
 }

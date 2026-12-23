@@ -100,6 +100,23 @@ describe("the flip", () => {
     expect(container.innerHTML).not.toContain("₦");
   });
 
+  test("cards that have turned stay turned when the clock is put back a little, until another round", async () => {
+    const { rerender } = show();
+    const draw = (revealAt: number) => {
+      const view = viewOf({});
+      rerender(<Reveal view={{ ...view, round: { ...view.round!, revealAt } }} onAgain={again} />);
+    };
+    await pass(EARLY + 50);
+    clock.ahead = 250;
+    draw(NOW + EARLY);
+    expect(all(".front")).toHaveLength(3);
+    expect(heading()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+    draw(NOW + 60_000);
+    expect(all(".front")).toHaveLength(0);
+    await pass(60_000);
+    expect(all(".front")).toHaveLength(3);
+  });
+
   test("the sentence is read out once: its region is there before, and empty", async () => {
     show();
     const region = document.querySelector("[aria-live=polite]")!;
@@ -108,6 +125,40 @@ describe("the flip", () => {
     expect(region.isConnected).toBe(true);
     expect(region.textContent!.trim()).toBe("Book on Tobi’s phone. You save ₦2,600.");
     expect(document.body.textContent!.split("Book on Tobi’s phone.")).toHaveLength(2);
+  });
+
+  describe("the saving counts up", () => {
+    const amount = () => document.querySelector<HTMLElement>(".amount")!;
+    const moving = (matches: boolean) => vi.stubGlobal("matchMedia", () => ({
+      matches, addEventListener() {}, removeEventListener() {},
+    }));
+
+    test("only as drawn: the page holds the whole amount all along", async () => {
+      moving(false);
+      await showTurned();
+      expect(amount().dataset.count).toBe("₦0");
+      await pass(700);
+      const halfway = parsePrice(amount().dataset.count!)!.amountMinor;
+      expect(halfway).toBeGreaterThan(0);
+      expect(halfway).toBeLessThan(260000);
+      expect(amount().textContent).toBe("₦2,600");
+      await pass(1_000);
+      expect(amount().dataset.count).toBeUndefined();
+      expect(heading()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+    });
+
+    test("not for someone who wants less movement, or who opens it later", async () => {
+      moving(true);
+      await showTurned();
+      expect(amount().dataset.count).toBeUndefined();
+      cleanup();
+      moving(false);
+      vi.setSystemTime(NOW + EARLY + 5_000);
+      show();
+      await pass(20);
+      expect(heading()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+      expect(amount().dataset.count).toBeUndefined();
+    });
   });
 
   test("a round nobody sent a price in has no cards", async () => {
@@ -130,6 +181,11 @@ describe("the cards", () => {
       ["₦12,400", "Kemi", "₦2,600 more, 27%", "Mobile-only price"],
     ]);
     expect(all(".lowest .who").map(e => e.textContent)).toEqual(["Tobi"]);
+  });
+  test("a name too long for its card is still there in full, for a screen reader", async () => {
+    const name = "Oluwadamilola-Graces"; // 20 letters, the longest there can be
+    await showTurned({ prices: [tobi, price(name, 1240000)] });
+    expect(cards()[1]![1]).toBe(name);
   });
   test("a laptop is always named", async () => {
     await showTurned({ prices: [tobi, price("Kemi", 1240000, { device: "laptop" })] });
@@ -274,7 +330,7 @@ describe("what next", () => {
   });
 
   const press = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Share result" })));
-  const line = /^Same ride, same moment, on Uber: ₦9,800, ₦11,200 and ₦12,400\. /;
+  const line = /^Same ride on Uber: ₦9,800, ₦11,200 and ₦12,400\. /;
   const copy = vi.fn<(text: string) => Promise<void>>(async () => {});
   const withNavigator = (parts: object) => {
     copy.mockClear();

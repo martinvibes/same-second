@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { crc32, deflateSync } from "node:zlib";
 import { ConvexClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api.js";
@@ -61,6 +62,50 @@ async function until<R>(what: string, ms: number, check: () => R | undefined | f
 const resultsOf = (phone: Phone, number: number) =>
   phone.updates.filter(u => u.view.round?.number === number && u.view.round.result);
 
+/** A real PNG, but of nothing: blue and white stripes. */
+function picture(size = 128): Uint8Array<ArrayBuffer> {
+  const chunk = (name: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13); // size, size, 8 bits a channel, colour without see-through
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2], 8);
+  const lines = Array.from({ length: size }, (_, y) =>
+    Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, y % 32 < 16 ? Buffer.from([40, 90, 200]) : 255)]));
+  return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(lines))), chunk("IEND", Buffer.alloc(0))]));
+}
+
+/** Sends a picture and waits to be told what became of it: no AI, or not a price screen. */
+async function sendPicture(code: string, phone: Phone) {
+  let started = await phone.client.mutation(api.capture.begin, { code, playerKey: phone.playerKey });
+  for (let tries = 0; "problem" in started && started.problem === "Wait for GO." && tries < 50; tries++) {
+    await sleep(200);
+    started = await phone.client.mutation(api.capture.begin, { code, playerKey: phone.playerKey });
+  }
+  assert(!("problem" in started), JSON.stringify(started));
+  const { entryId, attempt, uploadUrl } = started;
+  const from = performance.now();
+  const upload = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": "image/png" }, body: picture() });
+  assert(upload.ok, `Upload answered ${upload.status}`);
+  const { storageId } = await upload.json();
+  const done = await phone.client.mutation(api.capture.finish,
+    { entryId, attempt, storageId, playerKey: phone.playerKey });
+  assert(!("problem" in done), JSON.stringify(done));
+  const mine = await until("the picture's outcome", 60_000, () => {
+    const latest = phone.updates.at(-1)?.view.round?.mine;
+    return (latest?.status === "check" || latest?.status === "retake") && latest;
+  });
+  const took = Math.round(performance.now() - from);
+  assert(mine.status === "retake" || mine.aiDown, `A picture of stripes was read: ${JSON.stringify(mine.raw)}`);
+  console.log(`A picture: ${mine.aiDown ? "no AI, so type it" : "not a price screen"}, ${took} ms after upload.`);
+}
+
 async function playRound(code: string, number: number, silent: number, after: number): Promise<number> {
   const [host] = phones;
   // Until the last round's cards have flipped, start gives back that round's GO.
@@ -74,6 +119,8 @@ async function playRound(code: string, number: number, silent: number, after: nu
   await sleep(Math.max(0, goAt - Date.now()) + 250);
 
   const senders = phones.slice(0, PLAYERS - silent);
+  // In the first round one phone sends a picture, and then types like the rest.
+  if (number === 1) await sendPicture(code, senders[1]);
   const sentAt = performance.now();
   await Promise.all(senders.map(async (phone, i) => {
     const args = { code, playerKey: phone.playerKey, edits: { priceText: written(price(number, i)), option: "UberX" } };

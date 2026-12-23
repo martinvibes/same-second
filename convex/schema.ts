@@ -30,7 +30,7 @@ export default defineSchema({
     isSample: v.boolean(),
     expiresAt: v.number(),
     recording: v.optional(v.boolean()), // people here are also asked about a replay on the home page
-  }).index("by_code", ["code", "expiresAt"]),
+  }).index("by_code", ["code", "expiresAt"]).index("by_expiry", ["expiresAt"]),
 
   players: defineTable({
     roomId: v.id("rooms"),
@@ -57,7 +57,8 @@ export default defineSchema({
     published: v.optional(v.boolean()),
     recording: v.optional(v.record(v.id("players"), v.boolean())),
     recorded: v.optional(v.boolean()),
-  }).index("by_room", ["roomId", "number"]),
+    wiped: v.optional(v.boolean()), // its pictures, and what was read from them, are deleted
+  }).index("by_room", ["roomId", "number"]).index("by_wiped", ["wiped", "captureEndsAt"]),
 
   entries: defineTable({
     roundId: v.id("rounds"),

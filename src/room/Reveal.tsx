@@ -1,14 +1,17 @@
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { api } from "../../convex/_generated/api";
+import { formatPrice } from "../../shared/money";
 import { useAct } from "../lib/act";
-import { useServerNow } from "../lib/serverClock";
-import { useReached } from "../lib/when";
+import { usePassed } from "../lib/when";
+import { Amount } from "./Amount";
 import { Cards } from "./Cards";
 import { Checked } from "./Checked";
 import { Publish } from "./Publish";
 import { FairSplit } from "./FairSplit";
-import { asked, curly, headline, leftOut, lockedIn, lowest, pastRound, shareText, waitingFor, type Result } from "./words";
+import {
+  asked, headline, leftOut, lockedIn, lowest, pastRound, savedMinor, shareText, waitingFor, type Result,
+} from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -18,9 +21,7 @@ type Round = NonNullable<View["round"]>;
 // From the moment the result arrives: face down until `revealAt`, then everything about it.
 export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<unknown> }) {
   const { round } = view;
-  // This device's own clock may be minutes fast, so nothing turns before the server's time is known.
-  const { ready } = useServerNow();
-  const turned = useReached(ready && round ? round.revealAt : null);
+  const turned = usePassed(round?.revealAt ?? null);
   if (!round?.result) return null;
 
   // Everything drawn below comes from `result`, and there is none until the flip.
@@ -36,9 +37,7 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
           <Cards count={count} result={result} />
           <div aria-live="polite">
             {result && (
-              <h1 className="verdict">
-                {headline(result, view.meId).map(sentence => <span key={sentence}>{sentence} </span>)}
-              </h1>
+              <Headline result={result} meId={view.meId} flippedAt={round.revealAt!} />
             )}
           </div>
           {result && <Next view={view} round={round} result={result} onAgain={onAgain} />}
@@ -46,6 +45,20 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
       </div>
       {result && <Below view={view} round={round} result={result} />}
     </main>
+  );
+}
+
+function Headline({ result, meId, flippedAt }: { result: Result; meId: string; flippedAt: number }) {
+  const [first, second] = headline(result, meId);
+  if (!second) return <h1 className="verdict"><span>{first}</span></h1>;
+  const currency = result.verdict.currency!;
+  const minor = savedMinor(result, meId);
+  const [before, after] = second.split(formatPrice(minor, currency));
+  return (
+    <h1 className="verdict">
+      <span>{first} </span>
+      <span>{before}<Amount minor={minor} currency={currency} flippedAt={flippedAt} />{after}</span>
+    </h1>
   );
 }
 
@@ -73,7 +86,7 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
           {compared && <Share text={shareText(view.target, result, round.goAt)} />}
         </div>
       )}
-      {problem && <p className="said" role="alert">{curly(problem)}</p>}
+      {problem && <p className="said" role="alert">{problem}</p>}
       {!view.isHost && <p className="said">{waitingFor(view.players.find(p => p.isHost)?.nickname)}</p>}
     </>
   );

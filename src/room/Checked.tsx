@@ -14,7 +14,7 @@ export function Checked({ target, result, meId }: { target: Target; result: Resu
     <section>
       <h2>What we compared</h2>
       <ul className="checks">
-        {checks(target, result.verdict).map(({ same, detail, sure }) => (
+        {checks(target, result).map(({ same, detail, sure }) => (
           <li key={same} className={sure ? "sure" : undefined}>
             <Mark sure={sure} />
             <span>

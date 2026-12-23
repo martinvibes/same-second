@@ -1,13 +1,13 @@
 import type { FunctionReturnType } from "convex/server";
 import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { api } from "../../convex/_generated/api";
-import { draft, type Edits, type Question } from "../../shared/match";
+import { draft, mismatch, usable, type Edits, type Question } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
-import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
+import { Currency, LockIn, needsCurrency, PriceBox, TimeLeft } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
-import { questionWords } from "./words";
+import { optionName, questionWords, wontCompare } from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -39,12 +39,13 @@ export function CheckYours(props: Props) {
 
 function Check({ target, mine, onConfirm, onSendAnother }: Props) {
   const [picked, setPicked] = useState<number>();
-  const { raw, confirmBy } = mine;
+  const { confirmBy } = mine;
+  const raw = usable(mine.raw);
   const another = onSendAnother && (
     <button type="button" className="quiet" onClick={onSendAnother}>Send another screenshot</button>
   );
 
-  if (!raw?.isPriceScreen || raw.offers.length === 0) {
+  if (!raw) {
     return (
       <div className="reading">
         <h1>We couldn’t read that one.</h1>
@@ -54,13 +55,23 @@ function Check({ target, mine, onConfirm, onSendAnother }: Props) {
     );
   }
 
-  // With several prices on the screen, only they know which one is theirs.
-  const severalPrices = draft(target, raw).offerIndex === null;
+  // Unless one price is clearly for what the room asked, only they know which is theirs.
+  const theyPick = draft(target, raw).offerIndex === null;
   return (
     <div className="reading">
-      <h1>{severalPrices ? "Which price is yours?" : "Is this your price?"}</h1>
-      {severalPrices && <Offers offers={raw.offers} picked={picked} onPick={setPicked} />}
-      {severalPrices && picked === undefined ? another : (
+      <h1>{theyPick ? "Which price is yours?" : "Is this your price?"}</h1>
+      {theyPick && (
+        <>
+          <p className="lead">The {target.kind === "ride" ? "room" : "round"} asked for {optionName(target)}.</p>
+          <Offers offers={raw.offers} picked={picked} onPick={setPicked} />
+        </>
+      )}
+      {theyPick && picked === undefined ? (
+        <>
+          <div className="also">{another}</div>
+          {confirmBy && <TimeLeft until={confirmBy} />}
+        </>
+      ) : (
         <Confirm key={picked} target={target} raw={raw} picked={picked} confirmBy={confirmBy} onConfirm={onConfirm}>
           {another}
         </Confirm>
@@ -99,19 +110,20 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
 
   const text = typed ?? read.priceText ?? "";
   const unreadable = parsePrice(read.priceText ?? "") === null;
-  const open = needsCurrency(text);
+  const vague = needsCurrency(text);
   // "Is it in US dollars?" is about the sign on the screen. For any other sign, they choose from the list.
-  const asksSign = open && parsePrice(text)?.currency === read.currency;
+  const asksSign = vague && parsePrice(text)?.currency === read.currency;
   const questions = read.questions.filter(q => q.field !== "currency" || asksSign);
   const signAsked = questions.some(q => q.field === "currency");
-  const picksCurrency = open && (!signAsked || answers.currency === false);
+  const picksCurrency = vague && (!signAsked || answers.currency === false);
+
+  const edits: Edits = { answers: Object.fromEntries(questions.map(q => [q.field, answers[q.field]])) };
+  if (picked !== undefined) edits.offerIndex = picked;
+  if (typed !== null) edits.priceText = typed;
+  if (picksCurrency && currency) edits.currency = currency;
 
   function send(event: FormEvent) {
     event.preventDefault();
-    const edits: Edits = { answers: Object.fromEntries(questions.map(q => [q.field, answers[q.field]])) };
-    if (picked !== undefined) edits.offerIndex = picked;
-    if (typed !== null) edits.priceText = typed;
-    if (picksCurrency && currency) edits.currency = currency;
     void act(() => onConfirm(edits));
   }
 
@@ -135,7 +147,8 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
         </ul>
       )}
       {picksCurrency && <Currency value={currency} onChange={setCurrency} />}
-      <LockIn busy={busy} problem={problem} confirmBy={confirmBy}>
+      <LockIn notice={wontCompare(mismatch(target, raw, edits), parsePrice(text)?.isRange)} busy={busy} problem={problem}
+        confirmBy={confirmBy}>
         {typed === null && !unreadable && (
           <button type="button" className="quiet" onClick={() => setTyped(text)}>Change the price</button>
         )}

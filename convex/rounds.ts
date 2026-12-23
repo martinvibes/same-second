@@ -11,6 +11,8 @@ export const start = mutation({
   handler: async (ctx, { code, playerKey }) => {
     const { room, player } = await requirePlayer(ctx, code, playerKey);
     if (room.hostId !== player._id) return { problem: "Only the host can start." };
+    // Or the sweep could delete a round half way through.
+    if (room.expiresAt <= Date.now()) return { problem: "This room has closed. Open a new one." };
     // Settles an overdue round first, so a room can never be stuck.
     const running = await isRunning(ctx, room._id);
     const last = await latestRound(ctx, room._id);

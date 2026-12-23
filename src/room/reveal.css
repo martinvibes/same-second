@@ -1,7 +1,7 @@
 /* The reveal. Everything hangs from the top, so the cards don't move when the words arrive under them. */
 .scene-body.result {
   justify-content: flex-start;
-  padding-top: max(1rem, (100svh - 48rem) / 2);
+  padding-top: max(0.5rem, (100svh - 52.5rem) / 2); /* under the bar, and as tall as it gets */
 }
 
 /* Always as tall as two lines, whichever words are in it. */
@@ -26,9 +26,34 @@
   overflow-wrap: anywhere;
 }
 
-.verdict span {
+.verdict > span {
   display: block;
   text-wrap: balance;
+}
+
+/* While it counts, the real amount keeps its place unseen and the count is drawn over it. */
+.amount {
+  position: relative;
+  display: inline-block;
+}
+
+.amount[data-count] {
+  color: transparent;
+}
+
+.amount[data-count]::after {
+  position: absolute;
+  inset: 0;
+  color: var(--white, #fff);
+  content: attr(data-count);
+  content: attr(data-count) / "";
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  .amount[data-count]::after {
+    content: none;
+  }
 }
 
 /* In more than one row, the raised card stays clear of the one above it. */
@@ -39,6 +64,13 @@
 
 .cards.turned:is(.four, .many) .card.lowest {
   transform: rotateY(180deg) translateY(-0.625rem);
+}
+
+/* Names are up to 20 letters, and may have no place to break. */
+.sheet,
+.reasons,
+.said {
+  overflow-wrap: anywhere;
 }
 
 .reasons {
@@ -78,30 +110,24 @@ p + .past {
   margin-top: 1rem;
 }
 
-/* Four cards on a phone are two and two, not three and one. */
-@media (max-width: 30rem) {
-  .cards.four {
-    max-width: 16rem;
-  }
-
-  .cards.four .card {
-    --wide: 6.75rem;
-  }
-}
-
 /* Checking a price, or typing one */
 .reading {
   container-type: inline-size;
 }
 
+.reading h1 {
+  margin-bottom: 0.75rem;
+}
+
 /* The longer the price, the smaller it's set, so that it stays on one line. */
 .read-price {
+  margin-top: 0;
   font-size: clamp(1.5rem, 150cqw / var(--letters), 5.5rem);
   overflow-wrap: anywhere;
 }
 
 .lead {
-  margin: 0.5rem 0 1.5rem;
+  margin: -0.25rem 0 1.25rem;
 }
 
 .pick.list {
@@ -121,10 +147,6 @@ p + .past {
   place-items: center start;
 }
 
-.pick.offers {
-  margin-top: 1rem;
-}
-
 .pick.offers label {
   grid-template-columns: 1fr auto;
   gap: 1rem;
@@ -132,6 +154,10 @@ p + .past {
 
 .pick.offers b {
   font-variant-numeric: tabular-nums;
+}
+
+.questions li > div {
+  flex: 1 1 12rem;
 }
 
 .questions p,
@@ -147,6 +173,19 @@ p + .past {
   text-align: left;
 }
 
+.notice:not(:empty) {
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.refused {
+  margin-top: 0.75rem;
+  font-weight: 640;
+  text-align: center;
+}
+
 .also {
   display: flex;
   flex-wrap: wrap;
@@ -160,6 +199,7 @@ p + .past {
   min-height: 1.5em;
   font-size: var(--text-s);
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 /* For screen readers only. */
@@ -170,4 +210,25 @@ p + .past {
   height: 1px;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  /* Four cards are two and two, not three and one. */
+  .cards.four {
+    max-width: 16rem;
+  }
+
+  .cards.four .card {
+    --wide: 6.75rem;
+  }
+
+  /* Yes and No get a line of their own, wide enough for a thumb. */
+  .questions li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .questions li > div {
+    flex: none;
+  }
 }
