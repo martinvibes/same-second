@@ -2,13 +2,16 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { getPlayerKey } from "../../src/lib/identity";
+import { reportError } from "../../src/lib/sentry";
 import { Publish } from "../../src/room/Publish";
-import type { View } from "../../src/room/Reveal";
+import { Reveal, type View } from "../../src/room/Reveal";
 import { gone, GO, price, resultOf, ride } from "../madeUp";
 import { calls, clearServer, queries } from "./queries";
 
 vi.mock("convex/react", async () => (await import("./queries")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
+vi.mock("../../src/lib/sentry", () => ({ reportError: vi.fn<() => void>() }));
+vi.mock("../../src/lib/serverClock", () => ({ useServerNow: () => ({ now: () => Date.now(), ready: true }) }));
 
 beforeEach(() => void vi.spyOn(window, "scrollTo").mockImplementation(() => {}));
 afterEach(() => {
@@ -45,7 +48,7 @@ describe("/rounds", () => {
     ]);
     screen.getByRole("heading", { level: 1, name: "Public rounds" });
     expect(numbers()).toEqual([
-      ["12", "rounds everyone we compared agreed to show"], ["7", "of them had different prices"],
+      ["12", "rounds, each with a yes from everyone compared"], ["7", "of them had different prices"],
       ["4.2%", "is the middle gap, with equal prices as 0%"],
     ]);
     expect([...document.querySelectorAll(".latest li")].map(li => li.textContent)).toEqual([
@@ -59,7 +62,7 @@ describe("/rounds", () => {
   test("one round is one round, and a tiny middle gap isn't 0", () => {
     open({ rounds: 1, withGap: 1, middleGapPct: 0.04 }, [{ ...LINE, gapPct: 0.04 }]);
     expect(numbers().map(([number, label]) => `${number} ${label}`)).toEqual([
-      "1 round everyone we compared agreed to show", "1 of them had different prices",
+      "1 round, with a yes from everyone compared", "1 of them had different prices",
       "under 0.1% is the middle gap, with equal prices as 0%",
     ]);
   });
@@ -159,6 +162,24 @@ describe("the question under the result", () => {
       cleanup();
     }
     expect(ask(null).container.innerHTML).toBe("");
+  });
+
+  test("if the question can't be had, the result is still there, and it's reported", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    queries["publish:question"] = new Error("made up");
+    const people = trio.map(({ playerId, nickname }) => ({ playerId, nickname, isHost: nickname === "Tobi" }));
+    const view = {
+      code: "4829", meId: "Kemi", isHost: false, isSample: false, target: ride, players: people, pattern: null,
+      history: [1, 2].map(number => ({ number, goAt: GO, kind: "same", gapPct: 0 })),
+      round: { number: 3, state: "revealed", goAt: GO, revealAt: Date.now() - 1000, statuses: people, result: resultOf(trio) },
+    } as unknown as View;
+    render(<Reveal view={view} onAgain={async () => ({})} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Tobi");
+    for (const shown of ["₦9,800", "₦11,200", "₦12,400", "What we compared", "Split the fare", "Earlier rounds"]) {
+      expect(text()).toContain(shown);
+    }
+    expect(text()).not.toMatch(/in public|stopped working/);
+    expect(reportError).toHaveBeenCalledOnce();
   });
 
   test("a room opened for recording is asked about the replay too, apart from the numbers", async () => {

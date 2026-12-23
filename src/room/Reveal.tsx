@@ -2,6 +2,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { api } from "../../convex/_generated/api";
 import { formatPrice } from "../../shared/money";
+import { Crash } from "../components/Crash";
 import { useAct } from "../lib/act";
 import { usePassed } from "../lib/when";
 import { Amount } from "./Amount";
@@ -136,7 +137,7 @@ function Below({ view, round, result }: Shown) {
         <FairSplit fare={low[0]!.amountMinor} currency={low[0]!.currency} players={round.statuses.length}
           booker={mine ? "you" : booker} />
       )}
-      {compared && <Publish view={view} />}
+      {compared && <Crash instead={null}><Publish view={view} /></Crash>}
       {past && (
         <section>
           <h2>Earlier rounds</h2>

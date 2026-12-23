@@ -53,7 +53,7 @@ function Totals({ rounds, withGap, middleGapPct }: FunctionReturnType<typeof api
   return (
     <dl className="totals">
       <div>
-        <dt>{rounds === 1 ? "round" : "rounds"} everyone we compared agreed to show</dt>
+        <dt>{rounds === 1 ? "round, with" : "rounds, each with"} a yes from everyone compared</dt>
         <dd>{rounds}</dd>
       </div>
       <div>

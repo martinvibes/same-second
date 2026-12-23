@@ -37,10 +37,10 @@ describe("the privacy page", () => {
       "if you turn sound on",
       "25 hours",
       "We set no cookies",
-      "So do the time you confirmed it, and any yes or no to showing the round.",
-      "If everyone we compared says yes, a round’s app, ride or hotel, currency, number of prices, gap and date go on the public rounds page.",
-      "If you’re asked about a replay and everyone says yes to that, our home page keeps every price and when it was locked in",
-      "Both leave out names and places, and both stay after the room goes.",
+      "stay with the room, as do the time you confirmed and any yes or no to showing the round.",
+      "If everyone we compared says yes, the public rounds page shows the round’s app, ride or hotel, currency, number of prices, gap and date.",
+      "If everyone says yes to a replay, our home page shows each price, when it was locked in, whether on a phone or a laptop, the app, option, result and date, and how many others played.",
+      "Neither has names or places, and both stay when the room goes.",
     ]) expect(text()).toContain(said);
   });
 

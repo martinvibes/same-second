@@ -1,4 +1,4 @@
-/* Short enough for one screen on a laptop. `.page` is named too, to come before its own spacing. */
+/* Kept to little more than one screen on a laptop. `.page` is named too, to come before its own spacing. */
 .page.privacy {
   max-width: 68rem;
   padding-block: 1.25rem 1.5rem;
