@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T22:01:00Z
+- **Last updated:** 2026-12-23T22:10:00Z
 
 ## Partner evidence
 
@@ -180,3 +180,12 @@ the room with its people and prices about 24 hours after it opened (`convex/clea
 that its second page of rows failed, which the test library hadn't noticed. It
 was fixed and run again there. Convex features: cron jobs, scheduled functions,
 paginated queries, file storage.
+
+### 2026-12-23 - fbe381e
+Two devices whose own clocks were 7 minutes apart reached GO within 4 ms of each
+other in both runs measured, on one computer in real browsers
+(`tests/e2e/rings.spec.ts`). A full room of 12 people with long names fits a
+narrow phone. The home page's ring now turns on the server's time, so every
+visitor sees the same one at the same moment (`src/pages/Home.tsx`). The app also
+says before someone locks in a price that it won't be compared, and why
+(`src/room/TypePrice.tsx`, `shared/match.ts`).

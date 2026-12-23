@@ -1,8 +1,9 @@
 // Two devices whose own clocks disagree by 7 minutes still do everything at the same moment.
 // Also here because it needs the same rooms: 12 people on a narrow phone.
 import { type Browser, devices, expect, type Page, test } from "@playwright/test";
+import { needsBackend } from "./play";
 
-test.skip(!process.env.VITE_CONVEX_URL, "Needs a backend: set VITE_CONVEX_URL.");
+needsBackend();
 
 const AHEAD_MS = 7 * 60_000;
 const BEAT_MS = 10_000;
