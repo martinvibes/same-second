@@ -2,22 +2,22 @@
 
 - **Project:** Same Second
 - **Event:** Build Break
-- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules, the screenshot reader (not yet connected to a screen), the rooms on the server (no screen yet) and a proof page exist.
+- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules, the screenshot reader (not yet connected to a screen), the rooms and the round with hidden prices on the server (no screens yet) and a proof page exist.
 - **Live app:** not deployed
 - **Repo:** https://github.com/martinvibes/same-second
 - **Frontend:** not deployed
 - **Convex deployment:** not deployed
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
 - **Partner stack:** convex
-- **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, file storage, AI Gateway
+- **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, scheduled functions, file storage, AI Gateway
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T08:33:11Z
+- **Last updated:** 2026-12-23T09:12:10Z
 
 ## Partner evidence
 
-- **Convex:** five registered components (presence and the rate limiter are in use), room and player tables, queries and mutations, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/readerCheck.ts`, `convex/reader.ts`)
+- **Convex:** five registered components (presence and the rate limiter are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`)
 
 ## Log
 
@@ -108,3 +108,21 @@ price check, read from `src/data/proof.json`, and has a box for joining with a
 styles for the room screens (`src/ring/Dial.tsx`, `src/room/room.css`); those
 screens aren't built yet, so the buttons still lead to a page that says so.
 Nothing is deployed.
+
+### 2026-12-23 - aacd579
+Added the round on the server: the host starts it, everyone gets the same GO
+time, each person sends a picture or types their price, confirms it, and all
+prices are revealed together (`convex/rounds.ts`, `convex/capture.ts`,
+`convex/settle.ts`, `convex/roundView.ts`, `convex/reading.ts`,
+`convex/turn.ts`, `convex/validators.ts`). Until the reveal nobody is sent
+another person's price, reading or picture, and every deadline is checked on the
+server, with a hard stop 80 seconds after the 90 seconds to send end. Ran two
+full rounds with 12 connections on a local Convex backend 5 times
+(`tests/live/round.ts`): no connection got another's price early, all the
+typed prices of a round were accepted within 339 to 696 ms, and the result
+reached the last connection 5 to 17 ms after the first. All of that was on one
+computer with typed prices. Screenshots aren't read yet, there are no screens
+for rounds, and nothing is deployed. One older test of the app-wide limit on
+wrong codes fails now and then (2 of 40 runs on the code before this change).
+Convex features: tables and indexes, queries, mutations, scheduled functions,
+file storage.
