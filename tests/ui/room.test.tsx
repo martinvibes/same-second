@@ -90,11 +90,23 @@ describe("the lobby", () => {
     const remove = answers("rooms:removePlayer", { ok: true });
     await open(room({ count: 3 }));
     await press("Remove someone");
+    // It moves to where "Remove someone" just was, so a double tap would start the round.
+    expect(button("Start the countdown")!.disabled).toBe(true);
     expect(button("Remove Ana")).toBeNull();
     await press("Remove Cleo");
     expect(remove).toHaveBeenCalledExactlyOnceWith({ ...seat(), playerId: "player2" });
     await press("Done");
     expect(button("Remove Ben")).toBeNull();
+    expect(button("Start the countdown")!.disabled).toBe(false);
+  });
+
+  test("removing the only guest ends removing, so the next one finds Start working", async () => {
+    await open(room());
+    await press("Remove someone");
+    await change(room({ count: 1 }));
+    await change(room());
+    expect(button("Remove Ben")).toBeNull();
+    expect(button("Start the countdown")!.disabled).toBe(false);
   });
 
   test("a full room has no place left", async () => {

@@ -21,6 +21,7 @@ export function Lobby({ view, seat }: { view: View; seat: Seat }) {
   const [removing, setRemoving] = useState(false);
   const host = players.find((player) => player.isHost);
   const alone = players.length < 2;
+  if (alone && removing) setRemoving(false); // nobody left to remove, and the next guest needs Start
   return (
     <div className="scene">
       <main className="scene-body">
@@ -32,7 +33,7 @@ export function Lobby({ view, seat }: { view: View; seat: Seat }) {
         </div>
         <Invite code={view.code} />
         <People view={view} seat={seat} removing={removing} />
-        {isHost && <Start alone={alone} seat={seat} />}
+        {isHost && <Start alone={alone} removing={removing} seat={seat} />}
         {isHost && !alone && (
           <button type="button" className="quiet under" onClick={() => setRemoving(!removing)}>
             {removing ? "Done" : "Remove someone"}
@@ -93,13 +94,20 @@ function People({ view, seat, removing }: { view: View; seat: Seat; removing: bo
   );
 }
 
-function Start({ alone, seat }: { alone: boolean; seat: Seat }) {
+// Off while removing, too: it moves down to where a second tap on "Remove someone" would land.
+function Start({ alone, removing, seat }: { alone: boolean; removing: boolean; seat: Seat }) {
   const start = useMutation(api.rounds.start);
   const { act, busy, problem } = useAct();
   return (
     <>
       <Problem>{problem}</Problem>
-      <button type="button" className="button" disabled={alone} aria-busy={busy} onClick={() => act(() => start(seat))}>
+      <button
+        type="button"
+        className="button"
+        disabled={alone || removing}
+        aria-busy={busy}
+        onClick={() => act(() => start(seat))}
+      >
         Start the countdown
       </button>
       {alone && <p className="under">Waiting for one more device.</p>}
