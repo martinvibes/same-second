@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { judge } from "../../convex/verdict";
 import { buildEntry, type Edits } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Entry, Field, RawReading, Target } from "../../shared/types";
 import { CheckYours, type Mine } from "../../src/room/CheckYours";
 import { TypePrice } from "../../src/room/TypePrice";
-import { hotel, ride } from "../madeUp";
+import { GO, hotel, ride } from "../madeUp";
 
 vi.mock("../../src/lib/serverClock", () => ({ useServerNow: () => ({ now: () => Date.now(), ready: true }) }));
 
@@ -61,6 +62,10 @@ const inCurrency = (code: string) => fireEvent.change(currencies()!, { target: {
 const questions = () => [...document.querySelectorAll(".questions [aria-labelledby]")]
   .map(group => document.getElementById(group.getAttribute("aria-labelledby")!)!.textContent);
 const refusal = () => screen.queryByRole("alert")?.textContent ?? null;
+
+/** What they're told before they lock it in, if the comparison will leave it out. */
+const notice = () => document.querySelector("[aria-live].notice")!.textContent || null;
+const leftOutAlone = (entry: Entry) => judge([entry], [], GO).excluded.length > 0; // whatever the others send
 
 /** What the server made of the last press. */
 async function locked(send: ReturnType<typeof server>): Promise<Entry> {
@@ -130,9 +135,11 @@ describe("each open question", () => {
       answer(question, reply);
       const shown = container.querySelector(".read-price")!.textContent!;
       if (field === "currency" && reply === "No") inCurrency(shown.startsWith("$") ? "CAD" : "CNY");
+      const told = notice();
       await lockIn();
       expect(refusal()).toBeNull();
       const entry = await locked(send);
+      expect(told).toBe(leftOutAlone(entry) ? "This won’t be compared, because it isn’t what the round asked for." : null);
       expect(entry).toMatchObject({ amountMinor: parsePrice(shown, entry.currency)!.amountMinor, typed: false });
       const agreed = field === "currency"
         ? entry.currency === parsePrice(shown)!.currency : entry.seen[field] !== "mismatch";
@@ -149,6 +156,60 @@ describe("each open question", () => {
     answer("Is it in US dollars?", "Yes");
     await lockIn();
     expect(await locked(send)).toMatchObject({ currency: "USD", seen: { place: "word", currency: "seen" } });
+  });
+});
+
+describe("a price the comparison will leave out", () => {
+  test.each<[string, Target, RawReading, string]>([
+    ["another app", ride, rideScreen({ appName: "Bolt", offers: offers(["X", "₦9,800"]) }),
+      "This won’t be compared: Bolt, but the round is for Uber."],
+    ["other dates", hotel, hotelScreen({ checkIn: "27 Dec" }),
+      "This won’t be compared: 27 Dec to 30 Dec 2026, but the round is for 28 Dec 2026 to 30 Dec 2026."],
+    ["more guests", hotel, hotelScreen({ guests: "3 adults" }), "This won’t be compared: 3 guests, but the round is for 2 guests."],
+    ["a range", ride, rideScreen({ offers: offers(["UberX", "₦9,800 - ₦11,000"]) }),
+      "This won’t be compared, because it’s a price range."],
+  ])("%s: they're told before they lock it in", async (_, target, raw, sentence) => {
+    const { send } = check(target, raw);
+    expect(notice()).toBe(sentence);
+    await lockIn();
+    expect(leftOutAlone(await locked(send))).toBe(true);
+  });
+
+  test("another ride type, as soon as they pick it", () => {
+    check(ride, rideScreen({ offers: offers(["Comfort", "₦12,000"], [null, "₦9,800"]) }));
+    choose(/Comfort/);
+    expect(notice()).toBe("This won’t be compared: Comfort, but the round is for UberX.");
+    choose(/No name/);
+    expect(notice()).toBeNull();
+  });
+
+  test("a no that is changed to a yes takes it back", () => {
+    check(ride, rideScreen({ to: null }));
+    expect(notice()).toBeNull();
+    answer("Is it the same trip?", "No");
+    expect(notice()).not.toBeNull();
+    answer("Is it the same trip?", "Yes");
+    expect(notice()).toBeNull();
+  });
+
+  test("a range they type, and one they correct", async () => {
+    const send = typeIt(ride);
+    write("₦9,800 - ₦11,000");
+    choose("UberX, as the room asked");
+    expect(notice()).toBe("This won’t be compared, because it’s a price range.");
+    await lockIn();
+    expect(leftOutAlone(await locked(send))).toBe(true);
+    write("₦9,800");
+    expect(notice()).toBeNull();
+  });
+
+  // Nobody can know the others' currency before the flip, so this is only said as a rule.
+  test("wherever a currency is chosen, it says which prices can be compared", () => {
+    const rule = "We can only compare prices in the same currency.";
+    check(ride, rideScreen({ offers: offers(["UberX", "$24.90"]) }));
+    expect(screen.queryByText(rule)).toBeNull();
+    answer("Is it in US dollars?", "No");
+    expect(document.getElementById(currencies()!.getAttribute("aria-describedby")!)!.textContent).toBe(rule);
   });
 });
 

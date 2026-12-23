@@ -1,13 +1,13 @@
 import type { FunctionReturnType } from "convex/server";
 import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { api } from "../../convex/_generated/api";
-import { draft, type Edits, type Question } from "../../shared/match";
+import { draft, mismatch, usable, type Edits, type Question } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
 import { Currency, LockIn, needsCurrency, PriceBox, TimeLeft } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
-import { optionName, questionWords } from "./words";
+import { optionName, questionWords, wontCompare } from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -39,12 +39,13 @@ export function CheckYours(props: Props) {
 
 function Check({ target, mine, onConfirm, onSendAnother }: Props) {
   const [picked, setPicked] = useState<number>();
-  const { raw, confirmBy } = mine;
+  const { confirmBy } = mine;
+  const raw = usable(mine.raw);
   const another = onSendAnother && (
     <button type="button" className="quiet" onClick={onSendAnother}>Send another screenshot</button>
   );
 
-  if (!raw?.isPriceScreen || raw.offers.length === 0) {
+  if (!raw) {
     return (
       <div className="reading">
         <h1>We couldn’t read that one.</h1>
@@ -116,12 +117,13 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
   const signAsked = questions.some(q => q.field === "currency");
   const picksCurrency = vague && (!signAsked || answers.currency === false);
 
+  const edits: Edits = { answers: Object.fromEntries(questions.map(q => [q.field, answers[q.field]])) };
+  if (picked !== undefined) edits.offerIndex = picked;
+  if (typed !== null) edits.priceText = typed;
+  if (picksCurrency && currency) edits.currency = currency;
+
   function send(event: FormEvent) {
     event.preventDefault();
-    const edits: Edits = { answers: Object.fromEntries(questions.map(q => [q.field, answers[q.field]])) };
-    if (picked !== undefined) edits.offerIndex = picked;
-    if (typed !== null) edits.priceText = typed;
-    if (picksCurrency && currency) edits.currency = currency;
     void act(() => onConfirm(edits));
   }
 
@@ -145,7 +147,8 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
         </ul>
       )}
       {picksCurrency && <Currency value={currency} onChange={setCurrency} />}
-      <LockIn busy={busy} problem={problem} confirmBy={confirmBy}>
+      <LockIn notice={wontCompare(mismatch(target, raw, edits), parsePrice(text)?.isRange)} busy={busy} problem={problem}
+        confirmBy={confirmBy}>
         {typed === null && !unreadable && (
           <button type="button" className="quiet" onClick={() => setTyped(text)}>Change the price</button>
         )}

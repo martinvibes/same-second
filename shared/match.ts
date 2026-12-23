@@ -129,6 +129,16 @@ export function draft(target: Target, raw: RawReading | null, picked?: number):
   return { priceText, currency: price?.currency ?? null, offerIndex, questions };
 }
 
+/** Whether this is already for something else than the round asked for: the screen says so, or the owner said no. */
+export function mismatch(target: Target, raw: RawReading | null, { offerIndex, answers }: Edits): { detail?: string } | null {
+  const screen = usable(raw);
+  const chosen = screen && choose(target, screen.offers, offerIndex);
+  if (!screen || chosen === null) return null;
+  const wrong = checks(target, screen, screen.offers[chosen])
+    .find(c => ("asked" in c ? answers?.[c.field] === false : c.seen === "mismatch"));
+  return wrong ? { detail: "detail" in wrong ? wrong.detail : undefined } : null;
+}
+
 /** How a reason starts that only the owner could give. */
 export const OWNER_SAYS = "The owner says";
 

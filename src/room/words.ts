@@ -208,3 +208,10 @@ export function questionWords({ field, asked, onScreen }: Question, target: Targ
   }
   return { ask: `Is this ${asked}?`, compare: [screen] };
 }
+
+/** Said before they lock in a price that will be left out whatever the others send. */
+export function wontCompare(wrong: { detail?: string } | null, isRange = false): string | null {
+  const start = "This won’t be compared";
+  if (wrong) return wrong.detail ? `${start}: ${curly(wrong.detail)}.` : `${start}, because it isn’t what the round asked for.`;
+  return isRange ? `${start}, because it’s a price range.` : null;
+}

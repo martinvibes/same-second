@@ -141,6 +141,13 @@ p + .past {
   text-align: left;
 }
 
+.notice:not(:empty) {
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .refused {
   margin-top: 0.75rem;
   font-weight: 640;
