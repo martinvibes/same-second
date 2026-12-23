@@ -262,7 +262,7 @@ describe("questions", () => {
 
   test("a ride", () => expect(words(ride)).toEqual([
     { ask: "Is this Uber?", compare: ["Your screen doesn’t show it."] },
-    { ask: "Is it the same trip?", compare: ["Asked for: Lekki Phase 1 → Airport", "Your screen: Lekki → not shown"] },
+    { ask: "Is it the same trip?", compare: ["Asked for: Lekki Phase 1 to Airport", "Your screen: Lekki to not shown"] },
     { ask: "Is this UberX?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it in US dollars?", compare: ["Other currencies use that sign too."] },
   ]));

@@ -7,7 +7,7 @@ function Front({ price, result }: { price: Price; result: Result }) {
   const more = difference(price, result);
   const from = aside(price);
   // The longer the price, the smaller it's set, so that it always fits the card.
-  const size = { "--price": `${Math.min(26, 150 / amount.length)}cqw` } as CSSProperties;
+  const size = { "--price": `${Math.min(23, 150 / amount.length)}cqw` } as CSSProperties;
   return (
     <div className="side front" style={size}>
       <span className="price">{amount}</span>

@@ -1,9 +1,77 @@
+import { useState, type FormEvent, type ReactNode } from "react";
 import type { Edits } from "../../shared/match";
 import type { Target } from "../../shared/types";
+import { useAct } from "../lib/act";
+import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
+import { optionName } from "./words";
+import "./room.css";
+import "./reveal.css";
 
-type Props = { target: Target; onSend: (edits: Edits) => Promise<unknown>; onBack?: () => void };
+type Send = (edits: Edits) => Promise<unknown>;
+type Props = { target: Target; onSend: Send; onBack?: () => void };
 
-export function TypePrice(props: Props) {
-  void props;
-  return null;
+export function TypePrice({ target, onSend, onBack }: Props) {
+  return (
+    <main className="scene">
+      <div className="scene-body">
+        <div className="ask">
+          <h1>What price do you see?</h1>
+          <PriceForm target={target} onSend={onSend}>
+            {onBack && <button type="button" className="quiet" onClick={onBack}>Back</button>}
+          </PriceForm>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+type Form = { target: Target; onSend: Send; confirmBy?: number | null; children?: ReactNode };
+
+/** A price with no reading behind it, so the ride type or room has to be asked too. */
+export function PriceForm({ target, onSend, confirmBy, children }: Form) {
+  const [priceText, setPriceText] = useState("");
+  const [currency, setCurrency] = useState("");
+  const [same, setSame] = useState<boolean | null>(null); // whether it's what the room asked for
+  const [other, setOther] = useState("");
+  const { act, busy, problem } = useAct();
+  const asksCurrency = needsCurrency(priceText);
+  const isRide = target.kind === "ride";
+  const kind = isRide ? "ride type" : "room";
+  const title = isRide ? "Ride type" : "Room";
+
+  function send(event: FormEvent) {
+    event.preventDefault();
+    const edits: Edits = { priceText };
+    if (asksCurrency && currency) edits.currency = currency;
+    if (same !== null) edits.option = same ? target.option : other;
+    void act(() => onSend(edits));
+  }
+
+  return (
+    <form onSubmit={send} noValidate>
+      <PriceBox value={priceText} onChange={setPriceText} />
+      {asksCurrency && <Currency value={currency} onChange={setCurrency} />}
+      <fieldset className="pick list">
+        <legend>{title}</legend>
+        <label>
+          <input type="radio" name="option" checked={same === true} onChange={() => setSame(true)} />
+          {optionName(target)}, as the {isRide ? "room" : "round"} asked
+        </label>
+        <label>
+          <input type="radio" name="option" checked={same === false} onChange={() => setSame(false)} />
+          Something else
+        </label>
+      </fieldset>
+      {same === false && (
+        <>
+          <label className="field">
+            <span>{title}, as you see it</span>
+            <input value={other} onChange={event => setOther(event.target.value)} autoComplete="off" />
+          </label>
+          <p className="hint">We can only compare prices for the same {kind}.</p>
+        </>
+      )}
+      <LockIn busy={busy} problem={problem} confirmBy={confirmBy}>{children}</LockIn>
+    </form>
+  );
 }

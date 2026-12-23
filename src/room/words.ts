@@ -15,11 +15,13 @@ const or = new Intl.ListFormat("en-GB", { type: "disjunction" });
 /** The server writes its sentences with straight apostrophes. */
 export const curly = (text: string) => text.replaceAll("'", "’");
 
-export function asked(target: Target): string {
-  const { option, appName } = target;
-  if (target.kind === "hotel") return `${option} at ${target.hotelName}`;
-  return `${mentions(option, appName) ? option : `${appName} ${option}`} from ${target.pickup} to ${target.dropoff}`;
-}
+/** "Uber Comfort", but not "Uber UberX". A room needs no app's name. */
+export const optionName = ({ kind, option, appName }: Target) =>
+  kind === "hotel" || mentions(option, appName) ? option : `${appName} ${option}`;
+
+export const asked = (target: Target) => target.kind === "hotel"
+  ? `${optionName(target)} at ${target.hotelName}`
+  : `${optionName(target)} from ${target.pickup} to ${target.dropoff}`;
 
 export const lockedIn = (prices: number) => (prices > 0 ? "Every price is locked in." : "Time’s up.");
 
@@ -179,8 +181,9 @@ export function shareText(target: Target, { verdict, prices }: Result, goAt: num
 // Questions about someone's own screen
 
 export function questionWords({ field, asked, onScreen }: Question, target: Target): { ask: string; compare: string[] } {
-  const wanted = `Asked for: ${asked}`;
-  const screen = onScreen ? `Your screen: ${onScreen}` : "Your screen doesn’t show it.";
+  const read = (text: string) => text.replace(" → ", " to ");
+  const wanted = `Asked for: ${read(asked)}`;
+  const screen = onScreen ? `Your screen: ${read(onScreen)}` : "Your screen doesn’t show it.";
   switch (field) {
     case "place": return { ask: `Is it the same ${target.kind === "ride" ? "trip" : "hotel"}?`, compare: [wanted, screen] };
     case "dates": return { ask: "Are the dates the same?", compare: [wanted, screen] };
