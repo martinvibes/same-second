@@ -52,7 +52,7 @@ describe("publishing a round's numbers", () => {
     expect(await publicRows(t)).toEqual([]);
     good(await agree(t, code, 2));
     const [row] = await publicRows(t);
-    expect(row).toEqual({ ...LINE, _id: row._id, _creationTime: row._creationTime });
+    expect(row).toEqual({ ...LINE, shuffle: row.shuffle, _id: row._id, _creationTime: row._creationTime });
     const text = JSON.stringify(row);
     const [room] = await t.run(ctx => ctx.db.query("rooms").collect());
     const [round] = await rounds(t);
@@ -61,10 +61,14 @@ describe("publishing a round's numbers", () => {
     expect(JSON.stringify([room, round])).not.toContain(row._id);
   });
 
-  test("what a visitor is sent has no id and no time", async () => {
+  test("what a visitor is sent has no id, no time and not the number that orders the list", async () => {
     const { t, code } = await played();
     for (const n of [1, 2]) good(await agree(t, code, n));
-    expect(await t.query(api.publish.latest, {})).toEqual([LINE]);
+    const [{ shuffle }] = await publicRows(t);
+    expect(shuffle).toBeTypeOf("number");
+    const sent = [await t.query(api.publish.latest, {}), await t.query(api.publish.stats, {}), await question(t, code, 1)];
+    expect(sent[0]).toEqual([LINE]);
+    expect(JSON.stringify(sent)).not.toContain(String(shuffle));
   });
 
   test("it's published once, though two people say yes together and then again", async () => {
@@ -256,37 +260,37 @@ describe("the public numbers", () => {
       await at(t, 30_000, goAt);
       if (i < pairs.length - 1) good(await start(t, code));
     }
-    expect((await publicRows(t)).map(row => row.gapPct)).toEqual([0, 26.5, 0.04, 10, 50]);
+    const rows = await publicRows(t);
+    expect(rows.map(row => row.gapPct)).toEqual([0, 26.5, 0.04, 10, 50]);
+    expect(new Set(rows.map(row => row.shuffle)).size).toBe(5); // each its own, whatever the gap
     expect(middles).toEqual([0, 26.5, 0.04, 10, 10]);
     expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 5, withGap: 4, middleGapPct: 10 });
   });
 
-  test("the order within a day says nothing about when each was published", async () => {
-    const day = [
-      { ...LINE, gapPct: 0 }, { ...LINE, gapPct: 0, app: "bolt" }, { ...LINE, gapPct: 0, prices: 3 },
-      { ...LINE, gapPct: 0, currency: "EUR" }, { ...LINE, gapPct: 0, kind: "hotel" }, LINE, { ...LINE, gapPct: 4 },
-    ];
-    const listed = async (published: object[]) => {
-      const { t } = await started();
-      await t.run(async ctx => {
-        for (const row of published) await ctx.db.insert("publicRounds", row as Omit<Doc<"publicRounds">, "_id" | "_creationTime">);
-      });
-      return t.query(api.publish.latest, {});
-    };
+  const listed = async (published: (typeof LINE & { shuffle: number })[]) => {
+    const { t } = await started();
+    await t.run(async ctx => {
+      for (const row of published) await ctx.db.insert("publicRounds", row as Omit<Doc<"publicRounds">, "_id" | "_creationTime">);
+    });
+    return t.query(api.publish.latest, {});
+  };
+
+  test("the order within a day follows neither when each was published nor its gap", async () => {
+    const day = [[0, 0.3], [40, 0.1], [4, 0.8], [0, 0.9], [26.5, 0.5]].map(([gapPct, shuffle]) => ({ ...LINE, gapPct, shuffle }));
     const first = await listed(day);
-    expect(first).toHaveLength(7);
+    expect(first.map(row => row.gapPct)).toEqual([0, 4, 26.5, 0, 40]);
     expect(await listed(day.toReversed())).toEqual(first);
   });
 
+  test("on a day with more than fit, equal prices are listed as often as big gaps", async () => {
+    const day = Array.from({ length: 100 }, (_, i) => ({ ...LINE, gapPct: i % 2 ? 40 : 0, shuffle: i / 100 }));
+    const gaps = (await listed(day)).map(row => row.gapPct);
+    expect([gaps.length, gaps.filter(gap => gap === 0).length]).toEqual([50, 25]);
+  });
+
   test("the list is newest first, and 50 at most", async () => {
-    const { t } = await started();
-    await t.run(async ctx => {
-      for (let day = 1; day <= 60; day++) {
-        const date = new Date(Date.UTC(2026, 0, day)).toISOString().slice(0, 10);
-        await ctx.db.insert("publicRounds", { ...LINE, date } as Omit<Doc<"publicRounds">, "_id" | "_creationTime">);
-      }
-    });
-    const dates = (await t.query(api.publish.latest, {})).map(row => row.date);
+    const days = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10));
+    const dates = (await listed(days.map((date, i) => ({ ...LINE, date, shuffle: (i * 7 % 60) / 60 })))).map(row => row.date);
     expect(dates).toHaveLength(50);
     expect(dates[0]).toBe("2026-03-01");
     expect(dates).toEqual(dates.toSorted().toReversed());

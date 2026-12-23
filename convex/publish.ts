@@ -56,7 +56,7 @@ export const agree = mutation({
     const published = everyoneSaidYes(round.compared, publishing);
     await ctx.db.patch("rounds", round._id, { publishing, published });
     if (published) {
-      const id = await ctx.db.insert("publicRounds", await publicLine(ctx, asked));
+      const id = await ctx.db.insert("publicRounds", { ...await publicLine(ctx, asked), shuffle: Math.random() });
       await gaps.insert(ctx, (await ctx.db.get("publicRounds", id))!);
     }
     return { ok: true as const };

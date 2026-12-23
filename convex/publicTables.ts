@@ -8,8 +8,9 @@ export const publicRounds = defineTable({
   prices: v.number(), // how many were compared
   gapPct: v.number(), // above 0 whenever the prices differed
   date: v.string(), // YYYY-MM-DD in UTC
-  // Every field, so that rounds of the same day aren't listed in the order they were published.
-}).index("by_date", ["date", "gapPct", "app", "kind", "currency", "prices"]);
+  // Random, and never sent: rounds of the same day are listed by it, not in the order they were published.
+  shuffle: v.number(),
+}).index("by_date", ["date", "shuffle"]);
 
 export const recordings = defineTable({
   appName: v.string(), option: v.string(), date: v.string(),
