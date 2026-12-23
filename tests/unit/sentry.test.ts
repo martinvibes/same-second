@@ -28,7 +28,7 @@ const settle = async () => { await Sentry.flush(1_000); await new Promise(done =
 
 describe("with no address for Sentry", () => {
   test("nothing from it is downloaded or run, and reporting does nothing", async () => {
-    const load = vi.fn();
+    const load = vi.fn<() => Promise<never>>();
     await startMonitoring({ load });
     await startMonitoring({ dsn: "", load });
     reportError(new Error("x"));

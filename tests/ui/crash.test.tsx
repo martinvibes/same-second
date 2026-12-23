@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Crash } from "../../src/components/Crash";
 import { reportError } from "../../src/lib/sentry";
 
-vi.mock("../../src/lib/sentry", () => ({ reportError: vi.fn() }));
+vi.mock("../../src/lib/sentry", () => ({ reportError: vi.fn<() => void>() }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Broken(): never {
@@ -12,7 +12,7 @@ function Broken(): never {
 
 test("a screen that crashes says so plainly, is reported, and offers a reload", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const reload = vi.fn();
+  const reload = vi.fn<() => void>();
   vi.stubGlobal("location", { reload });
   render(<Crash><Broken /></Crash>);
 
