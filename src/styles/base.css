@@ -91,6 +91,12 @@ a {
   outline-color: var(--black);
 }
 
+.button:disabled {
+  background: var(--line);
+  color: var(--quiet);
+  cursor: default;
+}
+
 .button[aria-busy="true"] {
   cursor: progress;
 }

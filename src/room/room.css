@@ -11,11 +11,12 @@
   inset: 0 0 auto;
 }
 
-.frame.hold > .top {
+.frame.black > .top {
   color: var(--white);
 }
 
-.frame > .scene {
+.frame > .scene,
+.frame > main > .scene {
   padding-top: 4.5rem;
 }
 
@@ -31,7 +32,7 @@
   text-align: center;
 }
 
-.hold .line {
+.frame.black .line {
   background: var(--white);
   color: var(--black);
 }
@@ -65,7 +66,18 @@
 .asked {
   max-width: 36rem;
   font-size: var(--text-l);
+  font-stretch: 100%;
+  font-weight: 400;
+  letter-spacing: 0;
   line-height: 1.35;
+}
+
+.asked + p {
+  margin-top: 0.25rem;
+}
+
+.dial + .asked {
+  margin-top: 1.5rem;
 }
 
 /* Setting up */
@@ -101,8 +113,8 @@
 
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); /* a date needs that much */
+  column-gap: 0.75rem;
 }
 
 .pick {
@@ -180,18 +192,18 @@
 .code {
   display: flex;
   gap: clamp(0.5rem, 1.6vw, 1rem);
-  margin: 2rem 0 1rem;
+  margin: min(2rem, 3.5svh) 0 1rem;
 }
 
 .code span {
   display: grid;
-  width: clamp(4rem, 17vw, 7.5rem);
+  width: clamp(4rem, min(17vw, 11svh), 7.5rem); /* so Start fits on a laptop's screen */
   aspect-ratio: 5 / 8;
   place-items: center;
   border-radius: 24% / 15%;
   background: var(--black);
   color: var(--now);
-  font-size: clamp(3rem, 13vw, 6rem);
+  font-size: clamp(3rem, min(13vw, 8.8svh), 6rem);
   font-stretch: 108%;
   font-variant-numeric: tabular-nums;
   font-weight: 760;
@@ -207,9 +219,43 @@
   gap: 1rem 1.5rem;
 }
 
-.invite svg {
+.invite .qr {
   width: 8.5rem;
   height: 8.5rem;
+}
+
+.invite p {
+  margin-bottom: 0.5rem;
+}
+
+.invite .button {
+  border: 2px solid var(--line);
+}
+
+.link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  align-items: center;
+  font-weight: 640;
+}
+
+.under {
+  margin-top: 0.75rem;
+}
+
+/* On the lobby it sits where Start would be. Under a result it stays in view, below everything. */
+.take-over p {
+  margin-bottom: 0.75rem;
+}
+
+.frame > .take-over {
+  position: sticky;
+  bottom: 0;
+  padding: 1rem var(--edge) 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--white);
+  text-align: center;
 }
 
 .people {
@@ -218,7 +264,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 1.5rem 1.25rem;
-  margin: 2.5rem 0;
+  margin: min(2.5rem, 4svh) 0;
   padding: 0;
   list-style: none;
 }
@@ -232,7 +278,7 @@
 
 .people svg {
   display: block;
-  height: 5rem;
+  height: clamp(3.5rem, 10svh, 5rem);
   margin: 0 auto 0.625rem;
 }
 
@@ -250,7 +296,7 @@
   color: var(--black);
 }
 
-.empty rect {
+.outline rect {
   fill: none;
   stroke: currentColor;
   stroke-width: 2.5;
@@ -275,7 +321,22 @@
   height: 100%;
 }
 
+.dial h1 {
+  position: relative;
+  text-align: center;
+}
+
+.left {
+  display: block;
+  margin-top: 1.25rem;
+  font-size: var(--text-l);
+  font-stretch: 100%;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
 .big {
+  display: block;
   font-size: min(34vw, 13rem, 20svh);
   font-stretch: 112%;
   font-variant-numeric: tabular-nums;
@@ -430,6 +491,10 @@
   border-radius: 50%;
   background: var(--now);
   content: "";
+}
+
+.side.open {
+  border: 2.5px dashed #6b6b6b;
 }
 
 .side.front {

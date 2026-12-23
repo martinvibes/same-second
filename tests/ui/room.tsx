@@ -27,7 +27,24 @@ export function answers(name: string, answer: Call | object) {
 
 export function resetServer() {
   Object.assign(server, { view: undefined, connected: true, calls: {} });
+  Object.assign(clock, { ready: true, ahead: 0 });
 }
+
+/** The device's clock is `ahead` of the server's by this many milliseconds. */
+export const clock = { ready: true, ahead: 0 };
+const now = () => Date.now() - clock.ahead;
+
+/** Takes the place of "src/lib/serverClock". */
+export const serverClock = { useServerNow: () => ({ now, ready: clock.ready }) };
+
+/** Takes the place of a screen that has tests of its own. What it was given last is in `given`. */
+export const given: Record<string, any> = {};
+export const standIn = (name: string) => ({
+  [name]: (props: object) => {
+    given[name] = props;
+    return <main><h1>{name}</h1></main>;
+  },
+});
 
 /** Takes the place of "convex/react". */
 export const convexReact = {

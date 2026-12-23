@@ -1,0 +1,301 @@
+import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { App } from "../../src/App";
+import { getPlayerKey } from "../../src/lib/identity";
+import { ImageProblem, shrinkImage } from "../../src/lib/image";
+import type { View } from "../../src/room/Reveal";
+import { answers, END, given, GO, pass, playing, resetServer, server, settle } from "./room";
+
+vi.mock("convex/react", async () => (await import("./room")).convexReact);
+vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
+vi.mock("../../src/lib/serverClock", async () => (await import("./room")).serverClock);
+vi.mock("../../src/lib/image", () => ({ ImageProblem: class extends Error {}, shrinkImage: vi.fn<typeof shrinkImage>() }));
+vi.mock("../../src/room/CheckYours", async () => (await import("./room")).standIn("CheckYours"));
+vi.mock("../../src/room/TypePrice", async () => (await import("./room")).standIn("TypePrice"));
+
+const RETRY = "That didn’t go through. Try again.";
+const upload = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: GO });
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); // jsdom can't draw
+  vi.stubGlobal("fetch", upload);
+  let made = 0;
+  URL.createObjectURL = vi.fn<typeof URL.createObjectURL>(() => `blob:${++made}`);
+  URL.revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>();
+
+  // Everything works until a test says otherwise.
+  vi.mocked(shrinkImage).mockImplementation(async (file) => new Blob([file], { type: "image/jpeg" }));
+  let attempt = 0;
+  answers("capture:begin", async () => ({ entryId: "entry1", attempt: ++attempt, uploadUrl: `https://test.invalid/${attempt}` }));
+  upload.mockImplementation(async () => Response.json({ storageId: "picture1" }));
+  answers("capture:finish", { ok: true });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  resetServer();
+  localStorage.clear();
+});
+
+let rerender: (ui: React.ReactElement) => void;
+async function open(view: View, at = GO + 10_000) {
+  server.view = view;
+  vi.setSystemTime(at);
+  window.history.pushState({}, "", "/r/0482");
+  ({ rerender } = render(<App />));
+  await settle();
+}
+async function change(view: View) {
+  server.view = view;
+  rerender(<App />);
+  await settle();
+}
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+const button = (name: string) => screen.queryByRole("button", { name });
+const picker = () => screen.getByLabelText("Your screenshot", { selector: "input" });
+const file = (name = "price.png") => new File([name], name, { type: "image/png" });
+async function choose(picture = file()) {
+  fireEvent.change(picker(), { target: { files: [picture] } });
+  await settle();
+}
+const problem = () => screen.queryByRole("alert")?.textContent;
+const seat = () => ({ code: "0482", playerKey: getPlayerKey() });
+/** An answer that arrives when the test says. */
+function later<T>() {
+  let arrive!: (value: T) => void;
+  const answer = new Promise<T>((done) => (arrive = done));
+  return { answer, arrive };
+}
+
+const nothingYet = playing(["waiting", "waiting"]);
+const sent = playing(["sending", "waiting"], { status: "sending" });
+const check = (attempt = 1) => playing(["sent", "waiting"], { status: "check", attempt });
+
+describe("the 90 seconds", () => {
+  test("shows GO for 3 seconds, then what's left, and closes on time", async () => {
+    await open(playing(["waiting", "locked"]), GO);
+    expect(heading()).toBe("GO90 seconds left");
+    screen.getByText("Go. Take your screenshot now.");
+    await pass(2_950);
+    expect(heading()).toBe("GO88 seconds left");
+    await pass(100);
+    expect(heading()).toBe("87seconds left");
+    await pass(END - GO - 4_000);
+    expect(heading()).toBe("1second left");
+    await pass(1_000);
+    expect(heading()).toBe("Time ran out before you sent a price.");
+  });
+
+  test("names who reads the picture before one can be sent, and doesn't open the camera", async () => {
+    await open(nothingYet);
+    screen.getByText(/Anthropic’s AI, through Convex, copies the price from it\. We delete it an hour after the round\./);
+    expect(picker().hasAttribute("capture")).toBe(false);
+    expect(server.calls["capture:begin"]).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  test("says how everyone is doing", async () => {
+    await open(playing(["waiting", "sending", "sent", "locked", "out"]));
+    expect(screen.getAllByRole("listitem").map((person) => person.textContent)).toEqual(
+      ["Anawaiting", "Bensending", "Cleosent", "Danlocked in", "Person 5out of time"]);
+  });
+});
+
+describe("sending a screenshot", () => {
+  test("shrinks it, says it's coming, uploads it and says it's there", async () => {
+    await open(nothingYet);
+    await choose();
+    expect(server.calls["capture:begin"]).toHaveBeenCalledExactlyOnceWith(seat());
+    const [url, options] = upload.mock.calls[0]!;
+    expect(url).toBe("https://test.invalid/1");
+    expect(options).toMatchObject({ method: "POST", headers: { "Content-Type": "image/jpeg" } });
+    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(
+      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, storageId: "picture1" });
+  });
+
+  test("the button says so from the first moment, then the screen changes", async () => {
+    answers("capture:begin", () => new Promise(() => {}));
+    await open(nothingYet);
+    await choose();
+    expect(button("Sending your screenshot")).not.toBeNull();
+    await change(sent);
+    expect(heading()).toBe("Reading your screenshot. Waiting for Ben.");
+  });
+
+  test.each<[string, () => void, string]>([
+    ["it isn't a picture", () => vi.mocked(shrinkImage).mockRejectedValueOnce(new ImageProblem("Not a picture.")), "Not a picture."],
+    ["the round is over", () => server.calls["capture:begin"]!.mockResolvedValueOnce({ problem: "Time is up." }), "Time is up."],
+    ["the first call never arrives", () => server.calls["capture:begin"]!.mockRejectedValueOnce(new Error("offline")), RETRY],
+    ["the upload is refused", () => upload.mockResolvedValueOnce(Response.json({ code: "Busy" }, { status: 500 })), RETRY],
+    ["the upload breaks", () => upload.mockRejectedValueOnce(new TypeError("offline")), RETRY],
+    ["the server didn't get it", () => server.calls["capture:finish"]!.mockResolvedValueOnce({ problem: "Not here." }), "Not here."],
+    ["the last call never arrives", () => server.calls["capture:finish"]!.mockRejectedValueOnce(new Error("offline")), RETRY],
+  ])("when %s it says so, and another can be sent", async (_, goWrong, sentence) => {
+    goWrong();
+    await open(nothingYet);
+    await choose();
+    expect(problem()).toBe(sentence);
+    expect(button("Choose your screenshot")).not.toBeNull();
+    await choose();
+    expect(problem()).toBeUndefined();
+    expect(server.calls["capture:finish"]).toHaveBeenLastCalledWith(expect.objectContaining({ storageId: "picture1" }));
+  });
+
+  test.each([
+    ["a failure", new Response("", { status: 500 })],
+    ["a success", Response.json({ storageId: "picture1" })],
+  ])("a second picture replaces the first, and %s that arrives late for the first changes nothing", async (_, late) => {
+    const [first, second] = [later<Response>(), later<Response>()];
+    upload.mockReturnValueOnce(first.answer).mockReturnValueOnce(second.answer);
+    await open(nothingYet);
+    await choose(file("one.png"));
+    await change(sent);
+    await choose(file("two.png"));
+    expect(upload.mock.calls.map(([, options]) => options!.signal!.aborted)).toEqual([true, false]);
+
+    first.arrive(late);
+    await settle();
+    expect(problem()).toBeUndefined();
+    expect(heading()).toBe("Reading your screenshot. Waiting for Ben."); // still sending the second
+
+    second.arrive(Response.json({ storageId: "picture2" }));
+    await settle();
+    expect(server.calls["capture:finish"]).toHaveBeenCalledExactlyOnceWith(
+      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 2, storageId: "picture2" });
+  });
+
+  test("the choice is emptied each time, or a browser would ignore the same picture chosen twice", async () => {
+    await open(nothingYet);
+    const emptied = vi.spyOn(picker() as HTMLInputElement, "value", "set");
+    await choose();
+    expect(emptied).toHaveBeenCalledWith("");
+  });
+
+  test("a picture that isn't a price screen is asked for again, until the next is on its way", async () => {
+    await open(playing(["waiting", "waiting"], { status: "retake" }));
+    expect(problem()).toBe("That doesn’t look like a price screen. Send another.");
+    answers("capture:begin", () => new Promise(() => {}));
+    await choose();
+    expect(problem()).toBeUndefined();
+  });
+
+  test("after a reload the one on its way is lost, so the button is back", async () => {
+    await open(sent);
+    expect(heading()).toBe("80seconds left");
+    expect(button("Choose your screenshot")).not.toBeNull();
+  });
+});
+
+describe("pasting and dropping on the page", () => {
+  const paste = async (picture: File) => {
+    fireEvent.paste(document.body, { clipboardData: { files: [picture] } });
+    await settle();
+  };
+
+  test("sends the picture", async () => {
+    await open(nothingYet);
+    await paste(file());
+    expect(upload).toHaveBeenCalledTimes(1);
+    fireEvent.drop(document.body, { dataTransfer: { files: [file()] } });
+    await settle();
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  test("does nothing once the time is up, and a dropped file still doesn't replace the page", async () => {
+    await open(check(), END + 1_000);
+    await paste(file());
+    const drop = createEvent.drop(document.body, { dataTransfer: { files: [file()] } });
+    fireEvent(document.body, drop);
+    await settle();
+    expect(server.calls["capture:begin"]).not.toHaveBeenCalled();
+    expect(drop.defaultPrevented).toBe(true);
+  });
+
+  test("pasting words into a box is left alone", async () => {
+    await open(nothingYet);
+    const event = createEvent.paste(document.body, { clipboardData: { files: [] } });
+    fireEvent(document.body, event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe("typing the price", () => {
+  test("goes to the server, and going back shows the clock again", async () => {
+    const type = answers("capture:typeInstead", { ok: true });
+    await open(nothingYet);
+    fireEvent.click(button("Type the price instead")!);
+    await settle();
+    expect(heading()).toBe("TypePrice");
+    await given.TypePrice.onSend({ priceText: "€12.40" });
+    expect(type).toHaveBeenCalledExactlyOnceWith({ ...seat(), edits: { priceText: "€12.40" } });
+
+    given.TypePrice.onBack();
+    await settle();
+    expect(heading()).toBe("80seconds left");
+  });
+
+  test("is offered after 8 seconds of reading", async () => {
+    await open(playing(["sent", "locked"], { status: "reading" }));
+    await pass(7_900);
+    expect(button("Type it instead")).toBeNull();
+    await pass(200);
+    fireEvent.click(button("Type it instead")!);
+    await settle();
+    expect(heading()).toBe("TypePrice");
+    await change(playing(["locked", "locked"], { status: "locked" }));
+    expect(heading()).toBe("Locked in.");
+  });
+});
+
+describe("checking what was read", () => {
+  test("shows the picture that was read, and locks in that attempt", async () => {
+    const confirm = answers("capture:confirm", { ok: true });
+    await open(nothingYet);
+    await choose();
+    await change(check());
+    expect(given.CheckYours).toMatchObject({ shot: "blob:1", mine: { attempt: 1 } });
+    await given.CheckYours.onConfirm({ option: "Comfort" });
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      { entryId: "entry1", playerKey: getPlayerKey(), attempt: 1, edits: { option: "Comfort" } });
+  });
+
+  test("never shows one picture next to what was read from another", async () => {
+    await open(nothingYet);
+    await choose();
+    await choose();
+    await change(check(1));
+    expect(given.CheckYours.shot).toBeNull();
+    await change(check(2));
+    expect(given.CheckYours.shot).toBe("blob:2");
+  });
+
+  test("after a reload there's no picture to show", async () => {
+    await open(check());
+    expect(given.CheckYours.shot).toBeNull();
+  });
+
+  test("another picture can be sent until the time is up, and a failure is said there", async () => {
+    await open(check(), END - 1_000);
+    const click = vi.spyOn(picker(), "click");
+    given.CheckYours.onSendAnother();
+    expect(click).toHaveBeenCalled();
+    upload.mockRejectedValueOnce(new TypeError("offline"));
+    await choose();
+    expect(problem()).toBe(RETRY);
+    await pass(1_100);
+    expect(given.CheckYours.onSendAnother).toBeNull();
+  });
+
+  test("a picture is let go once it's replaced, and when the page closes", async () => {
+    await open(nothingYet);
+    await choose();
+    await choose();
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toEqual([["blob:1"]]);
+    cleanup();
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toEqual([["blob:1"], ["blob:2"]]);
+  });
+});

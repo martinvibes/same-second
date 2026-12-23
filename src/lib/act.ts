@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
+import { curly } from "./curly";
 
 export const DIDNT_GO = "That didn’t go through. Try again.";
 
 const problemIn = (answer: unknown) =>
-  typeof answer === "object" && answer !== null && "problem" in answer ? String(answer.problem) : null;
+  typeof answer === "object" && answer !== null && "problem" in answer ? curly(String(answer.problem)) : null;
 
 // For a button that calls the server: one call at a time, and a sentence to show if it was refused or
 // never arrived. `act` gives back the answer, or null if there's a problem to show.
