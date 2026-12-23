@@ -167,14 +167,24 @@ export function readingSpan(startedAt: number) {
   ).end(new Date(endedAt)));
 }
 
-/** Times a screenshot from the moment it's sent until its reading is on screen to check. */
-export function useReadingSpan(busy: boolean, filled: boolean) {
-  const since = useRef<number | null>(null);
+type Mine = {
+  attempt: number; aiDown: boolean; raw: { isPriceScreen: boolean; offers: unknown[] } | null;
+} | null | undefined;
+
+/**
+ * Times a screenshot sent from this tab until its reading is on screen, filled in. Not timed: a send
+ * that was refused (no newer attempt), a reading that failed, and one whose start this tab didn't see.
+ */
+export function useReadingSpan(sending: boolean, step: string, mine: Mine) {
+  const since = useRef<{ at: number; attempt: number } | null>(null);
+  const attempt = mine?.attempt ?? 0;
+  const filled = !mine?.aiDown && !!mine?.raw?.isPriceScreen && mine.raw.offers.length > 0;
   useEffect(() => {
-    if (busy) since.current ??= Date.now();
-    else {
-      if (filled && since.current !== null) readingSpan(since.current);
+    if (sending) since.current ??= { at: Date.now(), attempt };
+    else if (step !== "reading") {
+      const sent = since.current;
+      if (sent && step === "check" && filled && attempt > sent.attempt) readingSpan(sent.at);
       since.current = null;
     }
-  }, [busy, filled]);
+  }, [sending, step, attempt, filled]);
 }

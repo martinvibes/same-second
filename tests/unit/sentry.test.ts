@@ -98,14 +98,17 @@ describe("what is sent", () => {
     const odd = new Error(ALL);
     odd.name = SECRETS[2];
     reportError(odd);
-    window.onerror?.(ALL, `${location.origin}/r/4821`, 1, 1, undefined);
-    window.onunhandledrejection?.({ reason: ALL } as PromiseRejectionEvent);
-    window.onunhandledrejection?.({ reason: { [SECRETS[2]]: ALL } } as unknown as PromiseRejectionEvent);
+    // Sentry listens for events, so real ones are sent. The count below proves each was heard.
+    window.dispatchEvent(new ErrorEvent("error", { message: ALL, filename: `${location.origin}/r/4821` }));
+    for (const reason of [ALL, { [SECRETS[2]]: ALL }]) {
+      window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
+    }
     Sentry.captureEvent({ message: ALL, logentry: { message: "%s", params: [ALL] }, request: { url: ALL },
       modules: { [ALL]: ALL }, server_name: ALL, dist: ALL, logger: ALL,
       exception: { values: [{ type: ALL, value: ALL, module: ALL, mechanism: { type: ALL, data: { ALL } } }] } });
     await settle();
-    expect(events().length).toBeGreaterThan(3);
+    expect(events()).toHaveLength(7); // one for each of the seven calls above
+    for (const event of events()) expect(event.sdk.settings.infer_ip).toBe("never");
     clean();
   });
 
@@ -132,17 +135,40 @@ describe("what is sent", () => {
     expect(timed[0].spans).toEqual([]);
   });
 
-  test("only a screenshot that ends in a reading to check is timed", async () => {
+  const read = (attempt: number, more = {}) =>
+    ({ attempt, aiDown: false, raw: { isPriceScreen: true, offers: [{}] }, ...more });
+  type Seen = Parameters<typeof useReadingSpan>;
+  async function timed(...screens: Seen[]) {
     sent.length = 0;
-    const hook = renderHook(([busy, filled]) => useReadingSpan(busy, filled), { initialProps: [false, false] });
-    hook.rerender([true, false]);
-    hook.rerender([false, false]); // refused, or typed instead
+    const [first, ...rest] = screens;
+    const hook = renderHook((seen: Seen) => useReadingSpan(...seen), { initialProps: first });
+    for (const seen of rest) hook.rerender(seen);
     await settle();
-    expect(events()).toEqual([]);
-    hook.rerender([true, false]);
-    hook.rerender([false, true]);
-    await settle();
-    expect(events().map(e => e.transaction)).toEqual(["reading"]);
+    hook.unmount();
+    return events().map(e => e.transaction);
+  }
+
+  test("a screenshot is timed from sending until its reading is filled in", async () => {
+    expect(await timed([false, "capture", null], [true, "capture", null], [true, "reading", read(1)],
+      [false, "reading", read(1)], [false, "check", read(1)])).toEqual(["reading"]);
+    // Sent again from the check screen, and taken.
+    expect(await timed([false, "check", read(1)], [true, "check", read(1)], [true, "reading", read(2)],
+      [false, "check", read(2)])).toEqual(["reading"]);
+  });
+
+  test("a refused resend from the check screen isn't a reading", async () => {
+    expect(await timed([false, "check", read(1)], [true, "check", read(1)], [false, "check", read(1)])).toEqual([]);
+  });
+
+  test("a failed reading isn't timed", async () => {
+    for (const failed of [{ aiDown: true, raw: null }, { raw: { isPriceScreen: false, offers: [] } }]) {
+      expect(await timed([true, "capture", null], [false, "check", read(1, failed)])).toEqual([]);
+    }
+    expect(await timed([true, "capture", null], [false, "capture", read(1)])).toEqual([]);
+  });
+
+  test("a reading whose start this tab didn't see isn't timed", async () => {
+    expect(await timed([false, "reading", read(1)], [false, "check", read(1)])).toEqual([]);
   });
 
   test("replay, feedback and fetch or click watching aren't switched on", () => {

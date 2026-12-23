@@ -48,7 +48,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const open = OPEN.includes(step);
   const screen: Screen = open && typing ? "type" : step;
   useScreen(screen);
-  useReadingSpan(sending || step === "reading", step === "check");
+  useReadingSpan(sending, step, round?.mine);
   usePastedPicture(open && !over ? send : null);
 
   const slow = useLasting(step === "reading", SLOW_MS);

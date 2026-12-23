@@ -16,6 +16,8 @@ assert(url, "Set CONVEX_URL, or VITE_CONVEX_URL in .env.local.");
 const PLAYERS = 12;
 const ROUNDS = Number(process.env.ROUNDS ?? 3);
 const MAX_SPREAD_MS = 1_000;
+// No rounds would pass without measuring anything.
+assert(Number.isInteger(ROUNDS) && ROUNDS > 0, "ROUNDS must be a whole number, 1 or more.");
 
 const phones = Array.from({ length: PLAYERS }, (_, i) => ({
   name: `Phone ${i + 1}`,
