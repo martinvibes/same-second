@@ -181,7 +181,7 @@ export function shareText(target: Target, { verdict, prices }: Result, goAt: num
 // Questions about someone's own screen
 
 export function questionWords({ field, asked, onScreen }: Question, target: Target): { ask: string; compare: string[] } {
-  const read = (text: string) => text.replace(" → ", " to ");
+  const read = (text: string) => text.replace(" → ", " to ").replace("not shown", "(not shown)");
   const wanted = `Asked for: ${read(asked)}`;
   const screen = onScreen ? `Your screen: ${read(onScreen)}` : "Your screen doesn’t show it.";
   switch (field) {

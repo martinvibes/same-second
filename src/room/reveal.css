@@ -78,30 +78,24 @@ p + .past {
   margin-top: 1rem;
 }
 
-/* Four cards on a phone are two and two, not three and one. */
-@media (max-width: 30rem) {
-  .cards.four {
-    max-width: 16rem;
-  }
-
-  .cards.four .card {
-    --wide: 6.75rem;
-  }
-}
-
 /* Checking a price, or typing one */
 .reading {
   container-type: inline-size;
 }
 
+.reading h1 {
+  margin-bottom: 0.75rem;
+}
+
 /* The longer the price, the smaller it's set, so that it stays on one line. */
 .read-price {
+  margin-top: 0;
   font-size: clamp(1.5rem, 150cqw / var(--letters), 5.5rem);
   overflow-wrap: anywhere;
 }
 
 .lead {
-  margin: 0.5rem 0 1.5rem;
+  margin: -0.25rem 0 1.25rem;
 }
 
 .pick.list {
@@ -121,10 +115,6 @@ p + .past {
   place-items: center start;
 }
 
-.pick.offers {
-  margin-top: 1rem;
-}
-
 .pick.offers label {
   grid-template-columns: 1fr auto;
   gap: 1rem;
@@ -132,6 +122,10 @@ p + .past {
 
 .pick.offers b {
   font-variant-numeric: tabular-nums;
+}
+
+.questions li > div {
+  flex: 1 1 12rem;
 }
 
 .questions p,
@@ -145,6 +139,12 @@ p + .past {
 .hint {
   margin: -0.75rem 0 1.25rem;
   text-align: left;
+}
+
+.refused {
+  margin-top: 0.75rem;
+  font-weight: 640;
+  text-align: center;
 }
 
 .also {
@@ -170,4 +170,25 @@ p + .past {
   height: 1px;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  /* Four cards are two and two, not three and one. */
+  .cards.four {
+    max-width: 16rem;
+  }
+
+  .cards.four .card {
+    --wide: 6.75rem;
+  }
+
+  /* Yes and No get a line of their own, wide enough for a thumb. */
+  .questions li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .questions li > div {
+    flex: none;
+  }
 }

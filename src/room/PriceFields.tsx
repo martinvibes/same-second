@@ -57,7 +57,7 @@ export function LockIn({ busy, problem, confirmBy, children }: End) {
   return (
     <>
       <button type="submit" className="button wide" disabled={busy}>Lock it in</button>
-      {problem && <p className="said" role="alert">{curly(problem)}</p>}
+      {problem && <p className="refused" role="alert">{curly(problem)}</p>}
       <div className="also">{children}</div>
       {confirmBy && <TimeLeft until={confirmBy} />}
     </>

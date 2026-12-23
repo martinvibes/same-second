@@ -7,7 +7,7 @@ import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
 import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
-import { questionWords } from "./words";
+import { optionName, questionWords } from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -54,13 +54,18 @@ function Check({ target, mine, onConfirm, onSendAnother }: Props) {
     );
   }
 
-  // With several prices on the screen, only they know which one is theirs.
-  const severalPrices = draft(target, raw).offerIndex === null;
+  // Unless one price is clearly for what the room asked, only they know which is theirs.
+  const theyPick = draft(target, raw).offerIndex === null;
   return (
     <div className="reading">
-      <h1>{severalPrices ? "Which price is yours?" : "Is this your price?"}</h1>
-      {severalPrices && <Offers offers={raw.offers} picked={picked} onPick={setPicked} />}
-      {severalPrices && picked === undefined ? another : (
+      <h1>{theyPick ? "Which price is yours?" : "Is this your price?"}</h1>
+      {theyPick && (
+        <>
+          <p className="lead">The {target.kind === "ride" ? "room" : "round"} asked for {optionName(target)}.</p>
+          <Offers offers={raw.offers} picked={picked} onPick={setPicked} />
+        </>
+      )}
+      {theyPick && picked === undefined ? <div className="also">{another}</div> : (
         <Confirm key={picked} target={target} raw={raw} picked={picked} confirmBy={confirmBy} onConfirm={onConfirm}>
           {another}
         </Confirm>
