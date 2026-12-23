@@ -12,6 +12,7 @@ import type * as address from "../address.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
 import type * as demo from "../demo.js";
+import type * as demoReading from "../demoReading.js";
 import type * as door from "../door.js";
 import type * as limits from "../limits.js";
 import type * as picture from "../picture.js";
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   budget: typeof budget;
   capture: typeof capture;
   demo: typeof demo;
+  demoReading: typeof demoReading;
   door: typeof door;
   limits: typeof limits;
   picture: typeof picture;

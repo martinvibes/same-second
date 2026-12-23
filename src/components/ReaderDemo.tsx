@@ -56,8 +56,8 @@ export function ReaderDemo() {
     <section className="reader">
       <h2>Try the screenshot reader</h2>
       <p>
-        {MODEL_COMPANY}’s AI copies what’s on your screenshot, and only you see it. The picture is deleted as soon as
-        it’s read, and the text within an hour.
+        {MODEL_COMPANY}’s AI copies what’s on your screenshot, and only you see the result. The picture is deleted as
+        soon as it’s read, and the text within an hour.
       </p>
       <Problem>{problem && curly(problem)}</Problem>
       <input ref={picker} type="file" accept="image/*" hidden onChange={choose} />

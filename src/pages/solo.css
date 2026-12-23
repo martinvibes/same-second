@@ -39,6 +39,12 @@
 
 .reader .button {
   margin: 1.25rem 0;
+  border: 2px solid var(--line);
+}
+
+.reader .button:hover {
+  border-color: var(--black);
+  background: var(--white);
 }
 
 .reader td {
