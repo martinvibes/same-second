@@ -3,6 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Edits } from "../../shared/match";
 import { useScreen } from "../lib/arrive";
+import { useReadingSpan } from "../lib/sentry";
 import { useServerNow } from "../lib/serverClock";
 import { useSoundAt } from "../lib/sound";
 import { useLasting, usePassed, useReached } from "../lib/when";
@@ -48,6 +49,7 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const open = OPEN.includes(step);
   const screen: Screen = open && typing ? "type" : step;
   useScreen(screen);
+  useReadingSpan(sending, step, round?.mine);
   usePastedPicture(open && !over ? send : null);
 
   const slow = useLasting(step === "reading", SLOW_MS);

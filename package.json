@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p convex && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:live": "node tests/live/round.ts",
+    "load": "node scripts/load-round.ts",
     "e2e": "playwright test",
     "deploy": "static-hosting deploy",
     "proof": "node scripts/proof-cr.ts"
@@ -26,6 +27,7 @@
     "@convex-dev/static-hosting": "0.2.2",
     "@convex-dev/workpool": "0.5.1",
     "@fontsource-variable/archivo": "5.3.1",
+    "@sentry/react": "11.29.0",
     "ai": "7.1.18",
     "convex": "1.52.0",
     "convex-helpers": "0.1.140",
