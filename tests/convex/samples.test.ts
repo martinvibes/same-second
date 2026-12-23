@@ -47,13 +47,13 @@ test("the same link again updates the hotel it already has", async () => {
 });
 
 test.each([
-  ["a link that isn't a hotel's page", { url: "https://www.booking.com/searchresults.html" }],
-  ["no name", { name: " " }], ["no city", { city: "\u200b" }], ["no room", { room: "" }],
-  ["a date that hasn't come", { lastSeenAt: START + 1000 }],
-  ["seconds instead of milliseconds", { lastSeenAt: START / 1000 }],
-])("%s is refused, out loud", async (_, change) => {
+  ["a link that isn't a hotel's page", { url: "https://www.booking.com/searchresults.html" }, "hotel"],
+  ["no name", { name: " " }, "hotel"], ["no city", { city: "\u200b" }, "Type the city."], ["no room", { room: "" }, "room"],
+  ["a date that hasn't come", { lastSeenAt: START + 1000 }, "in milliseconds"],
+  ["seconds instead of milliseconds", { lastSeenAt: START / 1000 }, "in milliseconds"],
+])("%s is refused, out loud", async (_, change, why) => {
   const t = initTest();
-  await expect(add(t, change)).rejects.toThrow();
+  await expect(add(t, change)).rejects.toThrow(why);
   expect(await list(t)).toEqual([]);
 });
 

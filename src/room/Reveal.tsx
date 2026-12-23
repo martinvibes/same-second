@@ -7,6 +7,7 @@ import { useReached } from "../lib/when";
 import { Cards } from "./Cards";
 import { Checked } from "./Checked";
 import { FairSplit } from "./FairSplit";
+import { SAME_ON_BOTH, TryAnother, useSameOnBoth } from "./onYourOwn";
 import { asked, curly, headline, leftOut, lockedIn, lowest, pastRound, shareText, waitingFor, type Result } from "./words";
 import "./room.css";
 import "./reveal.css";
@@ -20,6 +21,7 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
   // This device's own clock may be minutes fast, so nothing turns before the server's time is known.
   const { ready } = useServerNow();
   const turned = useReached(ready && round ? round.revealAt : null);
+  const sameOnBoth = useSameOnBoth(round?.result ?? null);
   if (!round?.result) return null;
 
   // Everything drawn below comes from `result`, and there is none until the flip.
@@ -36,7 +38,7 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
           <div aria-live="polite">
             {result && (
               <h1 className="verdict">
-                {headline(result, view.meId).map(sentence => <span key={sentence}>{sentence} </span>)}
+                {(sameOnBoth ? [SAME_ON_BOTH] : headline(result, view.meId)).map(sentence => <span key={sentence}>{sentence} </span>)}
               </h1>
             )}
           </div>
@@ -70,6 +72,7 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
             </button>
           )}
           {compared && <Share text={shareText(view.target, result, round.goAt)} />}
+          <TryAnother kind={view.target.kind} result={result} />
         </div>
       )}
       {problem && <p className="said" role="alert">{curly(problem)}</p>}

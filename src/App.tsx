@@ -6,8 +6,9 @@ import { NewRound } from "./pages/NewRound";
 import { NotReady } from "./pages/NotReady";
 import { Proof } from "./pages/Proof";
 import { Room } from "./pages/Room";
+import { Solo } from "./pages/Solo";
 
-const unbuilt = ["/solo", "/rounds", "/privacy"];
+const unbuilt = ["/rounds", "/privacy"];
 
 export function App() {
   useArrival();
@@ -15,6 +16,7 @@ export function App() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/new" component={NewRound} />
+      <Route path="/solo" component={Solo} />
       <Route path="/r/:code" component={Room} />
       <Route path="/proof" component={Proof} />
       {unbuilt.map((path) => (
