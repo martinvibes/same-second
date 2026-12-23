@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { buildEntry, draft } from "../../shared/match";
 import type { Absent, Entry, RawReading, Reason, Target } from "../../shared/types";
 import {
-  aside, asked, checks, curly, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
+  aside, asked, checks, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
   splitWords, waitingFor,
 } from "../../src/room/words";
 import { GO, gone, hotel, price, resultOf, ride } from "../madeUp";
@@ -251,7 +251,6 @@ test("who runs it again", () => {
   expect(waitingFor(undefined)).toBe("Waiting for the host to run it again.");
 });
 
-test("curly", () => expect(curly("That doesn't look like a price.")).toBe("That doesn’t look like a price."));
 
 describe("questions", () => {
   const raw: RawReading = {

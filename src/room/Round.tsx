@@ -4,6 +4,7 @@ import { api } from "../../convex/_generated/api";
 import type { Edits } from "../../shared/match";
 import { useScreen } from "../lib/arrive";
 import { useServerNow } from "../lib/serverClock";
+import { useSoundAt } from "../lib/sound";
 import { useLasting, useReached } from "../lib/when";
 import { Capture } from "./Capture";
 import { CheckYours } from "./CheckYours";
@@ -31,6 +32,8 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const { now, ready } = useServerNow();
   useReached(round?.goAt ?? null); // draws again at GO, and at the end of the 90 seconds
   const over = useReached(round?.captureEndsAt ?? null);
+  useSoundAt(round?.goAt ?? null, "go");
+  useSoundAt(round?.revealAt ?? null, "flip");
   const { send, sending, problem, shot } = useSend(seat);
   const [typing, setTyping] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
