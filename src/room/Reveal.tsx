@@ -33,7 +33,13 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
             {result ? <p className="asked">{asked(view.target)}</p> : <h1 className="asked">{lockedIn(count)}</h1>}
           </div>
           <Cards count={count} result={result} />
-          <div aria-live="polite">{result && <h1 className="verdict">{headline(result, view.meId)}</h1>}</div>
+          <div aria-live="polite">
+            {result && (
+              <h1 className="verdict">
+                {headline(result, view.meId).map(sentence => <span key={sentence}>{sentence} </span>)}
+              </h1>
+            )}
+          </div>
           {result && <Next view={view} round={round} result={result} onAgain={onAgain} />}
         </div>
       </div>
@@ -56,14 +62,16 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
           {leftOut(result, view.meId).map(line => <li key={line}>{line}</li>)}
         </ul>
       )}
-      <div className="next">
-        {view.isHost && (
-          <button type="button" className="button" disabled={busy} onClick={() => void act(onAgain)}>
-            Run it again
-          </button>
-        )}
-        {compared && <Share text={shareText(view.target, result, round.goAt)} />}
-      </div>
+      {(view.isHost || compared) && (
+        <div className="next">
+          {view.isHost && (
+            <button type="button" className="button" disabled={busy} onClick={() => void act(onAgain)}>
+              Run it again
+            </button>
+          )}
+          {compared && <Share text={shareText(view.target, result, round.goAt)} />}
+        </div>
+      )}
       {problem && <p className="said" role="alert">{curly(problem)}</p>}
       {!view.isHost && <p className="said">{waitingFor(view.players.find(p => p.isHost)?.nickname)}</p>}
     </>
@@ -93,7 +101,7 @@ function Share({ text }: { text: string }) {
       <button type="button" className="button second" onClick={() => void share()}>
         Share result
       </button>
-      <p className="said" role="status">{said}</p>
+      <output className="said">{said}</output>
     </>
   );
 }

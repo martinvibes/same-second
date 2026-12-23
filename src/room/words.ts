@@ -52,13 +52,16 @@ function saving(result: Result, meId: string): string {
   return formatPrice(over || verdict.gapMinor, verdict.currency!);
 }
 
-export function headline(result: Result, meId: string): string {
+/** One or two sentences, each for a line of its own. */
+export function headline(result: Result, meId: string): string[] {
   const { kind, compared, excluded, absent } = result.verdict;
-  if (kind === "different") return `Book on ${cheapestDevice(lowest(result), meId)}. You save ${saving(result, meId)}.`;
-  if (kind === "cant_compare") return "We can’t compare these.";
-  if (kind === "not_enough") return "Not enough prices to compare.";
-  return excluded.length + absent.length > 0
-    ? `The ${compared.length} prices we compared are the same.` : "Everyone got the same price.";
+  if (kind === "different") {
+    return [`Book on ${cheapestDevice(lowest(result), meId)}.`, `You save ${saving(result, meId)}.`];
+  }
+  if (kind === "cant_compare") return ["We can’t compare these."];
+  if (kind === "not_enough") return ["Not enough prices to compare."];
+  const everyone = excluded.length + absent.length === 0;
+  return [everyone ? "Everyone got the same price." : `The ${compared.length} prices we compared are the same.`];
 }
 
 // On a card

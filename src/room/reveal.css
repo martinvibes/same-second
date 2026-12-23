@@ -26,11 +26,27 @@
   overflow-wrap: anywhere;
 }
 
+.verdict span {
+  display: block;
+  text-wrap: balance;
+}
+
+/* In more than one row, the raised card stays clear of the one above it. */
+.cards.four,
+.cards.many {
+  row-gap: 1rem;
+}
+
+.cards.turned:is(.four, .many) .card.lowest {
+  transform: rotateY(180deg) translateY(-0.625rem);
+}
+
 .reasons {
   max-width: 32rem;
   margin-top: 0.875rem;
   padding: 0;
   list-style: none;
+  text-wrap: balance;
 }
 
 .said {
@@ -49,7 +65,26 @@
   cursor: default;
 }
 
+.share-of + p {
+  margin-top: 0.5rem;
+}
+
 .past {
   padding: 0;
   list-style: none;
+}
+
+p + .past {
+  margin-top: 1rem;
+}
+
+/* Four cards on a phone are two and two, not three and one. */
+@media (max-width: 30rem) {
+  .cards.four {
+    max-width: 16rem;
+  }
+
+  .cards.four .card {
+    --wide: 6.75rem;
+  }
 }

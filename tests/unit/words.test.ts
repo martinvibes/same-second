@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { buildEntry, draft } from "../../shared/match";
 import type { Absent, Entry, RawReading, Reason, Target } from "../../shared/types";
 import {
-  aside, asked, checks, curly, difference, headline, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
+  aside, asked, checks, curly, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
   splitWords, waitingFor,
 } from "../../src/room/words";
 import { GO, gone, hotel, price, resultOf, ride } from "../madeUp";
@@ -11,6 +11,7 @@ const tobi = price("Tobi", 980000);
 const ada = price("Ada", 1120000);
 const kemi = price("Kemi", 1240000);
 const three = resultOf([tobi, ada, kemi]);
+const headline = (...of: Parameters<typeof sentences>) => sentences(...of).join(" ");
 const otherRide = { seen: { option: "mismatch" as const }, mismatchDetail: { option: "Comfort, but the round is for UberX" } };
 
 describe("the headline", () => {

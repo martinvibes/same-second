@@ -57,7 +57,8 @@ const showTurned = async (set: Set = {}, onAgain = again) => {
   return page;
 };
 const all = (selector: string) => [...document.querySelectorAll(selector)];
-const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+const expectText = (text: string) => expect(screen.getByText(text)).toBeDefined();
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent!.trim();
 
 describe("the flip", () => {
   test("until the moment comes, nothing about the result is in the page", async () => {
@@ -105,8 +106,8 @@ describe("the flip", () => {
     expect(region.textContent).toBe("");
     await pass(EARLY + 50);
     expect(region.isConnected).toBe(true);
-    expect(region.textContent).toBe("Book on Tobi’s phone. You save ₦2,600.");
-    expect(screen.getAllByText("Book on Tobi’s phone. You save ₦2,600.")).toHaveLength(1);
+    expect(region.textContent!.trim()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+    expect(document.body.textContent!.split("Book on Tobi’s phone.")).toHaveLength(2);
   });
 
   test("a round nobody sent a price in has no cards", async () => {
@@ -115,7 +116,7 @@ describe("the flip", () => {
     await pass(EARLY + 50);
     expect(all(".card")).toHaveLength(0);
     expect(heading()).toBe("Not enough prices to compare.");
-    screen.getByText("You and Tobi didn’t send a price.");
+    expectText("You and Tobi didn’t send a price.");
   });
 });
 
@@ -130,13 +131,17 @@ describe("the cards", () => {
     ]);
     expect(all(".lowest .who").map(e => e.textContent)).toEqual(["Tobi"]);
   });
+  test("a laptop is always named", async () => {
+    await showTurned({ prices: [tobi, price("Kemi", 1240000, { device: "laptop" })] });
+    expect(cards()[1]).toEqual(["₦12,400", "Kemi", "₦2,600 more, 27%", "laptop"]);
+  });
   test("with the same price, none does", async () => {
     await showTurned({ prices: [tobi, price("Kemi", 980000)] });
     expect(heading()).toBe("Everyone got the same price.");
     expect(all(".lowest")).toHaveLength(0);
     expect(document.body.textContent).not.toContain("more");
   });
-  test.each([[1, "two"], [2, "two"], [3, ""], [4, ""], [5, "many"], [12, "many"]])("%i cards are sized %j", (count, size) => {
+  test.each([[1, "two"], [2, "two"], [3, ""], [4, "four"], [5, "many"], [12, "many"]])("%i cards are sized %j", (count, size) => {
     show({ prices: Array.from({ length: count }, (_, i) => price(`P${i}`, 100 + i)) });
     expect(all(".card")).toHaveLength(count);
     expect(document.querySelector(".cards")!.className).toBe(`cards ${size}`.trim());
@@ -169,7 +174,7 @@ describe("below the cards", () => {
   test("when nothing can be compared, the reasons come under the sentence and nothing else is shown", async () => {
     await showTurned({ prices: [tobi, price("Kemi", 1240000, comfort)] });
     expect(heading()).toBe("We can’t compare these.");
-    screen.getByText("Yours: Comfort, but the round is for UberX.");
+    expectText("Yours: Comfort, but the round is for UberX.");
     expect(all(".sheet, .lowest")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Share result" })).toBeNull();
   });
@@ -179,7 +184,7 @@ describe("below the cards", () => {
   ];
   test("earlier rounds, from the third on", async () => {
     await showTurned({ past, pattern: "Kemi had the highest price in 2 of 3 rounds" });
-    screen.getByText("Kemi had the highest price in 2 of 3 rounds.");
+    expectText("Kemi had the highest price in 2 of 3 rounds.");
     expect(rows("Earlier rounds")).toEqual(["Round 2: same price", "Round 1: 26.5% apart"]);
     cleanup();
     await showTurned({ past: past.slice(0, 1) });
@@ -195,7 +200,7 @@ describe("splitting the fare", () => {
   test("starts at the number of players, between 2 and 8", async () => {
     await showTurned();
     expect(riders()).toBe(3);
-    screen.getByText("3 riders, so each person sends Tobi ₦3,267.");
+    expectText("3 riders, so each person sends Tobi ₦3,267.");
     cleanup();
     await showTurned({ prices: Array.from({ length: 12 }, (_, i) => price(`P${i}`, 1000000 + i)) });
     expect(riders()).toBe(8);
@@ -223,23 +228,23 @@ describe("splitting the fare", () => {
 
   test("the person with the lowest price is sent the money", async () => {
     await showTurned({ me: "Tobi" });
-    screen.getByText("3 riders, so each person sends you ₦3,267.");
+    expectText("3 riders, so each person sends you ₦3,267.");
   });
   test("with the same price or a shared lowest one, whoever books is", async () => {
     await showTurned({ prices: [tobi, price("Kemi", 980000)], me: "Tobi" });
-    screen.getByText("2 riders, so the other person sends whoever books ₦4,900.");
+    expectText("2 riders, so the other person sends whoever books ₦4,900.");
     cleanup();
     await showTurned({ prices: [tobi, price("Ada", 980000), kemi] });
-    screen.getByText("3 riders, so each person sends whoever books ₦3,267.");
+    expectText("3 riders, so each person sends whoever books ₦3,267.");
   });
   test("a fare too small to share says so", async () => {
     await showTurned({ prices: [price("Tobi", 500), price("Kemi", 600)] });
     for (let i = 0; i < 6; i++) more();
-    screen.getByText("This fare is too small to split 8 ways.");
+    expectText("This fare is too small to split 8 ways.");
   });
   test("a hotel room isn't split", async () => {
     await showTurned({ target: hotel });
-    screen.getByText("Same hotel");
+    expectText("Same hotel");
     expect(screen.queryByText("Split the fare")).toBeNull();
   });
 });
@@ -248,7 +253,7 @@ describe("what next", () => {
   test("only the host can run it again; the others see whom they wait for", async () => {
     await showTurned({ me: "Kemi" });
     expect(screen.queryByRole("button", { name: "Run it again" })).toBeNull();
-    screen.getByText("Waiting for Tobi to run it again.");
+    expectText("Waiting for Tobi to run it again.");
     cleanup();
     await showTurned({ me: "Tobi" });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run it again" })));
@@ -260,9 +265,9 @@ describe("what next", () => {
     await showTurned({ me: "Tobi" }, onAgain);
     const press = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Run it again" })));
     await press();
-    screen.getByText("You can’t start yet.");
+    expectText("You can’t start yet.");
     await press();
-    screen.getByText("That didn’t go through. Try again.");
+    expectText("That didn’t go through. Try again.");
     await press();
     expect(onAgain).toHaveBeenCalledTimes(3);
     expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
@@ -295,7 +300,7 @@ describe("what next", () => {
       await showTurned();
       await press();
       expect(copy.mock.calls[0]![0]).toMatch(line);
-      screen.getByText("Copied.");
+      expectText("Copied.");
       cleanup();
     }
   });
@@ -303,6 +308,6 @@ describe("what next", () => {
     withNavigator({ clipboard: { writeText: () => Promise.reject(new Error("no")) } });
     await showTurned();
     await press();
-    screen.getByText("That didn’t copy. Try again.");
+    expectText("That didn’t copy. Try again.");
   });
 });
