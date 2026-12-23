@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as address from "../address.js";
 import type * as door from "../door.js";
 import type * as limits from "../limits.js";
 import type * as players from "../players.js";
@@ -25,6 +26,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  address: typeof address;
   door: typeof door;
   limits: typeof limits;
   players: typeof players;

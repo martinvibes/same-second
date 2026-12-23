@@ -13,8 +13,8 @@ async function knock(ctx: MutationCtx, code: string, keyHash: string) {
   const player = room && await players.findPlayer(ctx, room._id, keyHash);
   if (room && player && !player.removed) return { room, player };
   // Checked before anything is told, so a blocked guesser learns nothing from a right code.
-  if (await limits.wrongCodesBlocked(ctx, keyHash)) return limits.TOO_MANY;
-  if (!room) await limits.countWrongCode(ctx, keyHash);
+  if (await limits.isBlocked(ctx, "wrongCode", keyHash)) return limits.TOO_MANY;
+  if (!room && !(await limits.spend(ctx, "wrongCode", keyHash))) return limits.TOO_MANY;
   return { room, player };
 }
 
@@ -46,7 +46,7 @@ export async function enter(
   if (!isOpen(room._creationTime, inside.length)) return { problem: "This room is full" };
   const nickname = players.cleanNickname(me.nickname);
   if (!nickname) return players.NO_NICKNAME;
-  const taken = inside.find(p => p.nickname.toLowerCase() === nickname.toLowerCase());
+  const taken = inside.find(p => players.sameName(p.nickname, nickname));
   if (taken) return { problem: `Someone here is already called ${taken.nickname}. Pick another name.` };
   if (!(await limits.rateLimiter.limit(ctx, "join", { key: keyHash })).ok) return limits.TOO_MANY;
   const playerId = await ctx.db.insert("players", { ...me, roomId: room._id, nickname, keyHash });

@@ -73,3 +73,33 @@ test("another site needs a safe link that isn't huge", () => {
   expect(problem({ ...other, url: "javascript:alert(1)" })).not.toBeNull();
   expect(problem({ ...other, url: `https://agoda.com/${"a".repeat(2000)}` })).not.toBeNull();
 });
+
+const RIDE_TEXTS = ["pickup", "dropoff", "option"] as const;
+
+test("no text may look blank", () => {
+  for (const blank of ["\u200b", "\u3164 \u2800", "\u202e", "\u0000"]) {
+    for (const field of RIDE_TEXTS) expect(problem({ ...ride, [field]: blank })).not.toBeNull();
+    for (const field of ["hotelName", "option"]) expect(problem({ ...hotel, [field]: blank })).not.toBeNull();
+    expect(problem({ ...ride, app: "other", appName: blank })).not.toBeNull();
+  }
+});
+
+test("control characters, direction overrides and line breaks aren't stored", () => {
+  const typed = " Main\u202e\u0000 \r\n\u2067 Station ";
+  expect(cleanTarget({ ...ride, pickup: typed }, TODAY)).toMatchObject({ target: { pickup: "Main Station" } });
+  expect(cleanTarget({ ...hotel, hotelName: typed }, TODAY)).toMatchObject({ target: { hotelName: "Main Station" } });
+  expect(cleanTarget({ ...ride, app: "other", appName: "Ly\u202dft" }, TODAY)).toMatchObject({ target: { appName: "Lyft" } });
+});
+
+test.each([
+  "https://www.booking.com/hotel/", "https://www.booking.com/hotel//", "https://www.booking.com/searchresults.html?ss=Berlin",
+  "https://booking.com/", "https://secure.booking.com/hotel/?x=1",
+])("%s is no hotel page, whichever app is chosen", url => {
+  const message = "Open the hotel's page on Booking.com and copy the link from there.";
+  expect(problem({ ...hotel, url })).toBe(message);
+  expect(problem({ ...hotel, app: "other", appName: "Agoda", url })).toBe(message);
+});
+
+test("a Booking.com hotel page is fine under another name", () => {
+  expect(problem({ ...hotel, app: "other", appName: "Genius" })).toBeNull();
+});

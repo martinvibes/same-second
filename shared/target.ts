@@ -1,5 +1,6 @@
 // What a room looks up, checked the same way by the form and the server.
-import { cleanHotelUrl, isBookingHotelPage } from "./links";
+import { cleanHotelUrl, isBookingHotelPage, isBookingLink } from "./links";
+import { cleanText, visibleText } from "./text";
 import type { Target } from "./types";
 
 type Result = { target: Target } | { problem: string };
@@ -16,8 +17,8 @@ function day(date: string): number | null {
 }
 
 const trimmed = (text: string, max: number) => {
-  const clean = text.trim();
-  return clean && [...clean].length <= max ? clean : null;
+  const clean = cleanText(text);
+  return visibleText(clean) && [...clean].length <= max ? clean : null;
 };
 
 export function cleanTarget(target: Target, today: string): Result {
@@ -50,7 +51,8 @@ export function cleanTarget(target: Target, today: string): Result {
   if (first < day(today)! - 1) return { problem: "Choose a check-in date that hasn't passed." };
   if (!Number.isInteger(guests) || guests < 1 || guests > 12) return { problem: "Choose from 1 to 12 guests." };
   const url = cleanHotelUrl(target.url);
-  if (app === "booking" && !(url && isBookingHotelPage(url)))
+  // Any Booking.com link loses its parameters, so it has to be a hotel page whichever app was chosen.
+  if ((app === "booking" || (url && isBookingLink(url))) && !(url && isBookingHotelPage(url)))
     return { problem: "Open the hotel's page on Booking.com and copy the link from there." };
   if (!url) return { problem: "Paste a link that starts with https://" };
   if (url.length > MAX_URL) return { problem: "That link is too long. Copy a shorter link to the hotel." };

@@ -20,10 +20,10 @@ export function cleanHotelUrl(url: string): string | null {
   return `https://${host}${pathname}${isBooking(parsed) ? "" : search}`;
 }
 
-export function isBookingHotelPage(url: string): boolean {
-  const parsed = new URL(url);
-  return isBooking(parsed) && parsed.pathname.startsWith("/hotel/");
-}
+export const isBookingLink = (url: string) => isBooking(new URL(url));
+
+// Something has to follow /hotel/, or it names no hotel.
+export const isBookingHotelPage = (url: string) => isBookingLink(url) && /^\/hotel\/.*[^/]/.test(new URL(url).pathname);
 
 export function hotelUrl(target: Extract<Target, { kind: "hotel" }>): string {
   if (!isBooking(new URL(target.url))) return target.url;

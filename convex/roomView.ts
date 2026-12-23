@@ -13,11 +13,11 @@ export type RoomView = {
 
 type Seen = { userId: Id<"players">; online: boolean; lastDisconnected: number };
 
-// When presence last saw the host leave, or null if the host is here.
+// Since when the room has had no host: the later of their leaving and their becoming host. Null if here.
 export function hostAwaySince(room: Doc<"rooms">, seen: Seen[]): number | null {
   const host = seen.find(s => s.userId === room.hostId);
-  if (!host) return room._creationTime; // never connected
-  return host.online ? null : host.lastDisconnected;
+  if (host?.online) return null;
+  return Math.max(room.hostSince, host?.lastDisconnected ?? 0);
 }
 
 export async function roomView(ctx: QueryCtx, room: Doc<"rooms">, me: Id<"players">): Promise<RoomView> {

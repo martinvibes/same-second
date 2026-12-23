@@ -36,9 +36,10 @@ export const create = mutation({
     if (!nickname) return players.NO_NICKNAME;
     const code = await freeCode(ctx);
     if (!code) return { problem: "Every code is in use. Try again in a minute." };
-    if (!(await limits.rateLimiter.limit(ctx, "createRoom", { key: keyHash })).ok) return limits.TOO_MANY;
-    const expiresAt = Date.now() + limits.ROOM_LIFE_MS;
-    const roomId = await ctx.db.insert("rooms", { code, target: checked.target, isSample, expiresAt });
+    if (!(await limits.spend(ctx, "createRoom", keyHash))) return limits.TOO_MANY_ROOMS;
+    const hostSince = Date.now();
+    const expiresAt = hostSince + limits.ROOM_LIFE_MS;
+    const roomId = await ctx.db.insert("rooms", { code, target: checked.target, isSample, hostSince, expiresAt });
     const { device, tzOffsetMin } = args;
     const hostId = await ctx.db.insert("players", { roomId, nickname, keyHash, device, tzOffsetMin });
     await ctx.db.patch("rooms", roomId, { hostId });
@@ -67,7 +68,7 @@ export const takeHost = mutation({
     const { room, player } = await players.requirePlayer(ctx, code, playerKey);
     const since = hostAwaySince(room, await players.presence.listRoom(ctx, room._id));
     if (since === null || Date.now() - since < limits.HOST_AWAY_MS) return { problem: "The host is still here." };
-    await ctx.db.patch("rooms", room._id, { hostId: player._id });
+    await ctx.db.patch("rooms", room._id, { hostId: player._id, hostSince: Date.now() });
     return { ok: true as const };
   },
 });
@@ -82,7 +83,9 @@ export const removePlayer = mutation({
     if (other?.roomId !== room._id) throw new ConvexError("That person isn't in this room.");
     if (!other.removed) {
       await ctx.db.patch("players", playerId, { removed: true });
-      await players.presence.removeRoomUser(ctx, room._id, playerId);
+      // The component logs a warning about someone it has never seen.
+      const seen = await players.presence.listRoom(ctx, room._id);
+      if (seen.some(s => s.userId === playerId)) await players.presence.removeRoomUser(ctx, room._id, playerId);
     }
     return { ok: true as const };
   },

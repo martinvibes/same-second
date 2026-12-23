@@ -2,7 +2,7 @@
 // and the player key must never go there.
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { HEARTBEAT_MS } from "./limits";
+import { HEARTBEAT_MS, rateLimiter } from "./limits";
 import { currentPlayer, presence } from "./players";
 
 export const heartbeat = mutation({
@@ -12,6 +12,9 @@ export const heartbeat = mutation({
     const found = await currentPlayer(ctx, code, playerKey);
     if (!found) return null;
     const { room, player } = found;
+    // Unlimited, one player could open thousands of tabs and make removing them too big to run.
+    const { ok } = await rateLimiter.limit(ctx, "heartbeat", { key: player._id });
+    if (!ok) throw new ConvexError("Too many heartbeats");
     // The component wants one owner per tab id, and a tab can move to another room.
     const session = `${player._id}:${sessionId}`;
     const { sessionToken } = await presence.heartbeat(ctx, room._id, player._id, session, HEARTBEAT_MS);

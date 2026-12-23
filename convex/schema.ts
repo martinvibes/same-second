@@ -25,6 +25,7 @@ export default defineSchema({
     code: v.string(),
     target,
     hostId: v.optional(v.id("players")), // the room is stored just before its host
+    hostSince: v.number(), // a new host gets the same grace as the first
     isSample: v.boolean(),
     expiresAt: v.number(),
   }).index("by_code", ["code", "expiresAt"]),
