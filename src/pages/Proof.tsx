@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import { Top } from "../components/Top";
+import { useTitle } from "../lib/arrive";
 import proof from "../data/proof.json";
 
 const day = (iso: string) =>
@@ -9,6 +10,7 @@ const month = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export function Proof() {
+  useTitle("Does it work?");
   const { prices, reader } = proof;
   const { published } = prices;
   const share = Math.round((prices.itemsWithSeveralPrices / prices.items) * 100);

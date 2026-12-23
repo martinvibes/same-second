@@ -1,13 +1,20 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { BEAT_MS, PHONES, beatAt } from "../../src/ring/beat";
 import { litPhones } from "../../src/ring/Dial";
 import { ringSpots } from "../../src/ring/geometry";
 
 const beat = 176_000_000 * BEAT_MS;
 
+afterEach(() => vi.useRealTimers());
+
 describe("what the ring shows", () => {
   test("two devices asking at the same time see the same phones", () => {
-    for (let ms = 0; ms < BEAT_MS * 4; ms += 137) expect(beatAt(beat + ms)).toEqual(beatAt(beat + ms));
+    const moments = Array.from({ length: 300 }, (_, i) => beat + i * 137);
+    const seenOn = (deviceClock: string) => {
+      vi.useFakeTimers({ now: new Date(deviceClock) });
+      return moments.map(beatAt);
+    };
+    expect(seenOn("2026-12-23T10:00:00Z")).toEqual(seenOn("2031-01-01T03:21:07Z"));
   });
 
   test("every phone has arrived and is face down just before the turn", () => {

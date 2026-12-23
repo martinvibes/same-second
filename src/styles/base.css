@@ -38,6 +38,11 @@ h3 {
   text-wrap: balance;
 }
 
+/* Focused by the app when the page changes, not by the person. */
+h1:focus {
+  outline: none;
+}
+
 p {
   text-wrap: pretty;
 }

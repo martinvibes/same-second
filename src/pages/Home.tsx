@@ -4,21 +4,28 @@ import { JoinByCode } from "../components/JoinByCode";
 import { Phones } from "../components/Phones";
 import { Top } from "../components/Top";
 import proof from "../data/proof.json";
+import { useTitle } from "../lib/arrive";
 import { usePrefersStill } from "../lib/still";
 import { Ring } from "../ring/Ring";
 import "./home.css";
 
-const { items, itemsWithSeveralPrices } = proof.prices;
+const { items, itemsWithSeveralPrices, published } = proof.prices;
+const studied = new Date(published.testedFrom).toLocaleDateString("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 export function Home() {
+  useTitle();
   const still = usePrefersStill();
   const [paused, setPaused] = useState(false);
 
   return (
-    <>
-      <div className="hero">
-        <Top />
-        <main className="stage">
+    <div className="home">
+      <Top />
+      <main>
+        <section className="stage">
           <Ring playing={!still && !paused} />
           <div className="pitch">
             <h1>
@@ -47,50 +54,50 @@ export function Home() {
               </svg>
             </button>
           )}
-        </main>
-      </div>
+        </section>
 
-      <section className="how" aria-labelledby="how">
-        <h2 id="how">How a round works</h2>
-        <ol>
-          <li>
-            <Phones states={["down", "down", "down"]} />
-            <h3>Open the same ride</h3>
-            <p>Or the same hotel room. Stop when you see the price.</p>
-          </li>
-          <li>
-            <Phones states={["now", "now", "now"]} />
-            <h3>Screenshot on GO</h3>
-            <p>Every screen counts down to the same second.</p>
-          </li>
-          <li>
-            <Phones states={["price", "lowest", "price"]} />
-            <h3>See who pays less</h3>
-            <p>All the prices flip together. Book on that phone.</p>
-          </li>
-        </ol>
-      </section>
+        <section className="how" aria-labelledby="how">
+          <h2 id="how">How a round works</h2>
+          <ol>
+            <li>
+              <Phones states={["down", "down", "down"]} />
+              <h3>Open the same ride</h3>
+              <p>Or the same hotel room. Stop when you see the price.</p>
+            </li>
+            <li>
+              <Phones states={["now", "now", "now"]} />
+              <h3>Screenshot on GO</h3>
+              <p>Every screen counts down to the same second.</p>
+            </li>
+            <li>
+              <Phones states={["price", "lowest", "price"]} />
+              <h3>See who pays less</h3>
+              <p>All the prices flip together. Book on that phone.</p>
+            </li>
+          </ol>
+        </section>
 
-      <section className="fact" aria-labelledby="fact">
-        <div className="items" aria-hidden="true">
-          {Array.from({ length: items }, (_, i) => (
-            <i key={i} className={i < itemsWithSeveralPrices ? "several" : undefined} />
-          ))}
-        </div>
-        <h2 id="fact">
-          {itemsWithSeveralPrices} of {items} groceries had more than one price.
-        </h2>
-        <p>
-          Volunteers in a US study looked up the same Instacart groceries at the same time. We ran our price check on
-          what they found.
-        </p>
-        <Link href="/proof">See how we checked</Link>
-      </section>
+        <section className="fact" aria-labelledby="fact">
+          <div className="items" aria-hidden="true">
+            {Array.from({ length: items }, (_, i) => (
+              <i key={i} className={i < itemsWithSeveralPrices ? "several" : undefined} />
+            ))}
+          </div>
+          <h2 id="fact">
+            {itemsWithSeveralPrices} of {items} grocery items had more than one price.
+          </h2>
+          <p>
+            In {studied}, volunteers in a US study looked up the same Instacart groceries at the same time. We ran our
+            price check on what they found.
+          </p>
+          <Link href="/proof">See how we checked</Link>
+        </section>
+      </main>
 
       <footer className="end">
         <p>We can show you that prices differ. We can’t tell you why.</p>
         <a href="https://github.com/martinvibes/same-second">Code on GitHub</a>
       </footer>
-    </>
+    </div>
   );
 }

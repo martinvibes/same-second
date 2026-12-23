@@ -1,0 +1,29 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLocation } from "wouter";
+
+// Noted before the router hears about it, so a page can tell going back from going on.
+let wentBack = false;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (wentBack = true), true);
+
+// Changing page here doesn't reload anything, so do what a browser would: start at the top and
+// move the screen reader to the new page. Going back keeps the place the browser remembered.
+export function useArrival() {
+  const [path] = useLocation();
+  const last = useRef(path);
+
+  useLayoutEffect(() => {
+    if (last.current === path) return;
+    last.current = path;
+    if (!wentBack) window.scrollTo(0, 0);
+    wentBack = false;
+    const heading = document.querySelector("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [path]);
+}
+
+export function useTitle(title?: string) {
+  useEffect(() => {
+    document.title = title ? `${title} - Same Second` : "Same Second";
+  }, [title]);
+}

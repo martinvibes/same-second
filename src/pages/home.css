@@ -1,14 +1,12 @@
-.hero {
-  display: flex;
-  min-height: 100svh;
-  flex-direction: column;
+.home > .top {
   background: var(--now);
 }
 
 .stage {
   position: relative;
   display: grid;
-  flex: 1;
+  min-height: calc(100svh - 4.5rem);
+  background: var(--now);
   place-items: center;
   padding: 4.5rem 3.25rem;
 }
@@ -91,7 +89,7 @@
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: none;
+  background: var(--now);
   cursor: pointer;
 }
 

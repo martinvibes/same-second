@@ -8,6 +8,7 @@ type Props = { playing: boolean; now?: () => number };
 // The home page's ring. `now` decides everything it shows, so two devices with the same time match.
 export function Ring({ playing, now = Date.now }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const last = useRef<Beat>(null); // stays on screen while paused
 
   useEffect(() => {
     const el = canvas.current;
@@ -23,6 +24,7 @@ export function Ring({ playing, now = Date.now }: Props) {
       const key = `${beat.turn}/${beat.present}/${[...beat.lower].join()}`;
       if (key === shown) return;
       shown = key;
+      last.current = beat;
       paintBeat(ctx, spots, size, beat);
     };
 
@@ -39,7 +41,7 @@ export function Ring({ playing, now = Date.now }: Props) {
         y: spot.y + inset,
       }));
       shown = "";
-      show(playing ? beatAt(now()) : revealed());
+      show(playing ? beatAt(now()) : (last.current ?? revealed()));
     };
 
     const tick = () => {

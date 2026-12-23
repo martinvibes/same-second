@@ -39,7 +39,7 @@ describe("home", () => {
     openAt("/");
 
     const { items, itemsWithSeveralPrices } = proof.prices;
-    screen.getByRole("heading", { name: `${itemsWithSeveralPrices} of ${items} groceries had more than one price.` });
+    screen.getByRole("heading", { name: `${itemsWithSeveralPrices} of ${items} grocery items had more than one price.` });
     expect(document.querySelectorAll(".items i")).toHaveLength(items);
     expect(document.querySelectorAll(".items .several")).toHaveLength(itemsWithSeveralPrices);
   });
@@ -60,6 +60,21 @@ describe("home", () => {
     openAt("/");
 
     expect(screen.queryByRole("button", { name: /the animation/ })).toBeNull();
+  });
+});
+
+describe("moving between pages", () => {
+  test("opens the next page at the top, on its heading, with its own title", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    openAt("/");
+    expect(document.title).toBe("Same Second");
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("link", { name: "See how we checked" }));
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Does it work?" }));
+    expect(document.title).toBe("Does it work? - Same Second");
   });
 });
 

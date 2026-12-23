@@ -99,7 +99,7 @@
   border: 2px solid var(--line);
   border-radius: var(--corner);
   background: var(--white);
-  color: inherit;
+  color: var(--black);
   font: inherit;
 }
 
@@ -479,7 +479,7 @@
   border: 2px solid var(--line);
   border-radius: var(--corner);
   background: var(--white);
-  color: inherit;
+  color: var(--black);
   font: inherit;
   font-size: 1.375rem;
   line-height: 1;
@@ -502,6 +502,18 @@
 .hold .button.second {
   background: #262626;
   color: var(--white);
+}
+
+.hold .button:hover {
+  background: #ffd84d;
+}
+
+.hold .button.second:hover {
+  background: #3a3a3a;
+}
+
+.hold .button:focus-visible {
+  outline-color: var(--white);
 }
 
 .now .button.second {
