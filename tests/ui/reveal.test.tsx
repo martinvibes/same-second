@@ -274,7 +274,7 @@ describe("what next", () => {
   });
 
   const press = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Share result" })));
-  const line = /^Same ride, same moment, on Uber: ₦9,800, ₦11,200 and ₦12,400\. /;
+  const line = /^Same ride on Uber: ₦9,800, ₦11,200 and ₦12,400\. /;
   const copy = vi.fn<(text: string) => Promise<void>>(async () => {});
   const withNavigator = (parts: object) => {
     copy.mockClear();

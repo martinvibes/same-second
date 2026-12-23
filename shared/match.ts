@@ -99,7 +99,8 @@ function unread(target: Target, option: string): Check[] {
     ? checked : [...checked, settled("option", "mismatch", butRound(option, target.option))];
 }
 
-const usable = (raw: RawReading | null) => (raw?.isPriceScreen && raw.offers.length > 0 ? raw : null);
+/** The reading, if there's a price in it to go on. */
+export const usable = (raw: RawReading | null) => (raw?.isPriceScreen && raw.offers.length > 0 ? raw : null);
 
 /** The offer the owner chose, or else the one that can only be the one. */
 function choose(target: Target, offers: Offer[], picked?: number): number | null {
@@ -127,6 +128,9 @@ export function draft(target: Target, raw: RawReading | null, picked?: number):
   }
   return { priceText, currency: price?.currency ?? null, offerIndex, questions };
 }
+
+/** How a reason starts that only the owner could give. */
+export const OWNER_SAYS = "The owner says";
 
 const UNANSWERED = { problem: "Please answer every question first." };
 const NO_CURRENCY = { problem: "Which currency is this price in?" };
@@ -175,7 +179,7 @@ export function buildEntry(target: Target, raw: RawReading | null, edits: Edits,
     const answer = edits.answers?.[field];
     if (answer === undefined) return UNANSWERED;
     seen[field] = answer ? check.yes : "mismatch";
-    if (!answer && field === "place") mismatchDetail.place = "The owner says this is a different place.";
+    if (!answer && field === "place") mismatchDetail.place = `${OWNER_SAYS} this is a different place.`;
   }
 
   const clock = screen?.clock?.trim() ?? "";
