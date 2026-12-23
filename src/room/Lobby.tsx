@@ -20,6 +20,7 @@ export function Lobby({ view, seat }: { view: View; seat: Seat }) {
   const [removing, setRemoving] = useState(false);
   const host = players.find((player) => player.isHost);
   const alone = players.length < 2;
+  if (alone && removing) setRemoving(false); // nobody left to remove, and the next guest needs Start
   return (
     <div className="scene">
       <main className="scene-body">

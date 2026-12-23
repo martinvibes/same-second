@@ -100,6 +100,15 @@ describe("the lobby", () => {
     expect(button("Start the countdown")!.disabled).toBe(false);
   });
 
+  test("removing the only guest ends removing, so the next one finds Start working", async () => {
+    await open(room());
+    await press("Remove someone");
+    await change(room({ count: 1 }));
+    await change(room());
+    expect(button("Remove Ben")).toBeNull();
+    expect(button("Start the countdown")!.disabled).toBe(false);
+  });
+
   test("a full room has no place left", async () => {
     await open(room({ count: 12 }));
     expect(screen.getAllByRole("listitem")).toHaveLength(12);
