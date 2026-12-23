@@ -24,6 +24,7 @@ export const MAX_TEXT = 80; // anything typed about a price
 export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
 export const DAILY_SPEND_MICROS = 5_000_000; // $5 of AI a day, in millionths of a dollar
 export const RESERVED_MICROS = 20_000; // held for a try until its real cost is known
+const ADDRESS_MICROS = 1_000_000; // $1 of that for any one address, refilling over a day
 
 export const SLOW_DOWN = { problem: "Slow down. Try again in a moment." };
 export const TOO_MANY = { problem: "Too many tries. Wait a minute and try again." };
@@ -48,7 +49,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   join: { kind: "token bucket", rate: 10, period: MINUTE }, // per device
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
   screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
-  aiAddress: { kind: "token bucket", rate: 300, period: DAY, capacity: 120 }, // AI readings
+  aiAddress: { kind: "token bucket", rate: ADDRESS_MICROS, period: DAY }, // what its AI readings cost
 });
 
 type Counted = "createRoom" | "wrongCode";

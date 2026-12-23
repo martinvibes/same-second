@@ -71,6 +71,12 @@ export default defineSchema({
     .index("by_round_player", ["roundId", "playerId"])
     .index("by_storage", ["storageId"]),
 
+  // A try at a screenshot whose cost isn't counted yet.
+  holds: defineTable({
+    entryId: v.id("entries"), attempt: v.number(), run: v.string(), day: v.string(),
+    address: v.optional(v.string()), // hashed
+  }).index("by_entry", ["entryId", "attempt"]),
+
   // What the AI has cost, one row per UTC day.
   spend: defineTable({ day: v.string(), micros: v.number() }).index("by_day", ["day"]),
 });

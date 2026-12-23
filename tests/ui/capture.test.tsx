@@ -183,6 +183,14 @@ describe("sending a screenshot", () => {
     expect(problem()).toBeUndefined();
   });
 
+  test("what the server says about a refused picture is shown, not that it isn't a price screen", async () => {
+    answers("capture:finish", { problem: "That picture is too big." });
+    await open(nothingYet);
+    await choose();
+    await change(playing(["waiting", "waiting"], { status: "retake" }));
+    expect(problem()).toBe("That picture is too big.");
+  });
+
   test("after a reload the one on its way is lost, so the button is back", async () => {
     await open(sent);
     expect(heading()).toBe("80seconds left");

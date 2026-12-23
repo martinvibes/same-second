@@ -24,6 +24,15 @@ export function fakeClock({ queue = false } = {}) {
   });
 }
 
+/** Lets the queue get on with it until `done`. Only a few seconds pass, so no round deadline does. */
+export async function until(done: () => unknown) {
+  for (let i = 0; i < 1000; i++) { // long enough for a mutation's own retries, which wait
+    await vi.advanceTimersByTimeAsync(10);
+    if (await done()) return;
+  }
+  throw new Error("It never happened");
+}
+
 export type T = ReturnType<typeof initTest>;
 export const ride: Target = { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" };
 export const key = (n: number) => n.toString(16).padStart(64, "a");

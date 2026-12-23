@@ -13,7 +13,7 @@ const cut = (text: string | null) => text && short(text);
 
 // Far more than any price screen holds. Without a limit, a wild reading could make the
 // round too big to store, and so never revealed.
-export const clip = (raw: RawReading): RawReading => ({
+const clip = (raw: RawReading): RawReading => ({
   isPriceScreen: raw.isPriceScreen, appName: cut(raw.appName),
   offers: raw.offers.slice(0, 20).map(o => ({ option: cut(o.option), priceText: cut(o.priceText) })),
   hotelName: cut(raw.hotelName), checkIn: cut(raw.checkIn), checkOut: cut(raw.checkOut), guests: cut(raw.guests),
