@@ -42,7 +42,7 @@ export const claim = internalMutation({
     const held = (await holdsFor(ctx, entryId, attempt)).find(hold => hold.run === run);
     if (held) return go;
     const { address } = row;
-    if (address && !(await rateLimiter.check(ctx, "aiAddress", { key: address, count: RESERVED_MICROS })).ok) return over;
+    if (address && !(await rateLimiter.check(ctx, "aiSpendAddress", { key: address, count: RESERVED_MICROS })).ok) return over;
     const day = await reserveSpend(ctx);
     if (!day) return over;
     await ctx.db.insert("holds", { entryId, attempt, run, day, address });
@@ -56,7 +56,7 @@ async function close(ctx: MutationCtx, { _id, day, address }: Doc<"holds">, cost
   const total = (await spendOn(ctx, day))!;
   await ctx.db.patch("spend", total._id, { micros: total.micros - RESERVED_MICROS + cost });
   // `reserve` takes it even if the address can't afford it: the money is already spent.
-  if (address) await rateLimiter.limit(ctx, "aiAddress", { key: address, count: cost, reserve: true });
+  if (address) await rateLimiter.limit(ctx, "aiSpendAddress", { key: address, count: cost, reserve: true });
   await ctx.db.delete("holds", _id);
 }
 

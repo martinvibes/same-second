@@ -9,6 +9,7 @@
  */
 
 import type * as address from "../address.js";
+import type * as again from "../again.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
 import type * as door from "../door.js";
@@ -38,6 +39,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   address: typeof address;
+  again: typeof again;
   budget: typeof budget;
   capture: typeof capture;
   door: typeof door;

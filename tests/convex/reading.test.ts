@@ -314,9 +314,9 @@ const fromAddress = (t: T) => t.withRequestMetadata({ ip: IP }) as unknown as T;
 const DOLLAR = 1_000_000;
 const bucket = async () => ({ key: await sha256(IP) });
 const addressHas = async (t: T) =>
-  Math.round((await t.run(async ctx => rateLimiter.getValue(ctx, "aiAddress", await bucket()))).value);
+  Math.round((await t.run(async ctx => rateLimiter.getValue(ctx, "aiSpendAddress", await bucket()))).value);
 const leaveAddress = (t: T, micros: number) => t.run(async ctx =>
-  rateLimiter.limit(ctx, "aiAddress", { ...await bucket(), count: DOLLAR - micros }));
+  rateLimiter.limit(ctx, "aiSpendAddress", { ...await bucket(), count: DOLLAR - micros }));
 const holds = (t: T) => t.run(ctx => ctx.db.query("holds").collect());
 
 test.each([[20_000, false], [19_999, true]])("with %i millionths left for its address, aiDown is %s", async (left, aiDown) => {
@@ -345,7 +345,7 @@ test("an address refills $1 a day, and no more", async () => {
   const { t } = await round();
   await leaveAddress(t, 0);
   const has = async (count: number) => (await t.run(async ctx =>
-    rateLimiter.check(ctx, "aiAddress", { ...await bucket(), count }))).ok;
+    rateLimiter.check(ctx, "aiSpendAddress", { ...await bucket(), count }))).ok;
   vi.setSystemTime(Date.now() + 12 * 60 * 60 * 1000);
   expect([await has(499_000), await has(501_000)]).toEqual([true, false]);
   vi.setSystemTime(Date.now() + 48 * 60 * 60 * 1000);
@@ -404,7 +404,7 @@ function failing(step: "claim" | "save" | "settle", times: number) {
       left-- > 0 ? Promise.reject(conflict()) : check(...args));
   } else if (step === "settle") {
     vi.spyOn(rateLimiter, "limit").mockImplementation((ctx, name, ...rest) =>
-      name === "aiAddress" && left-- > 0 ? Promise.reject(conflict()) : limit(ctx, name, ...rest));
+      name === "aiSpendAddress" && left-- > 0 ? Promise.reject(conflict()) : limit(ctx, name, ...rest));
   } else {
     for (; left > 0; left--) vi.mocked(showReading).mockRejectedValueOnce(conflict());
   }

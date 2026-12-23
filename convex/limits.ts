@@ -49,7 +49,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   join: { kind: "token bucket", rate: 10, period: MINUTE }, // per device
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
   screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
-  aiAddress: { kind: "token bucket", rate: ADDRESS_MICROS, period: DAY }, // what its AI readings cost
+  aiSpendAddress: { kind: "token bucket", rate: ADDRESS_MICROS, period: DAY }, // what its AI readings cost, in millionths
 });
 
 type Counted = "createRoom" | "wrongCode";
