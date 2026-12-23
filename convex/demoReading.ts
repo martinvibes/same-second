@@ -52,9 +52,9 @@ export const save = internalMutation({
 export const onRead = internalMutation({
   args: vOnCompleteArgs(v.object(job)),
   handler: async (ctx, { context: { demoId }, result }) => {
-    const notPrice = result.kind === "success" && (result.returnValue as Outcome).kind === "not_price";
-    const oneOff = result.kind === "failed" && isOneOff(result.error);
-    await end(ctx, demoId, notPrice ? "not_price" : oneOff ? "unread" : "down");
+    const kind = result.kind === "success" ? (result.returnValue as Outcome).kind : null;
+    const oneOff = result.kind === "failed" && isOneOff(result.error); // about this picture only
+    await end(ctx, demoId, kind === "not_price" ? kind : oneOff || kind === "refused" ? "unread" : "down");
     await closeHolds(ctx, demoId);
   },
 });
@@ -65,6 +65,7 @@ export const forget = internalMutation({
     const row = await ctx.db.get("demos", demoId);
     if (!row) return;
     await deletePicture(ctx, row.storageId);
+    await closeHolds(ctx, demoId); // a lost job's, which hold the address
     await ctx.db.delete("demos", demoId);
   },
 });

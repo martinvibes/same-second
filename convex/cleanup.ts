@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { closeEntryHolds } from "./budget";
 import { CAPTURE_MS, HARD_STOP_MS, PICTURE_LIFE_MS, UNCLAIMED_MS } from "./limits";
 import { deletePicture, isTaken } from "./files";
 
@@ -14,6 +15,7 @@ async function wipeRound(ctx: MutationCtx, roundId: Id<"rounds">) {
   const rows = await ctx.db.query("entries").withIndex("by_round_player", q => q.eq("roundId", roundId)).collect();
   for (const row of rows) {
     await deletePicture(ctx, row.storageId);
+    await closeEntryHolds(ctx, row._id);
     await ctx.db.patch("entries", row._id,
       { storageId: undefined, raw: undefined, readAt: undefined, address: undefined });
   }

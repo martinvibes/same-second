@@ -28,9 +28,10 @@ export const onRead = internalMutation({
   handler: async (ctx, { context, result }) => {
     const { entryId, attempt } = context;
     const kind = result.kind === "success" ? (result.returnValue as Outcome).kind : "failed";
-    // Both tries failed, the job was cancelled, or no money is left for it: the owner types.
+    // Both tries failed, the job was cancelled, the picture was refused or no money is left for it:
+    // the owner types.
     // After a reading was saved the entry is no longer waiting, so this changes nothing.
-    if (kind === "failed" || kind === "over") await showReading(ctx, entryId, attempt, null);
+    if (kind === "failed" || kind === "over" || kind === "refused") await showReading(ctx, entryId, attempt, null);
     if (kind === "not_price") await notAPrice(ctx, entryId, attempt);
     await closeHolds(ctx, jobName(context));
     await forgetAddress(ctx, entryId, attempt);

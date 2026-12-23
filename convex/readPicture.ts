@@ -10,11 +10,12 @@ import { again } from "./again";
 import { UNKNOWN_COST_USD } from "./limits";
 import { readScreenshot, ReadingFailed } from "./reader";
 
-export type Outcome = { kind: "stop" | "over" | "not_price" | "read" };
+export type Outcome = { kind: "stop" | "over" | "refused" | "not_price" | "read" };
 type Claim = { kind: "go"; storageId: Id<"_storage"> } | { kind: "stop" | "over" };
 type Steps = { claim: (run: string) => Promise<Claim>; save: (raw: RawReading) => Promise<unknown> };
 
-// The service refused the picture itself, so asking again would be no use.
+// The service refused the picture itself, so asking again would be no use. That says nothing about
+// what it shows, so its owner types.
 const REFUSED = [400, 413, 415, 422];
 
 /** `claim` and `save` may be asked twice, and must change nothing the second time. */
@@ -47,7 +48,7 @@ export async function readPicture(ctx: ActionCtx, job: string, { claim, save }: 
     costUsd = error.costUsd;
     if (REFUSED.includes(error.status!)) {
       console.warn(`picture refused: ${error.status}`); // a fault in the setup would show here
-      return { kind: "not_price" };
+      return { kind: "refused" };
     }
     // The queue logs what's thrown here, and tries once more.
     throw new Error(`reading failed: ${error.reason} ${error.status ?? ""}`);

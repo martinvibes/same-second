@@ -6,7 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { sha256 } from "../../convex/players";
 import { readScreenshot } from "../../convex/reader";
 import {
-  at, begin, confirm, fakeClock, finish, GO, good, image, join, key, rows, screen, sent, start, started, typed, until,
+  at, begin, confirm, fakeClock, finish, GO, good, hush, image, join, key, rows, screen, sent, start, started, typed, until,
   view, type T,
 } from "./game";
 
@@ -17,6 +17,7 @@ fakeClock({ queue: true });
 // Unless a test says otherwise, a picture is still being read when it ends.
 const unanswered: (() => void)[] = [];
 beforeEach(() => {
+  hush(); // the queue's own lines
   reader.mockReset().mockImplementation(() => new Promise(done => {
     unanswered.push(() => done({ raw: screen("1"), costUsd: 0 }));
   }));
