@@ -1,5 +1,5 @@
 // Two full rounds on a running backend, with 12 separate connections: `npm run test:live`.
-// Uses only public functions and a room marked as a sample. Leaves what it makes behind.
+// Uses only public functions, and nobody says yes to showing a round, so none goes public. Leaves what it makes behind.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";

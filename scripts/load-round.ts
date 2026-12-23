@@ -1,4 +1,4 @@
-// 12 connections play live rounds in a sample room with typed prices: `npm run load`.
+// 12 connections play live rounds with typed prices, so none can go public: `npm run load`.
 // For every phone it measures how long before `revealAt` the result arrived, and how far apart the flips
 // would be. A phone flips when its own estimate of the server's time reaches `revealAt`, or when the
 // result arrives if that is later. All 12 share this computer's clock, so the flips can be compared.
