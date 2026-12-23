@@ -1,7 +1,7 @@
 import { MODEL_COMPANY } from "../../shared/readerModel";
 import { Problem } from "../components/Problem";
 import { deviceKind } from "../lib/identity";
-import { useReached, useSecondsLeft } from "../lib/when";
+import { usePassed, useSecondsLeft } from "../lib/when";
 import { Dial, litPhones } from "../ring/Dial";
 import { Person } from "./Person";
 import type { View } from "./Reveal";
@@ -23,8 +23,9 @@ type Props = {
 // GO, and the 90 seconds after it.
 export function Capture({ round, players, sending, problem, onChoose, onType }: Props) {
   const { goAt, captureEndsAt, statuses, mine } = round;
-  const left = useSecondsLeft(captureEndsAt);
-  const counting = useReached(goAt + GO_SHOWN_MS);
+  // A clock put back just after GO would otherwise say 91.
+  const left = Math.min((captureEndsAt - goAt) / 1000, useSecondsLeft(captureEndsAt));
+  const counting = usePassed(goAt + GO_SHOWN_MS);
   const seconds = left === 1 ? "second left" : "seconds left";
   const refused = mine?.status === "retake" && !sending ? "That doesn’t look like a price screen. Send another." : null;
 
