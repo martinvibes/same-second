@@ -158,9 +158,12 @@ export function buildEntry(target: Target, raw: RawReading | null, edits: Edits,
   const shown = screenText ? parsePrice(screenText) : null;
   const agreed = edits.answers?.currency;
   if (shown?.currency === currency && (shown.certain || agreed)) seen.currency = "seen";
-  else if (known || price.certain || (screen && agreed)) seen.currency = "word";
-  // With no screen there was no question to answer, so the currency has to be named.
-  else return screen && agreed === undefined ? UNANSWERED : NO_CURRENCY;
+  else if (known || price.certain) seen.currency = "word";
+  else {
+    // A "$" or "¥" can be agreed to only if the screen's own price raised that very question.
+    const asked = shown && !shown.certain && shown.currency === currency;
+    return asked && agreed === undefined ? UNANSWERED : NO_CURRENCY;
+  }
 
   for (const check of screen ? checks(target, screen, offer) : unread(target, typedOption!)) {
     const { field } = check;

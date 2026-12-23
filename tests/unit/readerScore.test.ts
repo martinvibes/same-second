@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { parseArgs, readLabels, score, summary, type Label } from "../../scripts/readerScore";
+import { runAll, type Io } from "../../scripts/readerRun";
+import { parseArgs, readLabels, score, summary, type Label, type Result } from "../../scripts/readerScore";
 import type { RawReading } from "../../shared/types";
 
 const label: Label = {
@@ -58,17 +59,127 @@ describe("score", () => {
   });
 });
 
+const result: Result = { outcome: "exact", clockRight: null, costUsd: 0.01, seconds: 2, status: null };
+
 test("summary counts, adds up the cost and takes the median time", () => {
-  const result = { clockRight: null, costUsd: 0.01, seconds: 2 };
   expect(summary([
-    { ...result, outcome: "exact", clockRight: true, seconds: 1 },
-    { ...result, outcome: "exact", clockRight: false, seconds: 9 },
+    { ...result, clockRight: true, seconds: 1 },
+    { ...result, clockRight: false, seconds: 9 },
     { ...result, outcome: "invented" },
   ])).toEqual([
     "exact 2, wrong 0, couldn't read 0, invented 1, of 3",
     "clocks right 1 of 2",
     "cost $0.0300, median 2.0 s",
   ]);
+});
+
+test("service failures are counted apart, and the check is called incomplete", () => {
+  const failed: Result = { ...result, outcome: "service", seconds: 60, status: 429 };
+  expect(summary([result, failed, { ...failed, status: null }, failed])).toEqual([
+    "exact 1, wrong 0, couldn't read 0, invented 0, of 1",
+    "clocks right 0 of 0",
+    "cost $0.0400, median 2.0 s",
+    "service failures 3 (status 429, none)",
+    "The check is incomplete: the service failed, so these numbers can't decide it.",
+  ]);
+  expect(summary([failed])[2]).toBe("cost $0.0100, median 0.0 s");
+});
+
+describe("running the screenshots", () => {
+  const labels = ["a", "b", "c", "d"].map(file => ({ ...label, file: `${file}.png` }));
+  const good = { raw: reading(["UberX", "₦9,800"]), costUsd: 0.01, seconds: 1 };
+  /** Storage as a set of file names: an upload adds one, a completed read takes it away. */
+  function fake(over: Partial<Io> = {}) {
+    const stored = new Set<string>();
+    const uploads: string[] = [];
+    const io: Io = {
+      upload: async l => {
+        uploads.push(l.file);
+        stored.add(l.file);
+        return l.file;
+      },
+      read: async id => {
+        stored.delete(id);
+        return good;
+      },
+      remove: async id => {
+        stored.delete(id);
+      },
+      ...over,
+    };
+    return { io, stored, uploads };
+  }
+  const later = () => new Promise(resolve => setTimeout(resolve, 5));
+
+  test("scores every screenshot", async () => {
+    const { io, stored } = fake();
+    const seen: string[] = [];
+    const run = await runAll(labels, 2, io, file => seen.push(file));
+    expect(run).toMatchObject({ failed: null, left: 0 });
+    expect(run.results.map(r => r.outcome)).toEqual(["exact", "exact", "exact", "exact"]);
+    expect(seen.toSorted()).toEqual(["a.png", "b.png", "c.png", "d.png"]);
+    expect(stored.size).toBe(0);
+  });
+
+  test("a service failure isn't a failed reading", async () => {
+    const { io } = fake({ read: async () => ({ raw: null, costUsd: 0.02, seconds: 1, reason: "service", status: 404 }) });
+    const run = await runAll(labels.slice(0, 1), 5, io);
+    expect(run.results).toEqual([{ outcome: "service", clockRight: null, costUsd: 0.02, seconds: 1, status: 404 }]);
+  });
+
+  test.each(["timeout", "bad_reply"] as const)("a %s is a failed reading", async reason => {
+    const { io } = fake({ read: async () => ({ raw: null, costUsd: 0.02, seconds: 1, reason, status: null }) });
+    expect((await runAll(labels.slice(0, 1), 5, io)).results[0].outcome).toBe("couldn't read");
+  });
+
+  test("after a failure, work in flight finishes, nothing new starts and nothing is left stored", async () => {
+    const { io, stored, uploads } = fake();
+    const finished: string[] = [];
+    const run = await runAll(labels, 2, {
+      ...io,
+      read: async id => {
+        if (id === "a.png") throw new Error("SECRET");
+        await later();
+        finished.push(id);
+        return io.read(id);
+      },
+    });
+    expect(run).toMatchObject({ failed: "a.png", left: 0 });
+    expect(finished).toEqual(["b.png"]);
+    expect(uploads).toEqual(["a.png", "b.png"]);
+    expect(stored.size).toBe(0);
+  });
+
+  test("uploads that can't be deleted are counted", async () => {
+    const { io } = fake({
+      read: async () => {
+        throw new Error("down");
+      },
+      remove: async () => {
+        throw new Error("down");
+      },
+    });
+    expect(await runAll(labels, 2, io)).toMatchObject({ failed: "a.png", left: 2, results: [] });
+  });
+
+  test("a failed upload stops the run", async () => {
+    const { io, uploads } = fake({
+      upload: async () => {
+        throw new Error("down");
+      },
+    });
+    expect(await runAll(labels, 1, io)).toMatchObject({ failed: "a.png", left: 0 });
+    expect(uploads).toEqual([]);
+  });
+
+  test("being told to stop starts nothing new", async () => {
+    const { io, uploads } = fake();
+    let stop = false;
+    await runAll(labels, 1, io, () => {
+      stop = true;
+    }, () => stop);
+    expect(uploads).toEqual(["a.png"]);
+  });
 });
 
 describe("arguments", () => {

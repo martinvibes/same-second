@@ -27,9 +27,10 @@ test("reads a stored screenshot and deletes it", async () => {
 });
 
 test("a failed read still reports its cost and deletes the screenshot", async () => {
-  reader.mockRejectedValue(new ReadingFailed(0.002));
+  reader.mockRejectedValue(new ReadingFailed(0.002, "service", 429));
   const { t, left, args } = await stored();
-  expect(await t.action(internal.readerCheck.read, args)).toMatchObject({ raw: null, costUsd: 0.002 });
+  expect(await t.action(internal.readerCheck.read, args))
+    .toMatchObject({ raw: null, costUsd: 0.002, reason: "service", status: 429 });
   expect(await left()).toEqual([]);
 });
 
@@ -37,5 +38,12 @@ test("any other error deletes the screenshot too", async () => {
   reader.mockRejectedValue(new Error("boom"));
   const { t, left, args } = await stored();
   await expect(t.action(internal.readerCheck.read, args)).rejects.toThrow("boom");
+  expect(await left()).toEqual([]);
+});
+
+test("an upload can be deleted, and deleting it twice is fine", async () => {
+  const { t, left, args: { storageId } } = await stored();
+  await t.mutation(internal.readerCheck.remove, { storageId });
+  await t.mutation(internal.readerCheck.remove, { storageId });
   expect(await left()).toEqual([]);
 });

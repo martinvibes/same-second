@@ -34,6 +34,11 @@ describe("readDate", () => {
     ["12/28/2026", { month: 12, day: 28, year: 2026 }],
     ["05.05.2026", { month: 5, day: 5, year: 2026 }],
     ["29 Feb", { month: 2, day: 29, year: null }],
+    ["Tues, 29 Dec", { month: 12, day: 29, year: null }],
+    ["Thur 31 Dec", { month: 12, day: 31, year: null }],
+    ["Thurs, Dec 31", { month: 12, day: 31, year: null }],
+    ["4 Sept", { month: 9, day: 4, year: null }],
+    ["Sept 4, 2026", { month: 9, day: 4, year: 2026 }],
   ])("reads %s", (text, date) => expect(readDate(text)).toEqual(date));
 
   test.each([
@@ -66,10 +71,23 @@ describe("readTaxes", () => {
     "+US$12 taxes and fees", "+₦12,000 in taxes", "+ fees and taxes", "Room + ₦500 tax",
     "Excluding taxes", "Excl. VAT", "Excludes taxes and fees", "Taxes not included", "Taxes and fees are not included",
     "Does not include taxes", "Doesn’t include taxes", "Not including taxes", "Before taxes", "Taxes extra",
+    "Excludes ₦5,000 city tax", "Excluding NGN 5,000 tourist tax", "Excl. 7.5% local taxes", "+₦500 city tax",
+    "+ $4 resort fee", "City tax payable at the property", "Taxes and fees due at the hotel",
+    "Tourist tax of €3 collected on arrival", "City tax not included", "City tax: ₦500 payable at property",
+    "Excludes: city tax", "City tax is charged separately", "Additional city tax applies",
   ])("%s is excluded", text => expect(readTaxes(text)).toBe("excluded"));
 
   test.each([
     null, "", "Free cancellation", "Includes breakfast", "Taxes may apply", "May include taxes",
-    "Includes taxes. Breakfast not included",
+    "Includes taxes. Breakfast not included", "Some taxes included", "No fees payable at the hotel",
+    // Says both, so it settles nothing.
+    "Includes VAT. Excludes ₦5,000 city tax", "Includes VAT · +₦500 city tax",
+    "Includes taxes. City tax payable at the property", "Includes taxes, excluding local tax",
+    "Taxes included except tourist tax", "VAT included, city tax not included",
+    "Includes taxes · + city tax", "Includes VAT, plus NGN 2,000 per night tourist levy",
+    "Includes taxes and fees. Resort fee due at the hotel", "Includes VAT. Tourist tax collected on arrival",
+    "Includes taxes. Pay the city tax at the property", "Including VAT. Does not include ₦500 local tax",
+    "Includes VAT. City tax: ₦500 payable at property", "Includes VAT. Excludes: city tax",
+    "Includes VAT. City tax is charged separately", "Includes VAT. Additional city tax applies",
   ])("%s is not shown", text => expect(readTaxes(text)).toBe("not_shown"));
 });

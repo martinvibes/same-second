@@ -76,6 +76,12 @@ test("words in the image stay plain content, and extra fields are dropped", asyn
 
 describe("failures", () => {
   const secret = "SECRET REPLY";
+  const nothingLeaks = (error: ReadingFailed) =>
+    expect(`${error.message} ${error.cause ?? ""} ${JSON.stringify(error)}`).not.toContain(secret);
+  const apiError = (statusCode: number | undefined, isRetryable: boolean) => new APICallError({
+    message: secret, url: "https://example.test", requestBodyValues: {}, responseBody: secret,
+    statusCode, isRetryable, responseHeaders: { "retry-after-ms": "1" },
+  });
 
   test.each([
     ["breaks the schema", JSON.stringify({ ...reading, guests: 2, note: secret })],
@@ -85,23 +91,36 @@ describe("failures", () => {
     mock(async () => answer(text, 0.003));
     const error = await failure();
     expect(error).toBeInstanceOf(ReadingFailed);
-    expect(error.costUsd).toBe(0.003);
-    expect(`${error.message} ${error.cause ?? ""} ${JSON.stringify(error)}`).not.toContain(secret);
+    expect(error).toMatchObject({ reason: "bad_reply", status: null, costUsd: 0.003 });
+    nothingLeaks(error);
   });
 
-  test("a provider error, after one retry", async () => {
-    const model = mock(async () => {
-      throw new APICallError({
-        message: secret, url: "https://example.test", requestBodyValues: {}, isRetryable: true,
-        responseHeaders: { "retry-after-ms": "1" },
-      });
-    });
-    const error = await failure();
-    expect(error).toBeInstanceOf(ReadingFailed);
-    expect(error.costUsd).toBe(0.02);
-    expect(error.message).not.toContain(secret);
-    expect(model.doGenerateCalls).toHaveLength(2);
+  test("a reply cut off before any text", async () => {
+    mock(async () => ({ ...answer(""), content: [], finishReason: { unified: "length", raw: undefined } }));
+    expect(await failure()).toMatchObject({ reason: "bad_reply", status: null });
   });
+
+  test.each([[429, true, 2], [404, false, 1], [503, true, 2]])(
+    "the service answering %i", async (status, retryable, calls) => {
+      const model = mock(async () => {
+        throw apiError(status, retryable);
+      });
+      const error = await failure();
+      expect(error).toBeInstanceOf(ReadingFailed);
+      expect(error).toMatchObject({ reason: "service", status, costUsd: 0.02 });
+      expect(model.doGenerateCalls).toHaveLength(calls);
+      nothingLeaks(error);
+    });
+
+  test.each([["no connection", apiError(undefined, false)], ["a setup error", new Error(secret)]])(
+    "%s", async (_, thrown) => {
+      mock(async () => {
+        throw thrown;
+      });
+      const error = await failure();
+      expect(error).toMatchObject({ reason: "service", status: null });
+      nothingLeaks(error);
+    });
 
   test("a timeout of 20 s in total", async () => {
     const controller = new AbortController();
@@ -110,7 +129,7 @@ describe("failures", () => {
       abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason));
       controller.abort(new DOMException("timed out", "TimeoutError"));
     }));
-    expect(await failure()).toBeInstanceOf(ReadingFailed);
+    expect(await failure()).toMatchObject({ reason: "timeout", status: null });
     expect(timeout.mock.calls).toEqual([[20_000]]);
     expect(model.doGenerateCalls).toHaveLength(1);
   });

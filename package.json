@@ -11,7 +11,7 @@
     "dev": "convex dev --start vite",
     "build": "vite build",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p convex",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p convex && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "e2e": "playwright test --pass-with-no-tests",
     "deploy": "static-hosting deploy"
@@ -36,6 +36,7 @@
     "@playwright/test": "1.66.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",

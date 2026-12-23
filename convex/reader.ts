@@ -1,6 +1,6 @@
 // The screenshot reader: a model copies text off one image. It isn't told what the round asked for.
 import { convexGateway } from "@convex-dev/ai-sdk-provider";
-import { generateText, Output } from "ai";
+import { APICallError, generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output, RetryError } from "ai";
 import { z } from "zod";
 import type { RawReading as Reading } from "../shared/types";
 import { READ_TIMEOUT_MS, UNKNOWN_COST_USD } from "./limits";
@@ -30,14 +30,31 @@ export const RawReading = z.object({
 }) satisfies z.ZodType<Reading>;
 export type RawReading = z.infer<typeof RawReading>;
 
-/** A failed read still costs money. Carries no image and nothing the model said. */
+// "service" is the gateway or the setup, not the model: a model id, no zero-retention endpoint, a rate limit.
+export type FailureReason = "timeout" | "bad_reply" | "service";
+
+/** A failed read still costs money. Carries no image and nothing the model or the service said. */
 export class ReadingFailed extends Error {
   readonly costUsd: number;
-  constructor(costUsd: number) {
+  readonly reason: FailureReason;
+  readonly status: number | null;
+  constructor(costUsd: number, reason: FailureReason, status: number | null = null) {
     super("Couldn't read the screenshot.");
     this.name = "ReadingFailed";
     this.costUsd = costUsd;
+    this.reason = reason;
+    this.status = status;
   }
+}
+
+function failure(error: unknown, costUsd: number): ReadingFailed {
+  const last = RetryError.isInstance(error) ? error.lastError : error;
+  if (NoObjectGeneratedError.isInstance(last) || NoOutputGeneratedError.isInstance(last)) {
+    return new ReadingFailed(costUsd, "bad_reply");
+  }
+  const name = (last as { name?: unknown } | null)?.name;
+  if (name === "TimeoutError" || name === "AbortError") return new ReadingFailed(costUsd, "timeout");
+  return new ReadingFailed(costUsd, "service", APICallError.isInstance(last) ? last.statusCode ?? null : null);
 }
 
 export async function readScreenshot(image: Uint8Array, mediaType: string, model = MODEL):
@@ -59,7 +76,7 @@ export async function readScreenshot(image: Uint8Array, mediaType: string, model
       },
     });
     return { raw: result.output, costUsd };
-  } catch {
-    throw new ReadingFailed(costUsd);
+  } catch (error) {
+    throw failure(error, costUsd);
   }
 }

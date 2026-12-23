@@ -195,11 +195,21 @@ describe("currency", () => {
   test("a code the owner typed is their word", () =>
     expect(build(ride, dollars, { priceText: "CA$24.90" }))
       .toMatchObject({ currency: "CAD", typed: true, seen: { currency: "word" } }));
-  test("a typed dollar price still needs an answer", () => {
-    expect(problem(ride, screen, { priceText: "$30" })).toBe("Please answer every question first.");
-    expect(build(ride, screen, { priceText: "$30", ...yes("currency") }))
+  test.each(["₦9,800", "1200"])("typing a dollar price over %s asks for the currency by name", priceText => {
+    const raw = rideScreen({ offers: offers(["UberX", priceText]) });
+    for (const answered of [{}, yes("currency")]) {
+      expect(problem(ride, raw, { priceText: "$30", ...answered })).toBe("Which currency is this price in?");
+    }
+    expect(build(ride, raw, { priceText: "$30", currency: "USD" }))
       .toMatchObject({ currency: "USD", seen: { currency: "word" } });
   });
+  test("a typed dollar price is covered by the screen's own dollar question", () => {
+    expect(problem(ride, dollars, { priceText: "$30" })).toBe("Please answer every question first.");
+    expect(build(ride, dollars, { priceText: "$30", ...yes("currency") }))
+      .toMatchObject({ currency: "USD", typed: true, seen: { currency: "seen" } });
+  });
+  test("but not by a question about another sign", () =>
+    expect(problem(ride, dollars, { priceText: "¥900", ...yes("currency") })).toBe("Which currency is this price in?"));
 });
 
 describe("choosing the offer", () => {

@@ -8,7 +8,10 @@ export type Label = {
   clock: string | null; currency: string | null; otherPrices: string[];
 };
 export type Outcome = "exact" | "wrong" | "couldn't read" | "invented";
-export type Result = { outcome: Outcome; clockRight: boolean | null; costUsd: number; seconds: number };
+// "service" means the model was never tried, so it isn't one of the outcomes.
+export type Result = {
+  outcome: Outcome | "service"; clockRight: boolean | null; costUsd: number; seconds: number; status: number | null;
+};
 
 export const MEDIA_TYPES: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
@@ -104,14 +107,22 @@ export function score(label: Label, raw: RawReading | null): { outcome: Outcome;
 }
 
 export function summary(results: Result[]): string[] {
-  const count = (outcome: Outcome) => `${outcome} ${results.filter(r => r.outcome === outcome).length}`;
-  const clocks = results.filter(r => r.clockRight !== null);
-  const times = results.map(r => r.seconds).toSorted((a, b) => a - b);
-  const median = (times[Math.floor((times.length - 1) / 2)] + times[Math.ceil((times.length - 1) / 2)]) / 2;
+  const scored = results.filter(r => r.outcome !== "service");
+  const failed = results.filter(r => r.outcome === "service");
+  const count = (outcome: Outcome) => `${outcome} ${scored.filter(r => r.outcome === outcome).length}`;
+  const clocks = scored.filter(r => r.clockRight !== null);
+  const times = scored.map(r => r.seconds).toSorted((a, b) => a - b);
+  const middle = (times.length - 1) / 2;
+  const median = times.length ? (times[Math.floor(middle)] + times[Math.ceil(middle)]) / 2 : 0;
   const cost = results.reduce((sum, r) => sum + r.costUsd, 0);
+  const statuses = [...new Set(failed.map(r => r.status ?? "none"))].join(", ");
   return [
-    `${(["exact", "wrong", "couldn't read", "invented"] as const).map(count).join(", ")}, of ${results.length}`,
+    `${(["exact", "wrong", "couldn't read", "invented"] as const).map(count).join(", ")}, of ${scored.length}`,
     `clocks right ${clocks.filter(r => r.clockRight).length} of ${clocks.length}`,
     `cost $${cost.toFixed(4)}, median ${median.toFixed(1)} s`,
+    ...(failed.length ? [
+      `service failures ${failed.length} (status ${statuses})`,
+      "The check is incomplete: the service failed, so these numbers can't decide it.",
+    ] : []),
   ];
 }

@@ -8,6 +8,14 @@ export const uploadUrl = internalMutation({
   handler: ctx => ctx.storage.generateUploadUrl(),
 });
 
+/** For an upload that was never read. Deleting one that's already gone is fine. */
+export const remove = internalMutation({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, { storageId }) => {
+    if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+  },
+});
+
 /** Reads one uploaded screenshot with the given model. The screenshot is deleted whatever happens. */
 export const read = internalAction({
   args: { storageId: v.id("_storage"), model: v.string() },
@@ -21,7 +29,8 @@ export const read = internalAction({
       return { ...reading, seconds: seconds() };
     } catch (error) {
       if (!(error instanceof ReadingFailed)) throw error;
-      return { raw: null, costUsd: error.costUsd, seconds: seconds() };
+      const { costUsd, reason, status } = error;
+      return { raw: null, costUsd, reason, status, seconds: seconds() };
     } finally {
       await ctx.storage.delete(storageId);
     }
