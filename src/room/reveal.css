@@ -160,6 +160,7 @@ p + .past {
   min-height: 1.5em;
   font-size: var(--text-s);
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 /* For screen readers only. */
