@@ -32,13 +32,15 @@ test("a laptop and its owner's phone play a round, and hear plainly that the pri
   await expect(laptop.getByRole("heading", { level: 1 })).toHaveText("You’re already two shoppers: this laptop and your phone.");
   await expect(laptop.getByText("The room shows a QR code for your phone.")).toBeVisible();
   await look(laptop, "solo-1-laptop");
-  await laptop.getByLabel("Link to the hotel’s page").fill("https://www.booking.com/hotel/xx/made-up-for-a-test.html");
+  const link = laptop.getByLabel("Link to the hotel’s page");
+  await link.fill("https://www.booking.com/hotel/xx/made-up-for-a-test.html");
   await laptop.getByLabel("Hotel", { exact: true }).fill("Made-up Test Hotel");
   await laptop.getByLabel("Room", { exact: true }).fill("Double room");
   const night = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   await laptop.getByLabel("Check-in").fill(night(30));
   await laptop.getByLabel("Check-out").fill(night(31));
   await laptop.getByLabel("Your nickname").fill("Laptop");
+  await expect(link).toHaveValue(/made-up-for-a-test/); // the list of hotels may have come in meanwhile
   await laptop.getByRole("button", { name: "Make the room" }).click();
   await laptop.waitForURL(/\/r\/\d{4}$/);
 

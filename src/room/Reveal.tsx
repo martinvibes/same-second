@@ -71,8 +71,8 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
               Run it again
             </button>
           )}
-          {compared && <Share text={shareText(view.target, result, round.goAt)} />}
           <TryAnother kind={view.target.kind} result={result} />
+          {compared && <Share text={shareText(view.target, result, round.goAt)} />}
         </div>
       )}
       {problem && <p className="said" role="alert">{problem}</p>}
