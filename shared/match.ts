@@ -129,13 +129,15 @@ export function draft(target: Target, raw: RawReading | null, picked?: number):
   return { priceText, currency: price?.currency ?? null, offerIndex, questions };
 }
 
-/** Whether this is already for something else than the round asked for: the screen says so, or the owner said no. */
-export function mismatch(target: Target, raw: RawReading | null, { offerIndex, answers }: Edits): { detail?: string } | null {
+/** Whether this is already for something else than the round asked for, by the screen or by what the owner said or typed. */
+export function mismatch(target: Target, raw: RawReading | null, edits: Edits): { detail?: string } | null {
   const screen = usable(raw);
-  const chosen = screen && choose(target, screen.offers, offerIndex);
-  if (!screen || chosen === null) return null;
-  const wrong = checks(target, screen, screen.offers[chosen])
-    .find(c => ("asked" in c ? answers?.[c.field] === false : c.seen === "mismatch"));
+  const chosen = screen && choose(target, screen.offers, edits.offerIndex);
+  const typed = visible(edits.option ?? null);
+  let known: Check[] = [];
+  if (!screen) known = typed ? unread(target, typed) : [];
+  else if (chosen !== null) known = checks(target, screen, screen.offers[chosen]);
+  const wrong = known.find(c => ("asked" in c ? edits.answers?.[c.field] === false : c.seen === "mismatch"));
   return wrong ? { detail: "detail" in wrong ? wrong.detail : undefined } : null;
 }
 

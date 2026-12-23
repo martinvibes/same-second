@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildEntry, draft, type Edits } from "../../shared/match";
+import { buildEntry, draft, mismatch, type Edits } from "../../shared/match";
 import type { Entry, Field, RawReading, Target } from "../../shared/types";
 
 const ride: Target = {
@@ -288,6 +288,11 @@ describe("no usable reading", () => {
     const entry = build(ride, null, { ...typed, option: "Comfort" });
     expect(entry.seen.option).toBe("mismatch");
     expect(entry.mismatchDetail.option).toBe("Comfort, but the round is for UberX");
+  });
+
+  test("and is known to be one before it's sent", () => {
+    expect(mismatch(ride, null, { option: " Comfort " })).toEqual({ detail: "Comfort, but the round is for UberX" });
+    for (const option of [undefined, "", " ", "UberX", "uber x", "X"]) expect(mismatch(ride, null, { option })).toBeNull();
   });
 
   test("everything has to be typed", () => {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { Edits } from "../../shared/match";
+import { mismatch, type Edits } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Target } from "../../shared/types";
 import { useAct } from "../lib/act";
@@ -40,11 +40,13 @@ export function PriceForm({ target, onSend, confirmBy, children }: Form) {
   const kind = isRide ? "ride type" : "room";
   const title = isRide ? "Ride type" : "Room";
 
+  const edits: Edits = { priceText };
+  if (asksCurrency && currency) edits.currency = currency;
+  if (same !== null) edits.option = same ? target.option : other;
+  const wrong = mismatch(target, null, edits);
+
   function send(event: FormEvent) {
     event.preventDefault();
-    const edits: Edits = { priceText };
-    if (asksCurrency && currency) edits.currency = currency;
-    if (same !== null) edits.option = same ? target.option : other;
     void act(() => onSend(edits));
   }
 
@@ -69,10 +71,10 @@ export function PriceForm({ target, onSend, confirmBy, children }: Form) {
             <span>{title}, as you see it</span>
             <input value={other} onChange={event => setOther(event.target.value)} autoComplete="off" />
           </label>
-          <p className="hint">We can only compare prices for the same {kind}.</p>
+          {!wrong && <p className="hint">We can only compare prices for the same {kind}.</p>}
         </>
       )}
-      <LockIn notice={wontCompare(null, parsePrice(priceText)?.isRange)} busy={busy} problem={problem} confirmBy={confirmBy}>
+      <LockIn notice={wontCompare(wrong, parsePrice(priceText)?.isRange)} busy={busy} problem={problem} confirmBy={confirmBy}>
         {children}
       </LockIn>
     </form>
