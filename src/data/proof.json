@@ -13,6 +13,7 @@
       "checkedOn": "2026-12-23",
       "checkedAt": "https://github.com/consumerreports/instacart/blob/eff0e0a3643c33750f2d60917473af65de48e576/README.md",
       "article": "https://www.consumerreports.org/money/questionable-business-practices/instacart-ai-pricing-experiment-inflating-grocery-bills-a1142182490/",
+      "testedFrom": "2025-09-04",
       "severalPricesPct": 74,
       "averageGapPct": 13,
       "largestGapPct": 23,

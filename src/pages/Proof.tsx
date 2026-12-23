@@ -4,6 +4,9 @@ import proof from "../data/proof.json";
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
+const month = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
 export function Proof() {
   const { prices, reader } = proof;
   const { published } = prices;
@@ -28,9 +31,9 @@ export function Proof() {
 
       <h2>Our price check, on real published prices</h2>
       <p>
-        We ran this app's price code on real prices that Consumer Reports, a US consumer group, released from its
-        study of the grocery shopping app Instacart. In the study, volunteers looked up the same groceries at the same
-        time.
+        We ran this app's price code on real prices that Consumer Reports, a US consumer group, released. They come from
+        a {month(published.testedFrom)} study of the grocery shopping app Instacart by Consumer Reports, Groundwork
+        Collaborative and More Perfect Union. Volunteers looked up the same groceries at the same time.
       </p>
       <p>An item is one product at one store. A gap is how much higher the highest price was than the lowest.</p>
       <table>
@@ -59,9 +62,10 @@ export function Proof() {
           : `Price entries our code couldn't read, and left out: ${prices.unreadableCells}.`}
       </p>
       <p>
-        We don't expect an exact match. Consumer Reports left {published.entriesLeftOut} people's entries out of the
-        public files, so that nobody can be identified. We also may not count the way they did: we only count an item if
-        at least {prices.minPrices} prices were recorded for it.
+        We don't expect an exact match. Our average gap is {prices.averageGapPct}% and theirs is{" "}
+        {published.averageGapPct}%, and we don't know for certain why. Consumer Reports left {published.entriesLeftOut}{" "}
+        people's entries out of the public files so that nobody can be identified, which could be one reason. Another
+        could be how we count: we only count an item if at least {prices.minPrices} prices were recorded for it.
       </p>
       <p>
         <a href={published.article}>Read the Consumer Reports article</a>
@@ -72,7 +76,7 @@ export function Proof() {
       <p>
         <a href={published.checkedAt}>Read the notes with their numbers</a>
       </p>
-      <p>Consumer Reports isn't involved in this app.</p>
+      <p>None of those three groups is involved in this app.</p>
 
       <h2>Reading screenshots</h2>
       {reader === null && (

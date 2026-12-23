@@ -15,6 +15,7 @@ const published = {
   checkedAt: `${REPO}/blob/${COMMIT}/README.md`,
   article: "https://www.consumerreports.org/money/questionable-business-practices/"
     + "instacart-ai-pricing-experiment-inflating-grocery-bills-a1142182490/",
+  testedFrom: "2025-09-04",
   severalPricesPct: 74,
   averageGapPct: 13,
   largestGapPct: 23,

@@ -9,7 +9,7 @@ const made = vi.hoisted(() => ({
     itemsWithSeveralPrices: 10, averageGapPct: 7.7, largestGapPct: 9.9, unreadableCells: 0, minPrices: 6,
     published: {
       checkedOn: "2031-02-01", checkedAt: "https://example.org/notes", article: "https://example.org/article",
-      severalPricesPct: 31, averageGapPct: 8, largestGapPct: 12, entriesLeftOut: 4,
+      testedFrom: "2029-05-06", severalPricesPct: 31, averageGapPct: 8, largestGapPct: 12, entriesLeftOut: 4,
     },
   },
   reader: null,
@@ -42,8 +42,16 @@ describe("the proof page", () => {
     expect(row(/Average gap/)).toEqual(["7.7%", "8%"]);
     expect(row(/Largest gap/)).toEqual(["9.9%", "12%"]);
     expect(text()).toContain("3 February 2031");
-    expect(text()).toContain("left 4 people's entries out");
-    expect(text()).toContain("at least 6 prices");
+  });
+
+  test("says we don't know why the numbers differ, and offers two possible reasons", () => {
+    render(<App />);
+    expect(text()).toContain("Our average gap is 7.7% and theirs is 8%, and we don't know for certain why.");
+    expect(text()).toContain(
+      "Consumer Reports left 4 people's entries out of the public files so that nobody can be identified, "
+        + "which could be one reason.",
+    );
+    expect(text()).toContain("Another could be how we count: we only count an item if at least 6 prices");
   });
 
   test("says whether every price could be read", () => {
@@ -55,14 +63,22 @@ describe("the proof page", () => {
     expect(text()).toContain("Price entries our code couldn't read, and left out: 17.");
   });
 
-  test("links the article and the data, and says Consumer Reports isn't involved", () => {
+  test("links the article and the data", () => {
     render(<App />);
     const link = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
     expect(link(/article/)).toBe("https://example.org/article");
     expect(link(/data they released/)).toBe("https://example.org/data");
     expect(link(/notes with their numbers/)).toBe("https://example.org/notes");
     expect(link(/home page/)).toBe("/");
-    expect(text()).toContain("Consumer Reports isn't involved in this app.");
+  });
+
+  test("credits all three groups, says when, and that none is involved", () => {
+    render(<App />);
+    expect(text()).toContain(
+      "a May 2029 study of the grocery shopping app Instacart by Consumer Reports, Groundwork Collaborative "
+        + "and More Perfect Union.",
+    );
+    expect(text()).toContain("None of those three groups is involved in this app.");
   });
 
   test("says the screenshot reader hasn't been measured, and what stays unknown", () => {
