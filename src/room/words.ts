@@ -47,14 +47,19 @@ function cheapestDevice(low: Price[], meId: string): string {
 
 const comparedPrices = ({ verdict, prices }: Result) => prices.filter(p => verdict.compared.includes(p.playerId));
 
-function saving(result: Result, meId: string): string {
-  const { gapMinor, currency } = result.verdict;
-  const mine = comparedPrices(result).find(p => p.playerId === meId);
-  // With no price of their own in the comparison, there's nothing we know they save.
-  if (!mine) return `It’s ${formatPrice(gapMinor, currency!)} less than the highest.`;
+const comparedPriceOf = (result: Result, meId: string) => comparedPrices(result).find(p => p.playerId === meId);
+
+/** The amount in the second sentence of the headline. */
+export function savedMinor(result: Result, meId: string): number {
+  const mine = comparedPriceOf(result, meId);
   // Someone in the middle saves less than the whole gap, so they are told their own difference.
-  const over = mine.amountMinor - lowest(result)[0]!.amountMinor;
-  return `You save ${formatPrice(over || gapMinor, currency!)}.`;
+  return (mine && mine.amountMinor - lowest(result)[0]!.amountMinor) || result.verdict.gapMinor;
+}
+
+function saving(result: Result, meId: string): string {
+  const amount = formatPrice(savedMinor(result, meId), result.verdict.currency!);
+  // With no price of their own in the comparison, there's nothing we know they save.
+  return comparedPriceOf(result, meId) ? `You save ${amount}.` : `It’s ${amount} less than the highest.`;
 }
 
 /** One or two sentences, each for a line of its own. */

@@ -127,6 +127,40 @@ describe("the flip", () => {
     expect(document.body.textContent!.split("Book on Tobi’s phone.")).toHaveLength(2);
   });
 
+  describe("the saving counts up", () => {
+    const amount = () => document.querySelector<HTMLElement>(".amount")!;
+    const moving = (matches: boolean) => vi.stubGlobal("matchMedia", () => ({
+      matches, addEventListener() {}, removeEventListener() {},
+    }));
+
+    test("only as drawn: the page holds the whole amount all along", async () => {
+      moving(false);
+      await showTurned();
+      expect(amount().dataset.count).toBe("₦0");
+      await pass(700);
+      const halfway = parsePrice(amount().dataset.count!)!.amountMinor;
+      expect(halfway).toBeGreaterThan(0);
+      expect(halfway).toBeLessThan(260000);
+      expect(amount().textContent).toBe("₦2,600");
+      await pass(1_000);
+      expect(amount().dataset.count).toBeUndefined();
+      expect(heading()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+    });
+
+    test("not for someone who wants less movement, or who opens it later", async () => {
+      moving(true);
+      await showTurned();
+      expect(amount().dataset.count).toBeUndefined();
+      cleanup();
+      moving(false);
+      vi.setSystemTime(NOW + EARLY + 5_000);
+      show();
+      await pass(20);
+      expect(heading()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+      expect(amount().dataset.count).toBeUndefined();
+    });
+  });
+
   test("a round nobody sent a price in has no cards", async () => {
     show({ prices: [], absent: [gone("Tobi", "missing"), gone("Kemi", "missing")] });
     expect(heading()).toBe("Time’s up.");

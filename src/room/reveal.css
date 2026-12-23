@@ -26,9 +26,34 @@
   overflow-wrap: anywhere;
 }
 
-.verdict span {
+.verdict > span {
   display: block;
   text-wrap: balance;
+}
+
+/* While it counts, the real amount keeps its place unseen and the count is drawn over it. */
+.amount {
+  position: relative;
+  display: inline-block;
+}
+
+.amount[data-count] {
+  color: transparent;
+}
+
+.amount[data-count]::after {
+  position: absolute;
+  inset: 0;
+  color: var(--white, #fff);
+  content: attr(data-count);
+  content: attr(data-count) / "";
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  .amount[data-count]::after {
+    content: none;
+  }
 }
 
 /* In more than one row, the raised card stays clear of the one above it. */
