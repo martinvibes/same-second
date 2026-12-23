@@ -194,6 +194,18 @@ test("a picture replaced before its turn costs nothing", async () => {
   expect(await spent(t)).toEqual([]);
 });
 
+test("only the newest picture is paid for, and none once the price is typed", async () => {
+  answers();
+  const { t, code } = await round();
+  await sent(t, code, 1);
+  await sent(t, code, 1); // before the first one's turn
+  await sent(t, code, 2);
+  good(await typed(t, code, 2));
+  await quiet();
+  expect(reader).toHaveBeenCalledTimes(1);
+  expect(await spent(t)).toEqual(total(1000));
+});
+
 test("typing while being read locks the price, and the late reading changes nothing", async () => {
   const answer = slow();
   const { t, code } = await round();
