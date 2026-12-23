@@ -23,11 +23,31 @@ const server = (trips: () => [up: number, down: number] = () => [10, 10]) =>
     await wait(down);
     return stamp;
   });
-function start(ask: () => Promise<number>) {
-  const clock = createServerClock(ask, local);
+function start(ask: () => Promise<number>, link?: ReturnType<typeof socket>) {
+  const clock = createServerClock(ask, local, link);
   clocks.push(clock);
   return clock;
 }
+// Stands in for the socket to the backend. `set` reports every change of state, as Convex does.
+function socket(up: boolean) {
+  const told = new Set<() => void>();
+  return {
+    connected: () => up,
+    subscribe: (changed: () => void) => {
+      told.add(changed);
+      return () => void told.delete(changed);
+    },
+    set: (now: boolean) => {
+      up = now;
+      told.forEach(changed => changed());
+    },
+    listening: () => told.size,
+  };
+}
+const wake = () => {
+  hide("visible");
+  window.dispatchEvent(new Event("online"));
+};
 const hide = (state: "hidden" | "visible") => {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
   document.dispatchEvent(new Event("visibilitychange"));
@@ -174,54 +194,116 @@ test("a failed ask is tried again, and nothing throws", async () => {
   expect(clock.now()).toBe(serverNow());
 });
 
-test("an answer slower than 5 s is dropped and asked for again", async () => {
+test("an answer slower than 5 s is dropped, and asked again once it's out of the queue", async () => {
   skew = 7 * MINUTE;
   let calls = 0;
   const ask = server(() => (++calls === 1 ? [20_000, 0] : [10, 10]));
   const clock = start(ask);
-  await tick(4_900);
+  await tick(19_000);
   expect(ask).toHaveBeenCalledTimes(1);
-  await tick(2_000);
+  expect(clock.ready).toBe(false);
+  await tick(2_000); // the late answer arrives, and is ignored
   expect(ask.mock.calls.length).toBeGreaterThan(1);
   expect(clock.ready).toBe(true);
-  await tick(20_000); // the late answer arrives and is ignored
+  await tick(3_000);
   expect(clock.now()).toBe(serverNow());
 });
 
-test("with no server it keeps trying, at an easy pace", async () => {
-  const ask = vi.fn<() => Promise<number>>(() => Promise.reject(new Error("offline")));
-  const clock = start(ask);
+test("never more than one unanswered ask, whatever happens meanwhile", async () => {
+  // The socket has died but nobody has noticed yet.
+  let answer!: (time: number) => void;
+  const good = server();
+  const ask = vi.fn<() => Promise<number>>(good).mockImplementationOnce(() => new Promise(done => { answer = done; }));
+  const link = socket(true);
+  const clock = start(ask, link);
   await tick(MINUTE);
-  expect(clock.ready).toBe(false);
-  expect(ask.mock.calls.length).toBeGreaterThan(10);
-  expect(ask.mock.calls.length).toBeLessThanOrEqual(61);
+  wake();
+  link.set(false);
+  await tick(MINUTE);
+  link.set(true);
+  await tick(8 * MINUTE);
+  expect(ask).toHaveBeenCalledTimes(1);
+  answer(serverNow() - 10 * MINUTE); // far too old to believe
+  await tick(1_000);
+  expect(ask).toHaveBeenCalledTimes(6);
+  expect(clock.now()).toBe(serverNow());
 });
 
-test("stop() ends the asking", async () => {
+test("asks nothing while disconnected, and starts a round on connecting", async () => {
+  skew = 7 * MINUTE;
   const ask = server();
-  const clock = start(ask);
-  clock.stop();
-  window.dispatchEvent(new Event("online"));
+  const link = socket(false);
+  const clock = start(ask, link);
   await tick(5 * MINUTE);
+  wake();
+  await tick(5 * MINUTE);
+  expect(ask).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  link.set(true);
   expect(ask).toHaveBeenCalledTimes(1);
+  await tick(1_000);
+  expect(ask).toHaveBeenCalledTimes(5);
+  expect(clock.now()).toBe(serverNow());
+});
+
+test("a dropped connection stops the asking until it's back", async () => {
+  const ask = server();
+  const link = socket(true);
+  const clock = start(ask, link);
+  await tick(50); // part way through the first round
+  const before = ask.mock.calls.length;
+  link.set(false);
+  await tick(10 * MINUTE);
+  expect(ask.mock.calls.length).toBe(before);
+  expect(clock.ready).toBe(true);
+  link.set(true);
+  expect(ask.mock.calls.length).toBe(before + 1);
+  await tick(1_000);
+  expect(ask.mock.calls.length).toBe(before + 5);
+});
+
+test("other news about a live connection doesn't restart the round", async () => {
+  const ask = server();
+  const link = socket(true);
+  start(ask, link);
+  await tick(1_000);
+  link.set(true);
+  await tick(1_000);
+  expect(ask).toHaveBeenCalledTimes(5);
+});
+
+test("stop() lets go of the connection", () => {
+  const link = socket(true);
+  const clock = start(server(), link);
+  expect(link.listening()).toBe(1);
+  clock.stop();
+  expect(link.listening()).toBe(0);
 });
 
 // The hook, over a stand-in for the Convex client.
 async function hooked() {
   vi.resetModules();
   const mutation = server();
-  vi.doMock("../../src/lib/convex", () => ({ convex: { mutation } }));
+  const link = socket(false);
+  const convex = {
+    mutation,
+    connectionState: () => ({ isWebSocketConnected: link.connected() }),
+    subscribeToConnectionState: link.subscribe,
+  };
+  vi.doMock("../../src/lib/convex", () => ({ convex }));
   const { useServerNow } = await import("../../src/lib/serverClock");
-  return { useServerNow, mutation };
+  return { useServerNow, mutation, link };
 }
 
 test("one clock for the whole page, a `now` that stays the same, and `ready` after the first sample", async () => {
-  const { useServerNow, mutation } = await hooked();
+  const { useServerNow, mutation, link } = await hooked();
   const first = renderHook(() => useServerNow());
   const second = renderHook(() => useServerNow());
   const { now } = first.result.current;
   expect(second.result.current.now).toBe(now);
   expect(first.result.current.ready).toBe(false);
+  expect(mutation).not.toHaveBeenCalled(); // not before the socket is up
+  link.set(true);
   expect(mutation).toHaveBeenCalledTimes(1);
   await act(() => tick(20));
   expect(first.result.current.ready).toBe(true);
@@ -235,4 +317,20 @@ test("one clock for the whole page, a `now` that stays the same, and `ready` aft
   const server = Date.now();
   vi.setSystemTime(server + 60 * MINUTE);
   expect(now()).toBe(server);
+});
+
+test("with no backend there's no clock to run: device time, never ready, no timers", async () => {
+  vi.resetModules();
+  vi.doMock("../../src/lib/convex", () => ({ convex: null }));
+  const { useServerNow } = await import("../../src/lib/serverClock");
+  const listened = vi.spyOn(window, "addEventListener");
+  const { result, rerender } = renderHook(() => useServerNow());
+  const { now } = result.current;
+  expect(listened.mock.calls.filter(([event]) => event === "online")).toEqual([]);
+  await act(() => tick(10 * MINUTE));
+  rerender();
+  expect(result.current.ready).toBe(false);
+  expect(result.current.now).toBe(now);
+  expect(now()).toBe(Date.now());
+  expect(vi.getTimerCount()).toBe(0);
 });

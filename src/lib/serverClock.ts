@@ -6,7 +6,7 @@ import { convex } from "./convex";
 type Sample = { sentAt: number; serverAt: number; receivedAt: number };
 
 const SAMPLES = 5;
-const TRIES = 10; // per round, so a dead connection doesn't pile up asks
+const TRIES = 10; // per round
 const SLOW_MS = 5_000;
 const RETRY_MS = 1_000;
 const ROUND_MS = 60_000;
@@ -27,9 +27,13 @@ export type ServerClock = {
   stop: () => void;
 };
 
+// Whether an ask can leave now. `subscribe` reports any change to that.
+type Link = { connected: () => boolean; subscribe: (changed: () => void) => () => void };
+
 export function createServerClock(
   ask: () => Promise<number>,
   local = { wall: () => Date.now(), steady: () => performance.now() },
+  link: Link = { connected: () => true, subscribe: () => () => {} },
 ): ServerClock {
   const listeners = new Set<() => void>();
   let ready = false;
@@ -51,12 +55,18 @@ export function createServerClock(
     listeners.forEach(changed => changed());
   }
 
+  // Settles when the ask still out there does. There is never a second one behind it.
+  let unanswered: Promise<void> | null = null;
+
   async function sample(): Promise<Sample | null> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const sentAt = local.steady();
       const tooSlow = new Promise<never>((_, give) => { timer = setTimeout(give, SLOW_MS); });
-      const serverAt = await Promise.race([ask(), tooSlow]);
+      const answer = ask();
+      const settled = () => { unanswered = null; };
+      unanswered = answer.then(settled, settled);
+      const serverAt = await Promise.race([answer, tooSlow]);
       return { sentAt, serverAt, receivedAt: local.steady() };
     } catch {
       return null;
@@ -71,6 +81,12 @@ export function createServerClock(
     clearTimeout(next);
     const samples: Sample[] = [];
     for (let tries = 0; tries < TRIES && samples.length < SAMPLES; tries++) {
+      if (unanswered) {
+        await unanswered;
+        if (mine !== round) return;
+      }
+      // Convex would hold an ask made offline and send it ahead of the person's own work.
+      if (!link.connected()) return;
       const got = await sample();
       if (mine !== round) return;
       if (got) {
@@ -86,6 +102,12 @@ export function createServerClock(
     next = setTimeout(measure, samples.length ? ROUND_MS : RETRY_MS);
   }
 
+  let connected = link.connected();
+  const unsubscribe = link.subscribe(() => {
+    const was = connected;
+    connected = link.connected();
+    if (connected && !was) void measure();
+  });
   const seen = () => { if (document.visibilityState === "visible") void measure(); };
   globalThis.document?.addEventListener("visibilitychange", seen);
   globalThis.window?.addEventListener("online", measure);
@@ -107,16 +129,33 @@ export function createServerClock(
     stop: () => {
       round++;
       clearTimeout(next);
+      unsubscribe();
       globalThis.document?.removeEventListener("visibilitychange", seen);
       globalThis.window?.removeEventListener("online", measure);
     },
   };
 }
 
+// With no backend there is nothing to ask, so nothing runs.
+const deviceClock: ServerClock = {
+  now: () => Date.now(),
+  ready: false,
+  subscribe: () => () => {},
+  stop: () => {},
+};
+
+function connectedClock() {
+  const client = convex;
+  if (!client) return deviceClock;
+  return createServerClock(() => client.mutation(api.time.now, {}), undefined, {
+    connected: () => client.connectionState().isWebSocketConnected,
+    subscribe: changed => client.subscribeToConnectionState(changed),
+  });
+}
+
 // One for the whole page, started by the first component that asks.
 let page: ServerClock | undefined;
-const ask = () => convex ? convex.mutation(api.time.now, {}) : Promise.reject(new Error("No backend"));
-const pageClock = () => (page ??= createServerClock(ask));
+const pageClock = () => (page ??= connectedClock());
 
 export function useServerNow(): { now: () => number; ready: boolean } {
   const clock = pageClock();
