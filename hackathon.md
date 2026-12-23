@@ -2,7 +2,7 @@
 
 - **Project:** Same Second
 - **Event:** Build Break
-- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules and the screenshot reader exist, not yet connected to a screen.
+- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules, the screenshot reader (not yet connected to a screen) and a proof page exist.
 - **Live app:** not deployed
 - **Repo:** https://github.com/martinvibes/same-second
 - **Frontend:** not deployed
@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T07:43:00Z
+- **Last updated:** 2026-12-23T07:46:33Z
 
 ## Partner evidence
 
@@ -55,3 +55,13 @@ the model or the service failed (`convex/reader.ts`), and the accuracy script
 deletes every upload whose read didn't finish (`scripts/readerRun.ts`,
 `convex/readerCheck.ts`). Made the repo public. Still tested with a mock model
 only, and nothing is deployed.
+
+### 2026-12-23 - 78533d6
+Ran the price code on the Instacart data Consumer Reports released: 69 of 96
+items had more than one price, with an average gap of 11.8% among those and a
+largest gap of 23.4% (they published 74%, 13% and 23%). Added a proof page at
+`/proof`, not linked from the home page yet, that shows both sets of numbers
+from one totals file (`scripts/proof-cr.ts`, `scripts/crPrices.ts`,
+`src/data/proof.json`, `src/pages/Proof.tsx`). The study's files are downloaded
+when needed and not kept in the repo. Screenshot reading accuracy isn't
+measured yet, and nothing is deployed.
