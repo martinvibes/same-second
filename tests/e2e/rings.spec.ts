@@ -1,15 +1,11 @@
 // Two devices whose own clocks disagree by 7 minutes still do everything at the same moment.
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { elsewhere } from "./backend.ts";
+// Also here because it needs the same rooms: 12 people on a narrow phone.
+import { type Browser, devices, expect, type Page, test } from "@playwright/test";
 
-test.skip(elsewhere, "needs a server on this computer");
+test.skip(!process.env.VITE_CONVEX_URL, "Needs a backend: set VITE_CONVEX_URL.");
 
 const AHEAD_MS = 7 * 60_000;
 const BEAT_MS = 10_000;
-
-// The server runs on this computer, so its time is the time here.
-const untilIntoBeat = (ms: number) =>
-  new Promise((done) => setTimeout(done, (BEAT_MS + ms - (Date.now() % BEAT_MS)) % BEAT_MS));
 
 /** A page on a device of its own, whose clock is `ahead`. It notes when its screen turns yellow. */
 async function device(browser: Browser, ahead: number): Promise<Page> {
@@ -30,18 +26,39 @@ async function device(browser: Browser, ahead: number): Promise<Page> {
   return page;
 }
 
+async function makeRoom(page: Page): Promise<string> {
+  await page.goto("/new?sample=1");
+  await page.getByLabel("Pickup").fill("Test Road");
+  await page.getByLabel("Drop-off").fill("Test Airport");
+  await page.getByLabel("Ride type").fill("Comfort");
+  await page.getByLabel("Your nickname").fill("Name one");
+  await page.getByRole("button", { name: "Make the room" }).click();
+  await page.waitForURL(/\/r\/\d{4}$/);
+  return page.url();
+}
+
+async function joinRoom(page: Page, room: string, nickname: string) {
+  await page.goto(room);
+  await page.getByLabel("Your nickname").fill(nickname);
+  await page.getByRole("button", { name: "Join" }).click();
+  await page.getByText("Waiting for Name one to start.").waitFor();
+}
+
 test("both home pages show the same ring", async ({ browser }) => {
   const pages = await Promise.all([device(browser, 0), device(browser, AHEAD_MS)]);
   for (const page of pages) {
     await page.goto("/");
     await page.getByText("Both rings turn together.").waitFor(); // the server's time has arrived
   }
-  const rings = () => Promise.all(pages.map((page) => page.locator("canvas").evaluate((ring: HTMLCanvasElement) => ring.toDataURL())));
-
+  const rings = () =>
+    Promise.all(pages.map((page) => page.locator("canvas").evaluate((ring: HTMLCanvasElement) => ring.toDataURL())));
   // Two seconds in, the phones lie still with their prices up, and which are green changes every beat.
-  await untilIntoBeat(2_000);
+  const nextStill = () =>
+    pages[0]!.waitForTimeout((BEAT_MS + 2_000 - (Date.now() % BEAT_MS)) % BEAT_MS);
+
+  await nextStill();
   const [one, other] = await rings();
-  await untilIntoBeat(2_000);
+  await nextStill();
   const [next, otherNext] = await rings();
   expect(one === other, "the same phones are green").toBe(true);
   expect(next === otherNext, "and again in the next beat").toBe(true);
@@ -50,19 +67,7 @@ test("both home pages show the same ring", async ({ browser }) => {
 
 test("both leave the countdown at the same moment", async ({ browser }) => {
   const [host, guest] = await Promise.all([device(browser, AHEAD_MS), device(browser, 0)]);
-  await host.goto("/new?sample=1");
-  await host.getByLabel("Pickup").fill("Test Road");
-  await host.getByLabel("Drop-off").fill("Test Airport");
-  await host.getByLabel("Ride type").fill("Comfort");
-  await host.getByLabel("Your nickname").fill("Name one");
-  await host.getByRole("button", { name: "Make the room" }).click();
-  await host.waitForURL(/\/r\/\d{4}$/);
-
-  await guest.goto(host.url());
-  await guest.getByLabel("Your nickname").fill("Name two");
-  await guest.getByRole("button", { name: "Join" }).click();
-  await guest.getByText("Waiting for Name one to start.").waitFor();
-
+  await joinRoom(guest, await makeRoom(host), "Name two");
   await host.getByRole("button", { name: "Start the countdown" }).click();
   const started = Date.now();
   const yellow = await Promise.all([host, guest].map(async (page) => {
@@ -73,4 +78,26 @@ test("both leave the countdown at the same moment", async ({ browser }) => {
   // Five seconds after the server heard Start, with time for a slow computer.
   expect(yellow[0]! - started).toBeGreaterThan(4_000);
   expect(yellow[0]! - started).toBeLessThan(6_500);
+});
+
+test("12 people with long names fit a phone 360 wide, in the lobby and after GO", async ({ browser }) => {
+  test.slow(); // twelve pages
+  const { defaultBrowserType: _, ...pixel } = devices["Pixel 7"];
+  const host = await (await browser.newContext()).newPage();
+  const room = await makeRoom(host);
+  const guests: Page[] = [];
+  for (let i = 2; i <= 12; i++) {
+    const guest = await (await browser.newContext({ ...pixel, viewport: { width: 360, height: 740 } })).newPage();
+    await joinRoom(guest, room, `${"W".repeat(18)}${i}`);
+    guests.push(guest);
+  }
+  const phone = guests[0]!;
+  const everyoneFits = async () => {
+    await expect(phone.getByRole("listitem")).toHaveCount(12);
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  };
+  await everyoneFits();
+  await host.getByRole("button", { name: "Start the countdown" }).click();
+  await expect(phone.getByRole("button", { name: "Choose your screenshot" })).toBeInViewport({ ratio: 1, timeout: 10_000 });
+  await everyoneFits();
 });
