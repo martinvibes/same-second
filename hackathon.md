@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules and the screenshot reader exist, not yet connected to a screen.
 - **Live app:** not deployed
-- **Repo:** none
+- **Repo:** https://github.com/martinvibes/same-second
 - **Frontend:** not deployed
 - **Convex deployment:** not deployed
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-22T22:18:25Z
+- **Last updated:** 2026-12-23T07:43:00Z
 
 ## Partner evidence
 
@@ -46,3 +46,12 @@ screenshots, with internal functions that delete each upload after reading it
 model only: the reader hasn't run on a real screenshot yet, and nothing is
 deployed. Convex features: internal actions, internal mutations, file storage,
 AI Gateway.
+
+### 2026-12-23 - 62ce4a9
+Tightened the reader after review. Tax wording counts only when the whole text
+is understood, so "Includes VAT. Excludes city tax" is reported as unclear
+instead of as included (`shared/screenText.ts`). A failed read now says whether
+the model or the service failed (`convex/reader.ts`), and the accuracy script
+deletes every upload whose read didn't finish (`scripts/readerRun.ts`,
+`convex/readerCheck.ts`). Made the repo public. Still tested with a mock model
+only, and nothing is deployed.
