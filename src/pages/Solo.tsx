@@ -28,31 +28,36 @@ export function Solo() {
   );
 }
 
+// One of ours, their own, or their own because they had begun before our list came. Until they choose, the first of ours.
+type Picked = Id<"samples"> | "own" | "early" | null;
+
 function Try() {
-  const samples = useQuery(api.samples.list, {}) ?? [];
-  const [picked, setPicked] = useState<Id<"samples"> | null>(null);
-  const sampleId = samples.find(({ id }) => id === picked)?.id; // it may leave the list meanwhile
+  const samples = useQuery(api.samples.list, {});
+  const [picked, setPicked] = useState<Picked>(null);
+  const listed = (picked !== "early" && samples) || []; // under someone's hands nothing moves
+  const sampleId = (picked ? listed.find(({ id }) => id === picked) : listed[0])?.id; // one may leave the list meanwhile
+  const begin = () => setPicked(now => now ?? sampleId ?? "early");
   const onPhone = deviceKind() === "phone";
   return (
-    <Ask first="hotel" sampleId={sampleId} state={ON_THEIR_OWN}>
+    <Ask first="hotel" sampleId={sampleId} state={ON_THEIR_OWN} onBegin={begin} waits={samples === undefined}>
       <h1>You’re already two shoppers: {onPhone ? "this phone and your laptop" : "this laptop and your phone"}.</h1>
       <p className="lead">
         {onPhone
           ? "Pick what to check. The room gives you a 4-digit code to type on your laptop."
           : "Pick what to check. The room shows a QR code for your phone."}
       </p>
-      {samples.length > 0 && (
+      {listed.length > 0 && (
         <>
           <fieldset className="pick list">
             <legend>Hotels to try</legend>
-            {samples.map(({ id, name, city, lastSeenAt }) => (
+            {listed.map(({ id, name, city, lastSeenAt }) => (
               <label key={id}>
                 <input type="radio" name="sample" checked={id === sampleId} onChange={() => setPicked(id)} />
                 <span>{name}, {city}<small>Phone-only price last seen {seen(lastSeenAt)}</small></span>
               </label>
             ))}
             <label>
-              <input type="radio" name="sample" checked={!sampleId} onChange={() => setPicked(null)} />
+              <input type="radio" name="sample" checked={!sampleId} onChange={() => setPicked("own")} />
               Something of my own
             </label>
           </fieldset>

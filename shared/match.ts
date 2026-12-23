@@ -153,9 +153,8 @@ export function buildEntry(target: Target, raw: RawReading | null, edits: Edits,
   const offerIndex = screen ? choose(target, screen.offers, edits.offerIndex) : null;
   const offer = screen && offerIndex !== null ? screen.offers[offerIndex] : null;
   const typedOption = visible(edits.option ?? null);
-  if (screen ? !offer : !typedOption) {
-    return { problem: target.kind === "ride" ? "Pick the ride type." : "Pick the room." };
-  }
+  const noOption = { problem: target.kind === "ride" ? "Pick the ride type." : "Pick the room." };
+  if (screen && !offer) return noOption;
 
   const screenText = offer?.priceText?.trim() ?? "";
   const text = edits.priceText?.trim() ?? screenText;
@@ -181,6 +180,7 @@ export function buildEntry(target: Target, raw: RawReading | null, edits: Edits,
     return asked && agreed === undefined ? UNANSWERED : NO_CURRENCY;
   }
 
+  if (!screen && !typedOption) return noOption; // on the form it's under the price
   for (const check of screen ? checks(target, screen, offer) : unread(target, typedOption!)) {
     const { field } = check;
     if (!("asked" in check)) {

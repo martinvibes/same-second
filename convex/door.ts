@@ -18,9 +18,11 @@ async function knock(ctx: MutationCtx, code: string, keyHash: string) {
   return { room, player };
 }
 
-// Whether a room that has `count` players takes another.
-const isOpen = (createdAt: number, count: number) =>
-  Date.now() - createdAt < limits.JOIN_WINDOW_MS && count < limits.MAX_PLAYERS;
+// What someone new is told if a room that has `count` players takes nobody else.
+function whyShut(createdAt: number, count: number) {
+  if (Date.now() - createdAt >= limits.JOIN_WINDOW_MS) return "This room has stopped taking new people.";
+  return count >= limits.MAX_PLAYERS ? "This room is full." : null;
+}
 
 // Says nothing about addresses or people.
 export async function look(ctx: MutationCtx, code: string, keyHash: string) {
@@ -30,8 +32,9 @@ export async function look(ctx: MutationCtx, code: string, keyHash: string) {
   if (!room) return { found: false as const };
   const { length } = await players.roomPlayers(ctx, room._id);
   const { kind, appName }: Target = room.target;
+  const shut = whyShut(room._creationTime, length);
   const removed = player?.removed === true; // the caller, whom the host doesn't want back
-  return { found: true as const, kind, appName, open: isOpen(room._creationTime, length), removed };
+  return { found: true as const, kind, appName, open: !shut, shut, removed };
 }
 
 export async function enter(
@@ -43,8 +46,8 @@ export async function enter(
   if (!room) return { problem: "No room has that code." };
   if (player) return player.removed ? { problem: "The host removed you from this room." } : { playerId: player._id };
   const inside = await players.roomPlayers(ctx, room._id);
-  if (!isOpen(room._creationTime, 0)) return { problem: "This room has stopped taking new people." };
-  if (!isOpen(room._creationTime, inside.length)) return { problem: "This room is full" };
+  const shut = whyShut(room._creationTime, inside.length);
+  if (shut) return { problem: shut };
   const nickname = players.cleanNickname(me.nickname);
   if (!nickname) return players.NO_NICKNAME;
   const taken = inside.find(p => players.sameName(p.nickname, nickname));

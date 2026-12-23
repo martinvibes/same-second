@@ -112,6 +112,9 @@ describe("one person, two devices", () => {
 });
 
 describe("hotels to try", () => {
+  const chosen = () => screen.queryByRole("group", { name: "Hotels to try" })
+    ?.querySelector<HTMLInputElement>("input:checked")!.closest("label")!.textContent;
+
   test.each([["none listed", []], ["the list still loading", undefined]])("with %s the page is whole without them", (_, list) => {
     queries["samples:list"] = list;
     page();
@@ -133,7 +136,53 @@ describe("hotels to try", () => {
     expect(words()).toContain("Rounds you open from this list don’t count in our public numbers.");
   });
 
-  test("picking one needs only a nickname, and sends only which one", async () => {
+  test("the first one is chosen already, so a nickname is all it takes", async () => {
+    queries["samples:list"] = samples;
+    const open = answers("samples:open", { code: "0482" });
+    page();
+    expect(chosen()).toMatch(/Test Hotel One/);
+    expect(screen.queryByRole("textbox", { name: "Hotel" })).toBeNull();
+    type("Your nickname", "Ana");
+    await make();
+    expect(open).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sampleId: "s1", nickname: "Ana" }));
+  });
+
+  test("they come after the first draw, and the first is chosen if nothing was touched", () => {
+    queries["samples:list"] = undefined;
+    const { rerender } = page();
+    expect(chosen()).toBeUndefined();
+    act(() => screen.getByRole("heading", { level: 1 }).focus()); // the app does that itself, so that it's read out
+    queries["samples:list"] = samples;
+    rerender(<App />);
+    expect(chosen()).toMatch(/Test Hotel One/);
+  });
+
+  test.each<[string, () => void]>([
+    ["typed a link", () => type("Link to the hotel’s page", "https://www.booking.com/hotel/xx/test.html")],
+    ["put the cursor somewhere", () => screen.getByLabelText("Hotel").focus()],
+    ["chosen a ride", () => void fireEvent.click(screen.getByRole("radio", { name: "Ride" }))],
+  ])("someone who has %s before they came keeps the page they had", (_, begin) => {
+    queries["samples:list"] = undefined;
+    const { rerender } = page();
+    begin();
+    const before = document.querySelector("form")!.innerHTML;
+    const typed = (screen.getByLabelText("Link to the hotel’s page") as HTMLInputElement).value;
+    queries["samples:list"] = samples;
+    rerender(<App />);
+    expect(document.querySelector("form")!.innerHTML).toBe(before);
+    expect((screen.getByLabelText("Link to the hotel’s page") as HTMLInputElement).value).toBe(typed);
+  });
+
+  test("once someone has begun, a change of the list doesn't change what's chosen", () => {
+    queries["samples:list"] = samples;
+    const { rerender } = page();
+    type("Your nickname", "Ana");
+    queries["samples:list"] = samples.toReversed();
+    rerender(<App />);
+    expect(chosen()).toMatch(/Test Hotel One/);
+  });
+
+  test("picking another one sends only which one", async () => {
     queries["samples:list"] = samples;
     const create = answers("rooms:create", { code: "1111" });
     const open = answers("samples:open", { code: "0482" });
@@ -151,6 +200,7 @@ describe("hotels to try", () => {
   test("going back to their own keeps what they typed", () => {
     queries["samples:list"] = samples;
     page();
+    fireEvent.click(screen.getByRole("radio", { name: "Something of my own" }));
     type("Hotel", "Test Hotel");
     fireEvent.click(screen.getByRole("radio", { name: /Test Hotel One/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Something of my own" }));
@@ -164,7 +214,7 @@ describe("hotels to try", () => {
     queries["samples:list"] = samples.slice(0, 1);
     rerender(<App />);
     screen.getByRole("textbox", { name: "Hotel" });
-    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Something of my own" }).checked).toBe(true);
+    expect(chosen()).toBe("Something of my own");
   });
 
   test("a refusal shows by the button", async () => {

@@ -180,9 +180,8 @@ p + .past {
   text-wrap: balance;
 }
 
-.refused {
-  margin-top: 0.75rem;
-  font-weight: 640;
+.notice ~ .problem {
+  margin: 0.75rem 0 0;
   text-align: center;
 }
 

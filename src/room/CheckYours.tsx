@@ -6,7 +6,9 @@ import { parsePrice } from "../../shared/money";
 import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
 import { useHandOver } from "../lib/arrive";
-import { Currency, LockIn, needsCurrency, PriceBox, TimeLeft } from "./PriceFields";
+import { Problem } from "../components/Problem";
+import { useFault } from "./Field";
+import { Currency, LockIn, needsCurrency, placeOf, PriceBox, TimeLeft } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
 import { optionName, questionWords, wontCompare } from "./words";
 import "./room.css";
@@ -117,6 +119,7 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
   const read = draft(target, raw, picked);
   const [typed, setTyped] = useState<string | null>(null); // null until they change the price
   const [answers, setAnswers] = useState<Partial<Record<Field, boolean>>>({});
+  const [missing, setMissing] = useState<Field>(); // the first question without an answer, at the last press
   const [currency, setCurrency] = useState("");
   const { act, busy, problem } = useAct();
 
@@ -129,6 +132,11 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
   const signAsked = questions.some(q => q.field === "currency");
   const picksCurrency = vague && (!signAsked || answers.currency === false);
 
+  const boxed = typed !== null || unreadable;
+  const place = placeOf(problem);
+  const at = (here: typeof place) => (place === here ? problem : null);
+  const shown = { price: boxed, currency: picksCurrency, question: missing !== undefined, option: false };
+
   const edits: Edits = { answers: Object.fromEntries(questions.map(q => [q.field, answers[q.field]])) };
   if (picked !== undefined) edits.offerIndex = picked;
   if (typed !== null) edits.priceText = typed;
@@ -136,13 +144,14 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
 
   function send(event: FormEvent) {
     event.preventDefault();
+    setMissing(questions.find(q => answers[q.field] === undefined)?.field);
     void act(() => onConfirm(edits));
   }
 
   return (
     <form onSubmit={send} noValidate>
-      {typed !== null || unreadable ? (
-        <PriceBox value={text} onChange={setTyped} focused={!unreadable}
+      {boxed ? (
+        <PriceBox value={text} onChange={setTyped} focused={!unreadable} problem={at("price")}
           note="If you change it, everyone sees “typed by hand” beside your price." />
       ) : (
         // In the list of prices, the one they picked is already on show.
@@ -154,14 +163,15 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
         <ul className="questions">
           {questions.map(question => (
             <Ask key={question.field} target={target} question={question} answer={answers[question.field]}
+              problem={question.field === missing && answers[missing] === undefined ? at("question") : null}
               onAnswer={yes => setAnswers({ ...answers, [question.field]: yes })} />
           ))}
         </ul>
       )}
-      {picksCurrency && <Currency value={currency} onChange={setCurrency} />}
-      <LockIn notice={wontCompare(mismatch(target, raw, edits), parsePrice(text)?.isRange)} busy={busy} problem={problem}
-        confirmBy={confirmBy}>
-        {typed === null && !unreadable && (
+      {picksCurrency && <Currency value={currency} onChange={setCurrency} problem={at("currency")} />}
+      <LockIn notice={wontCompare(mismatch(target, raw, edits), parsePrice(text)?.isRange)} busy={busy}
+        problem={place && shown[place] ? null : problem} confirmBy={confirmBy}>
+        {!boxed && (
           <button type="button" className="quiet" onClick={() => setTyped(text)}>Change the price</button>
         )}
         {children}
@@ -170,18 +180,21 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
   );
 }
 
-type AskProps = { target: Target; question: Question; answer?: boolean; onAnswer: (yes: boolean) => void };
+type AskProps = {
+  target: Target; question: Question; answer?: boolean; problem: string | null; onAnswer: (yes: boolean) => void;
+};
 
-function Ask({ target, question, answer, onAnswer }: AskProps) {
+function Ask({ target, question, answer, problem, onAnswer }: AskProps) {
   const id = useId();
   const { ask, compare } = questionWords(question, target);
+  const place = useFault<HTMLLIElement>(problem);
   return (
-    <li>
+    <li ref={place}>
       <div>
         <b id={id}>{ask}</b>
         <div id={`${id}-compare`}>{compare.map(line => <p key={line}>{line}</p>)}</div>
       </div>
-      <fieldset className="pick" aria-labelledby={id} aria-describedby={`${id}-compare`}>
+      <fieldset className="pick" aria-labelledby={id} aria-describedby={problem ? `${id}-wrong ${id}-compare` : `${id}-compare`}>
         {[true, false].map(yes => (
           <label key={String(yes)}>
             <input type="radio" name={id} checked={answer === yes} onChange={() => onAnswer(yes)} />
@@ -189,6 +202,7 @@ function Ask({ target, question, answer, onAnswer }: AskProps) {
           </label>
         ))}
       </fieldset>
+      <Problem id={`${id}-wrong`}>{problem}</Problem>
     </li>
   );
 }
