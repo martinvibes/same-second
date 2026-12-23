@@ -6,14 +6,16 @@ import { join, look, needsBackend, openRoom, people, typePrice } from "./play";
 needsBackend();
 test.setTimeout(60_000);
 
-const LAPTOP = { price: "₦9,800", digits: ["9,800", "9800", "980000"] };
-const PHONE = { price: "₦8,450", digits: ["8,450", "8450", "845000"] };
+const LAPTOP = { price: "₦9,800", written: /(?<![\da-z.])(9,?800|980000)(?![\da-z])/ };
+const PHONE = { price: "₦8,450", written: /(?<![\da-z.])(8,?450|845000)(?![\da-z])/ };
 
-/** Everything the server sends this page, so we can look for prices it shouldn't have. */
+/** Everything the server sends this page. `mentions` finds a price in it, but not its digits inside a time or an id. */
 function listen(page: Page) {
   const heard: string[] = [];
-  page.on("websocket", socket => socket.on("framereceived", ({ payload }) => heard.push(String(payload))));
-  return heard;
+  // Written out again, so that no letter is hidden behind an escape such as \u20a6.
+  page.on("websocket", socket => socket.on("framereceived", ({ payload }) =>
+    heard.push(JSON.stringify(JSON.parse(String(payload))))));
+  return { mentions: (price: RegExp) => heard.filter(message => price.test(message)) };
 }
 
 test("two devices play a round, and neither gets the other's price before the flip", async ({ browser }) => {
@@ -41,7 +43,7 @@ test("two devices play a round, and neither gets the other's price before the fl
   await look(laptop, "4-countdown-laptop");
   await look(phone, "4-countdown-phone");
 
-  // GO reaches both within a tenth of a second of each other.
+  // GO reaches both within a quarter of a second of each other.
   const wentAt = (page: Page) =>
     page.getByText("GO", { exact: true }).waitFor({ timeout: 10_000 }).then(() => Date.now());
   const [a, b] = await Promise.all([wentAt(laptop), wentAt(phone)]);
@@ -54,7 +56,7 @@ test("two devices play a round, and neither gets the other's price before the fl
   await look(laptop, "6-locked-laptop");
   // The laptop's price is in, and the phone has been told nothing about it.
   await expect(phone.getByText("locked in")).toBeVisible();
-  for (const digits of LAPTOP.digits) expect(heard.phone.join("\n")).not.toContain(digits);
+  expect(heard.phone.mentions(LAPTOP.written)).toEqual([]);
   expect(await phone.content()).not.toContain("9,800");
 
   const flipped = (page: Page) =>
@@ -69,6 +71,9 @@ test("two devices play a round, and neither gets the other's price before the fl
     await expect(page.getByText("₦8,450").first()).toBeVisible();
     await expect(page.locator(".card.lowest")).toContainText("₦8,450");
   }
+  // Now each has been told the other's, which shows we would have seen it.
+  expect(heard.phone.mentions(LAPTOP.written)).not.toEqual([]);
+  expect(heard.laptop.mentions(PHONE.written)).not.toEqual([]);
   await laptop.waitForTimeout(1_500); // the flip itself
   await look(laptop, "7-reveal-laptop");
   await look(phone, "7-reveal-phone");
