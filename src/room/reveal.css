@@ -1,7 +1,7 @@
 /* The reveal. Everything hangs from the top, so the cards don't move when the words arrive under them. */
 .scene-body.result {
   justify-content: flex-start;
-  padding-top: max(1rem, (100svh - 48rem) / 2);
+  padding-top: max(0.5rem, (100svh - 52.5rem) / 2); /* under the bar, and as tall as it gets */
 }
 
 /* Always as tall as two lines, whichever words are in it. */

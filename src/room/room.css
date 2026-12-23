@@ -15,7 +15,8 @@
   color: var(--white);
 }
 
-.frame > .scene {
+.frame > .scene,
+.frame > main > .scene {
   padding-top: 4.5rem;
 }
 

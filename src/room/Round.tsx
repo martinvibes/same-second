@@ -70,7 +70,6 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
         shot={shot?.attempt === mine!.attempt ? shot.url : null}
         onConfirm={(edits: Edits) => confirm({
           entryId: mine!.entryId, playerKey: seat.playerKey, edits,
-          // @ts-expect-error arrives with Task 7
           attempt: mine!.attempt,
         })}
         onSendAnother={over ? null : choose}
