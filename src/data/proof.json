@@ -1,0 +1,23 @@
+{
+  "prices": {
+    "checkedOn": "2026-12-23",
+    "source": "https://github.com/consumerreports/instacart/tree/eff0e0a3643c33750f2d60917473af65de48e576",
+    "commit": "eff0e0a3643c33750f2d60917473af65de48e576",
+    "items": 96,
+    "itemsWithSeveralPrices": 69,
+    "averageGapPct": 11.8,
+    "largestGapPct": 23.4,
+    "unreadableCells": 0,
+    "minPrices": 5,
+    "published": {
+      "checkedOn": "2026-12-23",
+      "checkedAt": "https://github.com/consumerreports/instacart/blob/eff0e0a3643c33750f2d60917473af65de48e576/README.md",
+      "article": "https://www.consumerreports.org/money/questionable-business-practices/instacart-ai-pricing-experiment-inflating-grocery-bills-a1142182490/",
+      "severalPricesPct": 74,
+      "averageGapPct": 13,
+      "largestGapPct": 23,
+      "entriesLeftOut": 20
+    }
+  },
+  "reader": null
+}
