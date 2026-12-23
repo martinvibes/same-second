@@ -9,15 +9,15 @@
 - **Convex deployment:** not deployed
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
 - **Partner stack:** convex
-- **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, scheduled functions, file storage, AI Gateway
+- **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, scheduled functions, cron jobs, file storage, AI Gateway
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T21:36:00Z
+- **Last updated:** 2026-12-23T22:01:00Z
 
 ## Partner evidence
 
-- **Convex:** five registered components (presence, the rate limiter and the workpool are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`)
+- **Convex:** five registered components (presence, the rate limiter and the workpool are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`)
 
 ## Log
 
@@ -162,3 +162,21 @@ size, and played a whole round with the keyboard alone
 (`tests/e2e/a11y.spec.ts`). Added a sound for GO and the flip, off until
 someone turns it on (`src/lib/sound.ts`), a plain message when the room someone
 is in has closed, and the README. Still not deployed.
+
+### 2026-12-23 - 7771821
+Added error monitoring with Sentry that rebuilds each event without room codes,
+names, prices or keys (`src/lib/`). It is off until a project key is set, so
+nothing has been sent yet. Added a load test with 12 connections
+(`scripts/load-round.ts`): on one computer the flip reached all of them within
+6 ms of each other. Every push now runs the types, all tests, the build, a
+secret scan and the browser tests with a whole round against a local Convex
+server (`.github/workflows/`).
+
+### 2026-12-23 - 362763d
+Screenshots and what was read from them are deleted an hour after the round, and
+the room with its people and prices about 24 hours after it opened (`convex/cleanup.ts`,
+`convex/expiry.ts`, `convex/crons.ts`), with a page that says what is kept and for how long
+(`src/pages/Privacy.tsx`). Running the clean-up on a real local backend showed
+that its second page of rows failed, which the test library hadn't noticed. It
+was fixed and run again there. Convex features: cron jobs, scheduled functions,
+paginated queries, file storage.
