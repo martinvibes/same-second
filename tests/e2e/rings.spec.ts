@@ -26,7 +26,7 @@ async function device(browser: Browser, ahead: number): Promise<Page> {
 }
 
 async function makeRoom(page: Page): Promise<string> {
-  await page.goto("/new?sample=1");
+  await page.goto("/new");
   await page.getByLabel("Pickup").fill("Test Road");
   await page.getByLabel("Drop-off").fill("Test Airport");
   await page.getByLabel("Ride type").fill("Comfort");

@@ -165,7 +165,7 @@ try {
     ({ nickname: phone.name, device: "phone" as const, tzOffsetMin: 60, playerKey: phone.playerKey });
   const made = await host.client.mutation(api.rooms.create, {
     target: { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" },
-    isSample: true, ...me(host),
+    ...me(host),
   });
   assert(!("problem" in made), JSON.stringify(made));
   const { code } = made;

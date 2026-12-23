@@ -66,10 +66,7 @@ export function Ask({ children, first = "ride", sampleId, state }: AskProps) {
       if (sampleId) return openSample({ sampleId, ...me });
       const checked = cleanTarget(readTarget(kind, app, typed), new Date(now()).toISOString().slice(0, 10));
       if ("problem" in checked) return checked;
-      return create({
-        target: checked.target, ...me,
-        isSample: new URLSearchParams(window.location.search).get("sample") === "1", // our own test rooms
-      });
+      return create({ target: checked.target, ...me });
     });
     if (!made) return;
     rememberNickname(nickname);

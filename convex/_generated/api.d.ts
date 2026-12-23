@@ -11,6 +11,7 @@
 import type * as address from "../address.js";
 import type * as again from "../again.js";
 import type * as arrival from "../arrival.js";
+import type * as buckets from "../buckets.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
 import type * as cleanup from "../cleanup.js";
@@ -57,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   address: typeof address;
   again: typeof again;
   arrival: typeof arrival;
+  buckets: typeof buckets;
   budget: typeof budget;
   capture: typeof capture;
   cleanup: typeof cleanup;

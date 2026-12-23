@@ -47,13 +47,13 @@ export const list = query({
   },
 });
 
-/** A room on one of them. That it's a sample, and so never counted, is decided here and not by the browser. */
+/** A room on one of them. */
 export const open = mutation({
   args: { sampleId: v.id("samples"), ...newcomer, playerKey: v.string() },
   handler: async (ctx, { sampleId, ...me }): Promise<Awaited<ReturnType<typeof openRoom>>> => {
     const now = Date.now();
     const sample = await ctx.db.get("samples", sampleId);
     if (!sample || sample.lastSeenAt < now - LISTED_MS) return { problem: "That hotel is no longer on our list. Pick another." };
-    return openRoom(ctx, { target: targetOf(sample, now), isSample: true, ...me });
+    return openRoom(ctx, { target: targetOf(sample, now), ...me });
   },
 });

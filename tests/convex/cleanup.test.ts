@@ -7,7 +7,7 @@ import { rateLimiter } from "../../convex/limits";
 import { presence } from "../../convex/players";
 import {
   at, begin, checked, confirm, fakeClock, fileExists, GO, image, key, room, rounds, rows, screen, sent, start,
-  START, started, typed, view, type T,
+  good, START, started, typed, view, type T,
 } from "./game";
 import { initTest } from "./setup";
 
@@ -226,6 +226,34 @@ test("a room that has closed starts no new round", async () => {
   vi.setSystemTime(START + DAY);
   expect(await start(t, code)).toEqual({ problem: "This room has closed. Open a new one." });
   expect(await rounds(t)).toEqual([]);
+});
+
+describe("in a room's last minutes", () => {
+  const closes = START - 1000 + DAY;
+
+  test("with under 5 left no new round starts", async () => {
+    const { t, code } = await room(2);
+    vi.setSystemTime(closes - 5 * MIN + 1);
+    expect(await start(t, code)).toEqual({ problem: "This room closes in a few minutes. Open a new one." });
+    expect(await rounds(t)).toEqual([]);
+  });
+
+  test("the last round that can start is over well before the room goes, however long it takes", async () => {
+    const { t, code } = await room(2);
+    vi.setSystemTime(closes - 5 * MIN);
+    const { goAt } = good(await start(t, code));
+    // Pressed again, it's still that round and no problem.
+    await pass(t, 1000);
+    expect(await start(t, code)).toEqual({ goAt });
+    await at(t, 1000, goAt);
+    await sent(t, code, 1); // and nothing ever reads it, so the round lasts as long as one can
+    await at(t, 169_000, goAt);
+    expect((await rounds(t))[0]).toMatchObject({ state: "running" });
+    await at(t, 170_000, goAt);
+    const [round] = await rounds(t);
+    expect(round.state).toBe("revealed");
+    expect(round.revealAt).toBeLessThan(closes - 2 * MIN);
+  });
 });
 
 describe("uploads nobody claimed", () => {

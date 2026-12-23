@@ -93,7 +93,7 @@ describe("one person, two devices", () => {
         kind: "hotel", app: "booking", appName: "Booking.com", url: "https://www.booking.com/hotel/xx/test.html",
         hotelName: "Test Hotel", option: "Double room", checkIn: "2027-03-12", checkOut: "2027-03-14", guests: 2,
       },
-      nickname: "Ana", playerKey: getPlayerKey(), device: "laptop", tzOffsetMin: expect.any(Number), isSample: false,
+      nickname: "Ana", playerKey: getPlayerKey(), device: "laptop", tzOffsetMin: expect.any(Number),
     });
     expect(window.location.pathname).toBe("/r/0482");
   });

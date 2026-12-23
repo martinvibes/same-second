@@ -28,7 +28,7 @@ test("a laptop and its owner's phone play a round, and hear plainly that the pri
   const errors: string[] = [];
   for (const page of [laptop, phone]) page.on("pageerror", error => errors.push(String(error)));
 
-  await laptop.goto("/solo?sample=1"); // so a deployed site doesn't count it
+  await laptop.goto("/solo");
   await expect(laptop.getByRole("heading", { level: 1 })).toHaveText("You’re already two shoppers: this laptop and your phone.");
   await expect(laptop.getByText("The room shows a QR code for your phone.")).toBeVisible();
   await look(laptop, "solo-1-laptop");

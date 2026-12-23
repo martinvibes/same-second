@@ -58,7 +58,7 @@ export async function room(count = 2, options: Parameters<typeof initTest>[0] = 
   // So the room is made a little early, and whatever a test does next happens exactly at START.
   vi.setSystemTime(START - 1000);
   const t = initTest(options);
-  const { code } = good(await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(1) }));
+  const { code } = good(await t.mutation(api.rooms.create, { target: ride, ...person(1) }));
   const ids: string[] = [(await t.query(api.rooms.view, { code, playerKey: key(1) }))!.meId];
   for (let n = 2; n <= count; n++) ids.push(await join(t, code, n));
   vi.setSystemTime(START);

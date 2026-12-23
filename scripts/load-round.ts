@@ -58,7 +58,7 @@ const failures: string[] = [];
 try {
   const made = await host.client.mutation(api.rooms.create, {
     target: { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" },
-    isSample: true, ...me(host),
+    ...me(host),
   });
   assert(!("problem" in made), JSON.stringify(made));
   const { code } = made;

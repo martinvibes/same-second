@@ -11,13 +11,16 @@ export const start = mutation({
   handler: async (ctx, { code, playerKey }) => {
     const { room, player } = await requirePlayer(ctx, code, playerKey);
     if (room.hostId !== player._id) return { problem: "Only the host can start." };
-    // Or the sweep could delete a round half way through.
     if (room.expiresAt <= Date.now()) return { problem: "This room has closed. Open a new one." };
     // Settles an overdue round first, so a room can never be stuck.
     const running = await isRunning(ctx, room._id);
     const last = await latestRound(ctx, room._id);
     // Until the cards flip, this is still the same round.
     if (last && (running || Date.now() < last.revealAt!)) return { goAt: last.goAt };
+    // Or the sweep could delete a round half way through.
+    if (room.expiresAt - Date.now() < limits.LAST_START_MS) {
+      return { problem: "This room closes in a few minutes. Open a new one." };
+    }
     if (last && last.number >= limits.MAX_ROUNDS) {
       return { problem: "This room has played 50 rounds. Start a new one." };
     }
