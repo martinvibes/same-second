@@ -5,10 +5,10 @@ import type { RawReading } from "../shared/types";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
-import { holdCost } from "./budget";
+import { closeHolds, holdCost } from "./budget";
 import { deletePicture } from "./files";
 import { DEMO_LIFE_MS } from "./limits";
-import { isOneOff, readPicture, type Outcome } from "./reading";
+import { isOneOff, readPicture, type Outcome } from "./readPicture";
 import { clip } from "./show";
 import { rawReading } from "./validators";
 
@@ -16,22 +16,21 @@ const ROWS = 100;
 const job = { demoId: v.id("demos") }; // all that anything scheduled is told
 
 export const claim = internalMutation({
-  args: job,
-  handler: async (ctx, { demoId }) => {
+  args: { ...job, run: v.string() },
+  handler: async (ctx, { demoId, run }) => {
     const row = await ctx.db.get("demos", demoId);
     if (row?.status !== "reading" || !row.storageId) return { kind: "stop" as const };
-    const day = await holdCost(ctx, row.address);
-    return day ? { kind: "go" as const, day, storageId: row.storageId } : { kind: "over" as const };
+    const held = await holdCost(ctx, demoId, run, row.address);
+    return held ? { kind: "go" as const, storageId: row.storageId } : { kind: "over" as const };
   },
 });
 
 export const read = internalAction({
   args: job,
-  handler: async (ctx, { demoId }): Promise<Outcome> => {
-    const claim = await ctx.runMutation(internal.demoReading.claim, { demoId });
-    if (claim.kind !== "go") return { kind: claim.kind };
-    return readPicture(ctx, claim, raw => ctx.runMutation(internal.demoReading.save, { demoId, raw }));
-  },
+  handler: (ctx, { demoId }): Promise<Outcome> => readPicture(ctx, demoId, {
+    claim: run => ctx.runMutation(internal.demoReading.claim, { demoId, run }),
+    save: raw => ctx.runMutation(internal.demoReading.save, { demoId, raw }),
+  }),
 });
 
 type Ended = Exclude<Doc<"demos">["status"], "sending" | "reading">;
@@ -56,6 +55,7 @@ export const onRead = internalMutation({
     const notPrice = result.kind === "success" && (result.returnValue as Outcome).kind === "not_price";
     const oneOff = result.kind === "failed" && isOneOff(result.error);
     await end(ctx, demoId, notPrice ? "not_price" : oneOff ? "unread" : "down");
+    await closeHolds(ctx, demoId);
   },
 });
 

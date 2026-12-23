@@ -23,6 +23,7 @@ export const MAX_TEXT = 80; // anything typed about a price
 export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
 export const DAILY_SPEND_MICROS = 5_000_000; // $5 of AI a day, in millionths of a dollar
 export const RESERVED_MICROS = 20_000; // held for a try until its real cost is known
+const ADDRESS_MICROS = 1_000_000; // $1 of that for any one address, refilling over a day
 
 export const SLOW_DOWN = { problem: "Slow down. Try again in a moment." };
 export const TOO_MANY = { problem: "Too many tries. Wait a minute and try again." };
@@ -36,8 +37,8 @@ export const TOO_MANY_DEMOS = { problem: "Too many screenshots for now. Try agai
 // address. Friends on one Wi-Fi, and phones on one mobile network, share an address, so that limit is
 // generous. The app-wide ones are a backstop no single address can use up: 300 rooms an hour is under
 // 10,000 a day, so codes can't run out. Their shards cut write conflicts only between calls from
-// different addresses: each address has one bucket, so its own calls can still conflict. Each shard holds 20: more shards mean fewer conflicts but refusals that start further below
-// the total, so those two totals are approximate (refusals can start about a tenth early).
+// different addresses, as each address has one bucket. Each shard holds 20, and refusals can start
+// about a tenth below the total.
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   createRoom: { kind: "token bucket", rate: 10, period: HOUR }, // per device
   createRoomAddress: { kind: "token bucket", rate: 60, period: HOUR },
@@ -51,7 +52,7 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   demo: { kind: "token bucket", rate: 5, period: HOUR }, // per device, for a screenshot without a room
   demoAddress: { kind: "token bucket", rate: 30, period: HOUR },
   demoAnyone: { kind: "token bucket", rate: 300, period: HOUR, shards: 15 },
-  aiAddress: { kind: "token bucket", rate: 300, period: DAY, capacity: 120 }, // AI readings
+  aiSpendAddress: { kind: "token bucket", rate: ADDRESS_MICROS, period: DAY }, // what its AI readings cost, in millionths
 });
 
 type Counted = "createRoom" | "wrongCode" | "demo";

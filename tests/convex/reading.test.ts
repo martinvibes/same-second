@@ -3,18 +3,25 @@ import { Workpool } from "@convex-dev/workpool";
 import workpool from "@convex-dev/workpool/test";
 import { beforeEach, expect, test, vi } from "vitest";
 import { internal } from "../../convex/_generated/api";
+import { jobName } from "../../convex/budget";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
 import { readScreenshot, ReadingFailed } from "../../convex/reader";
+import { showReading } from "../../convex/show";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { QueryCtx } from "../../convex/_generated/server";
 import type { RawReading } from "../../shared/types";
 import {
-  at, begin, confirm, fakeClock, fileExists, finish, GO, good, image, rows, screen, sent, start, started, typed, view,
+  at, begin, confirm, fakeClock, fileExists, finish, GO, good, image, rows, screen, sent, start, started, typed, until, view,
   type T,
 } from "./game";
 
 vi.mock("../../convex/reader", async original => ({ ...await original(), readScreenshot: vi.fn<typeof readScreenshot>() }));
+// The real thing, unless a test makes saving fail.
+vi.mock("../../convex/show", async original => {
+  const real = await original<typeof import("../../convex/show")>();
+  return { ...real, showReading: vi.fn<typeof showReading>(real.showReading) };
+});
 const reader = vi.mocked(readScreenshot);
 fakeClock({ queue: true });
 beforeEach(() => {
@@ -33,14 +40,6 @@ function slow() {
   return (raw?: RawReading) => answer(raw);
 }
 
-/** Lets the queue get on with it until `done`. Only a few seconds pass, so no round deadline does. */
-async function until(done: () => unknown) {
-  for (let i = 0; i < 300; i++) {
-    await vi.advanceTimersByTimeAsync(10);
-    if (await done()) return;
-  }
-  throw new Error("It never happened");
-}
 const mine = async (t: T, code: string, n = 1) => (await view(t, code, n)).round!.mine!;
 const outcome = async (t: T, code: string, n = 1) => {
   await until(async () => (await mine(t, code, n)).status !== "reading");
@@ -50,6 +49,14 @@ const outcome = async (t: T, code: string, n = 1) => {
 const quiet = async () => {
   for (let i = 0; i < 300; i++) await vi.advanceTimersByTimeAsync(10);
 };
+/** Keeps what's logged off the screen, and hands it over to be looked at. */
+function hush() {
+  const lines: unknown[] = [];
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
+  }
+  return () => lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join("\n");
+}
 const spent = async (t: T) => (await t.run(ctx => ctx.db.query("spend").collect())).map(s => [s.day, s.micros]);
 const total = (micros: number) => [["2026-12-23", micros]];
 const spendAlready = (t: T, micros: number) => t.run(ctx => ctx.db.insert("spend", { day: "2026-12-23", micros }));
@@ -268,17 +275,13 @@ test("no second try once the round is over", async () => {
 });
 
 test("nothing the AI or the service said is logged when it fails", async () => {
-  const lines: unknown[] = [];
-  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
-    vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
-  }
+  const logged = hush();
   reader.mockRejectedValueOnce(broken()).mockRejectedValueOnce(new Error("SECRET reply"));
   const { t, code } = await round();
   await sent(t, code, 1);
   await outcome(t, code);
-  const logged = lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join();
-  expect(logged).toContain("reading failed: service 503");
-  expect(logged).not.toContain("SECRET");
+  expect(logged()).toContain("reading failed: service 503");
+  expect(logged()).not.toContain("SECRET");
 });
 
 test("B is told nothing of a reading that came through the queue, or that A's AI was down", async () => {
@@ -308,18 +311,189 @@ test("a player's 7th picture in a minute is refused", async () => {
 const IP = "203.0.113.7";
 const fromAddress = (t: T) => t.withRequestMetadata({ ip: IP }) as unknown as T;
 
-test.each([[1, false], [0, true]])("with %i AI readings left for its address, aiDown is %s", async (left, aiDown) => {
+// The limit on an address is what it spends.
+const DOLLAR = 1_000_000;
+const bucket = async () => ({ key: await sha256(IP) });
+const addressHas = async (t: T) =>
+  Math.round((await t.run(async ctx => rateLimiter.getValue(ctx, "aiSpendAddress", await bucket()))).value);
+const leaveAddress = (t: T, micros: number) => t.run(async ctx =>
+  rateLimiter.limit(ctx, "aiSpendAddress", { ...await bucket(), count: DOLLAR - micros }));
+const holds = (t: T) => t.run(ctx => ctx.db.query("holds").collect());
+
+test.each([[20_000, false], [19_999, true]])("with %i millionths left for its address, aiDown is %s", async (left, aiDown) => {
   answers();
   const { t, code } = await round();
-  const key = await sha256(IP);
-  await t.run(ctx => rateLimiter.limit(ctx, "aiAddress", { key, count: 120 - left }));
+  await leaveAddress(t, left);
   await sent(fromAddress(t), code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown });
-  expect(reader).toHaveBeenCalledTimes(left);
-  expect(await spent(t)).toEqual(left ? total(1000) : []);
+  expect(reader).toHaveBeenCalledTimes(aiDown ? 0 : 1);
+  expect(await spent(t)).toEqual(aiDown ? [] : total(1000));
   // Without an address there's no such limit.
   await sent(t, code, 2);
   expect(await outcome(t, code, 2)).toMatchObject({ aiDown: false });
+});
+
+test("the real cost comes out of the address's dollar, even if that leaves it owing", async () => {
+  answers(RAW, 0.05);
+  const { t, code } = await round();
+  await leaveAddress(t, 20_000);
+  await sent(fromAddress(t), code, 1);
+  expect(await outcome(t, code)).toMatchObject({ aiDown: false });
+  expect(await addressHas(t)).toBe(-30_000);
+});
+
+test("an address refills $1 a day, and no more", async () => {
+  const { t } = await round();
+  await leaveAddress(t, 0);
+  const has = async (count: number) => (await t.run(async ctx =>
+    rateLimiter.check(ctx, "aiSpendAddress", { ...await bucket(), count }))).ok;
+  vi.setSystemTime(Date.now() + 12 * 60 * 60 * 1000);
+  expect([await has(499_000), await has(501_000)]).toEqual([true, false]);
+  vi.setSystemTime(Date.now() + 48 * 60 * 60 * 1000);
+  await leaveAddress(t, 0); // takes $1, which empties it only if it never held more
+  expect(await has(1)).toBe(false);
+});
+
+test("files that fail use up their own address's money, not everyone's", async () => {
+  hush();
+  reader.mockRejectedValue(broken(0.02));
+  const { t, code } = await round();
+  await leaveAddress(t, 40_000);
+  for (let i = 0; i < 3; i++) {
+    await sent(fromAddress(t), code, 1);
+    await outcome(t, code);
+  }
+  expect(reader).toHaveBeenCalledTimes(2);
+  expect(await spent(t)).toEqual(total(40_000));
+  answers();
+  await sent(t.withRequestMetadata({ ip: "198.51.100.9" }) as unknown as T, code, 2);
+  expect(await outcome(t, code, 2)).toMatchObject({ aiDown: false });
+});
+
+test.each([400, 413, 415, 422])("a picture the service refuses with %i is turned away, not tried again", async status => {
+  const logged = hush();
+  reader.mockRejectedValue(new ReadingFailed(0.02, "service", status));
+  const { t, code } = await round();
+  await sent(t, code, 1);
+  expect(await outcome(t, code)).toMatchObject({ status: "retake", aiDown: false });
+  await quiet();
+  expect(reader).toHaveBeenCalledTimes(1);
+  expect(await spent(t)).toEqual(total(20_000));
+  expect(logged()).toContain(`picture refused: ${status}`);
+});
+
+test.each([
+  ["service", 401], ["service", 404], ["service", 429], ["service", 500], ["service", null],
+  ["timeout", null], ["bad_reply", null],
+] as const)("a %s failure with status %s is tried twice", async (reason, status) => {
+  const logged = hush();
+  reader.mockRejectedValue(new ReadingFailed(0.001, reason, status));
+  const { t, code } = await round();
+  await sent(t, code, 1);
+  expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true });
+  expect(reader).toHaveBeenCalledTimes(2);
+  expect(logged()).toContain(`reading failed: ${reason} ${status ?? ""}`);
+});
+
+const conflict = () => new Error("Documents changed while this mutation was being run SECRET");
+/** Makes a step's mutation fail the first `times` times, as when it loses every write conflict. */
+function failing(step: "claim" | "save" | "settle", times: number) {
+  let left = times;
+  const check = rateLimiter.check.bind(rateLimiter), limit = rateLimiter.limit.bind(rateLimiter);
+  if (step === "claim") {
+    vi.spyOn(rateLimiter, "check").mockImplementation((...args) =>
+      left-- > 0 ? Promise.reject(conflict()) : check(...args));
+  } else if (step === "settle") {
+    vi.spyOn(rateLimiter, "limit").mockImplementation((ctx, name, ...rest) =>
+      name === "aiSpendAddress" && left-- > 0 ? Promise.reject(conflict()) : limit(ctx, name, ...rest));
+  } else {
+    for (; left > 0; left--) vi.mocked(showReading).mockRejectedValueOnce(conflict());
+  }
+}
+
+test.each(["claim", "save", "settle"] as const)(
+  "a %s that fails twice is tried again: the AI is asked once and paid once", async step => {
+    const logged = hush();
+    answers();
+    const { t, code } = await round();
+    failing(step, 2);
+    await sent(fromAddress(t), code, 1);
+    expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: false });
+    await quiet();
+    expect(reader).toHaveBeenCalledTimes(1);
+    expect(await spent(t)).toEqual(total(1000));
+    expect(await addressHas(t)).toBe(DOLLAR - 1000);
+    expect(await holds(t)).toEqual([]);
+    expect(logged()).not.toContain("SECRET");
+  });
+
+test("a cost that can't be saved is said in one fixed line, and the $0.02 stays counted", async () => {
+  const logged = hush();
+  answers();
+  const { t, code } = await round();
+  failing("settle", 4); // every try of the job's own, but not the clean-up when it ends
+  await sent(fromAddress(t), code, 1);
+  expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: false });
+  await quiet();
+  expect(logged()).toContain("the AI's cost wasn't saved");
+  expect(logged()).not.toContain("SECRET");
+  expect(await spent(t)).toEqual(total(20_000));
+  expect(await addressHas(t)).toBe(DOLLAR - 20_000);
+  expect(await holds(t)).toEqual([]);
+});
+
+test.each([
+  ["fetch", (): void => void vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValue(conflict())],
+  ["other", (): void => failing("claim", Infinity)],
+] as const)("a job that fails at %s says so, and no more", async (step, breakIt) => {
+  const logged = hush();
+  answers();
+  const { t, code } = await round();
+  await sent(fromAddress(t), code, 1);
+  breakIt(); // before the job's turn
+  expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true });
+  expect(logged()).toContain(`reading failed: ${step}`);
+  expect(logged()).not.toContain("SECRET");
+});
+
+test("asking twice for the same try holds the money once, and settling twice charges once", async () => {
+  vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("held" as never);
+  const { t, code } = await round();
+  const { entryId, attempt } = await sent(fromAddress(t), code, 1);
+  const claim = (run: string) => t.mutation(internal.budget.claim, { entryId, attempt, run });
+  const first = await claim("a");
+  expect(first).toMatchObject({ kind: "go" });
+  expect(await claim("a")).toEqual(first);
+  expect(await spent(t)).toEqual(total(20_000));
+  const settle = () => t.mutation(internal.budget.settleCost, { job: jobName({ entryId, attempt }), run: "a", costUsd: 0.001 });
+  await settle();
+  await settle();
+  expect(await spent(t)).toEqual(total(1000));
+  expect(await addressHas(t)).toBe(DOLLAR - 1000);
+  await claim("b"); // the next try pays for itself
+  expect(await spent(t)).toEqual(total(21_000));
+});
+
+test("a try that died is charged what was held when its job ends, and forgotten", async () => {
+  vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("held" as never);
+  const { t, code } = await round();
+  const { entryId, attempt } = await sent(fromAddress(t), code, 1);
+  await t.mutation(internal.budget.claim, { entryId, attempt, run: "a" });
+  await ended(t, { entryId, attempt }, { kind: "failed", error: "gone" });
+  expect(await holds(t)).toEqual([]);
+  expect(await spent(t)).toEqual(total(20_000));
+  expect(await addressHas(t)).toBe(DOLLAR - 20_000);
+});
+
+test("a try that ends after midnight is settled on the day its money was held", async () => {
+  const answer = slow();
+  const { t, code } = await round();
+  await sent(t, code, 1);
+  await until(() => reader.mock.calls.length);
+  vi.setSystemTime(Date.parse("2026-12-24T00:00:01Z"));
+  answer();
+  await quiet();
+  expect(await spent(t)).toEqual(total(1000));
 });
 
 const BIG = new Uint8Array(2 * 1024 * 1024 + 1);
@@ -380,6 +554,7 @@ test("nothing the queue schedules or stores holds the address or what was read",
   expect(kept).not.toContain(await sha256(IP));
   expect(kept).not.toContain("Zanzibar");
   expect(await addresses(t)).toEqual([]);
+  expect(await t.run(ctx => ctx.db.query("holds").collect())).toEqual([]);
 });
 
 test("the job is given only its entry and attempt, and gives back only what kind of answer it got", async () => {
@@ -414,17 +589,13 @@ test("an older job ending doesn't forget the newer picture's address", async () 
 });
 
 test("if a reading can't be saved it is tried once more, paid for, and left out of the logs", async () => {
-  const lines: unknown[] = [];
-  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
-    vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
-  }
+  const logged = hush();
   answers({ ...RAW, isPriceScreen: "SECRET" as never }); // the server won't store this
   const { t, code } = await round();
   await sent(t, code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true, raw: null });
   expect(reader).toHaveBeenCalledTimes(2);
   expect(await spent(t)).toEqual(total(2000));
-  const logged = lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join();
-  expect(logged).toContain("reading failed");
-  expect(logged).not.toContain("SECRET");
+  expect(logged()).toContain("reading failed: save");
+  expect(logged()).not.toContain("SECRET");
 });

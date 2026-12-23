@@ -130,16 +130,52 @@ test("it spends from the same $5 a day as the rounds", async () => {
   expect(await fileExists(t, storageId)).toBe(false);
 });
 
-test("and from the same readings per network address", async () => {
+test("and from the same $1 a day for its network address", async () => {
   answers();
   const t = initTest();
-  await t.run(async ctx => rateLimiter.limit(ctx, "aiAddress", { key: await sha256(IP), count: 119 }));
+  // Leaves enough to hold for one try, and too little once that one has cost $0.001.
+  await t.run(async ctx => rateLimiter.limit(ctx, "aiSpendAddress", { key: await sha256(IP), count: 980_000 }));
   const first = await sent(fromAddress(t));
   await quiet(t);
   const second = await sent(fromAddress(t));
   await quiet(t);
   expect(await mine(t, first.demoId)).toMatchObject({ status: "read" });
   expect(await mine(t, second.demoId)).toMatchObject({ status: "down" });
+});
+
+test("a picture the AI refuses isn't tried again, and isn't blamed on the AI", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  reader.mockRejectedValue(new ReadingFailed(0.02, "service", 400));
+  const t = initTest();
+  const { demoId } = await sent(t);
+  await quiet(t);
+  expect(await mine(t, demoId)).toEqual({ status: "not_price", raw: null });
+  expect(reader).toHaveBeenCalledTimes(1);
+});
+
+test("a rush doesn't cost a second reading: losing a write conflict is tried again", async () => {
+  answers();
+  const t = initTest();
+  const { demoId } = await sent(fromAddress(t));
+  const limit = rateLimiter.limit.bind(rateLimiter);
+  let conflicts = 2;
+  vi.spyOn(rateLimiter, "limit").mockImplementation((...args) =>
+    conflicts-- > 0 ? Promise.reject(new Error("Documents changed SECRET")) : limit(...args));
+  await quiet(t);
+  expect(await mine(t, demoId)).toMatchObject({ status: "read" });
+  expect(reader).toHaveBeenCalledTimes(1);
+  expect(await spent(t)).toEqual([1000]);
+  expect(await t.run(ctx => ctx.db.query("holds").collect())).toEqual([]);
+});
+
+test("a try that died is charged what was held for it when its job ends", async () => {
+  const t = initTest();
+  const { demoId } = await sent(t);
+  await t.mutation(internal.demoReading.claim, { demoId, run: "a" });
+  await t.mutation(internal.demoReading.onRead,
+    { workId: "w" as never, context: { demoId }, result: { kind: "failed", error: "gone" } });
+  expect(await t.run(ctx => ctx.db.query("holds").collect())).toEqual([]);
+  expect(await spent(t)).toEqual([20_000]);
 });
 
 test("a device gets 5, and then one more every 12 minutes", async () => {
