@@ -96,3 +96,15 @@ own calls fail with a write conflict, and people at other addresses still get in
 stand-in addresses). 200 rooms opened at once from one address fail about half
 the time in the same way. Whether a caller can fake the address on a deployed backend
 isn't checked yet: the local one accepts a faked header. Nothing is deployed.
+
+### 2026-12-23 - 203fdca
+Designed the app's look and built the home page. The headline sits inside a ring
+of 60 phones that all turn over together (`src/ring/`). What the ring shows
+depends only on the time, so two devices whose clocks agree turn over at the
+same moment. It stays still for anyone who asks their device for less movement,
+and can be paused. The page also shows how a round works and the result of our
+price check, read from `src/data/proof.json`, and has a box for joining with a
+4-digit code. Fonts are served by the app, not by Google. Added the clock and
+styles for the room screens (`src/ring/Dial.tsx`, `src/room/room.css`); those
+screens aren't built yet, so the buttons still lead to a page that says so.
+Nothing is deployed.
