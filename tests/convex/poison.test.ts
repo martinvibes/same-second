@@ -10,6 +10,7 @@ const poisoned = vi.hoisted(() => ({ files: new Set<string>() }));
 vi.mock("../../convex/files", async load => {
   const real = await load<typeof import("../../convex/files")>();
   return {
+    ...real,
     deletePicture: async (...[ctx, id]: Parameters<typeof real.deletePicture>) => {
       if (id && poisoned.files.has(id)) throw new Error("secret words off a screen");
       return real.deletePicture(ctx, id);

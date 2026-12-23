@@ -53,6 +53,7 @@ The whole backend is Convex. There is no other server.
 | Presence | Shows who is really in the room, and lets someone take over when the host leaves | [presence.ts](convex/presence.ts) |
 | Workpool | Reads up to 12 screenshots at once, tries twice, then lets you type | [reading.ts](convex/reading.ts) |
 | Rate limiter | Stops code guessing, and caps AI spending at $5 a day | [limits.ts](convex/limits.ts), [budget.ts](convex/budget.ts) |
+| Aggregate | Counts the rounds people agreed to publish | [publish.ts](convex/publish.ts) |
 | Static hosting | Serves the website from the same deployment | [convex.config.ts](convex/convex.config.ts) |
 
 ## What we measured

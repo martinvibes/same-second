@@ -29,6 +29,7 @@ describe("the privacy page", () => {
       `an AI made by ${MODEL_COMPANY}`,
       "only to providers that promise not to keep it",
       "Your screenshot, and the full reading of it, are deleted 1 hour after the round.",
+      "If you try the reader without a room, the picture is deleted once it’s read, and the text within an hour.",
       "The price you confirmed, the notes shown beside it, and a few words from your screen",
       "go when it does, about 24 hours after it was",
       "everyone sees what differed, in the words on your screen",
@@ -37,6 +38,10 @@ describe("the privacy page", () => {
       "if you turn sound on",
       "25 hours",
       "We set no cookies",
+      "stay with the room, as do the time you confirmed and any yes or no to showing the round.",
+      "If everyone we compared says yes, the public rounds page shows the round’s app, ride or hotel, currency, number of prices, gap and date.",
+      "If everyone says yes to a replay, our home page shows each price, when it was locked in, whether on a phone or a laptop, the app, option, result and date, and how many others played.",
+      "Neither has names or places, and both stay when the room goes.",
     ]) expect(text()).toContain(said);
   });
 

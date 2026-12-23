@@ -4,6 +4,7 @@ import { App } from "../../src/App";
 import { Ring } from "../../src/ring/Ring";
 import { clock, resetServer } from "./room";
 
+vi.mock("convex/react", async () => (await import("./queries")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
 vi.mock("../../src/lib/serverClock", async () => (await import("./room")).serverClock);
 vi.mock("../../src/ring/Ring", () => ({ Ring: vi.fn<typeof Ring>(() => <canvas />) }));

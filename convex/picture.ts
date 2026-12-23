@@ -10,9 +10,9 @@ import { turnAway } from "./show";
 
 export const readers = new Workpool(components.workpool, { maxParallelism: 12 });
 // Two tries of at most 20 seconds each, so about 41 seconds: inside the hard stop.
-const TWICE = { maxAttempts: 2, initialBackoffMs: 500, base: 2 };
+export const TWICE = { maxAttempts: 2, initialBackoffMs: 500, base: 2 };
 
-function problemWith({ size, contentType }: { size: number; contentType?: string }) {
+export function problemWith({ size, contentType }: { size: number; contentType?: string }) {
   if (size > MAX_PICTURE_BYTES) return "That picture is too big.";
   return IMAGE_TYPES.includes(contentType ?? "") ? null : "Send a screenshot as a picture.";
 }

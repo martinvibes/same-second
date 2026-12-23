@@ -3,12 +3,11 @@ import { useArrival } from "./lib/arrive";
 import { Home } from "./pages/Home";
 import { Lost } from "./pages/Lost";
 import { NewRound } from "./pages/NewRound";
-import { NotReady } from "./pages/NotReady";
 import { Privacy } from "./pages/Privacy";
 import { Proof } from "./pages/Proof";
 import { Room } from "./pages/Room";
-
-const unbuilt = ["/solo", "/rounds"];
+import { Rounds } from "./pages/Rounds";
+import { Solo } from "./pages/Solo";
 
 export function App() {
   useArrival();
@@ -16,12 +15,11 @@ export function App() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/new" component={NewRound} />
+      <Route path="/solo" component={Solo} />
       <Route path="/r/:code" component={Room} />
       <Route path="/proof" component={Proof} />
+      <Route path="/rounds" component={Rounds} />
       <Route path="/privacy" component={Privacy} />
-      {unbuilt.map((path) => (
-        <Route key={path} path={path} component={NotReady} />
-      ))}
       <Route component={Lost} />
     </Switch>
   );

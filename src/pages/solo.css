@@ -1,0 +1,52 @@
+/* One person, two devices: what to check, and under it the reader on its own. */
+.solo {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 6.5rem var(--edge) 6rem;
+}
+
+.solo .ask {
+  max-width: none;
+}
+
+.solo .ask h1 {
+  margin-bottom: 1rem;
+}
+
+.solo .lead {
+  margin: 0 0 2rem;
+  font-size: var(--text-l);
+}
+
+.solo .pick.list label {
+  line-height: 1.35;
+}
+
+.solo .pick.list small {
+  display: block;
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+
+.reader {
+  margin-top: 4.5rem;
+}
+
+.reader h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.75rem;
+}
+
+.reader .button {
+  margin: 1.25rem 0;
+  border: 2px solid var(--line);
+}
+
+.reader .button:hover {
+  border-color: var(--black);
+  background: var(--white);
+}
+
+.reader td {
+  overflow-wrap: anywhere;
+}

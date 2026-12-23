@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import { Crash } from "../components/Crash";
 import { JoinByCode } from "../components/JoinByCode";
 import { Phones } from "../components/Phones";
+import { Replay } from "../components/Replay";
 import { Top } from "../components/Top";
 import proof from "../data/proof.json";
 import { useTitle } from "../lib/arrive";
@@ -46,6 +48,7 @@ export function Home() {
               </Link>
             </div>
             <JoinByCode />
+            {convex && <Crash instead={null}><Replay still={still} paused={paused} /></Crash>}
             {onLaptop && !still && (
               <p className="both">{ready && "Open this page on your phone too. Both rings turn together."}</p>
             )}
@@ -104,6 +107,7 @@ export function Home() {
 
       <footer className="end">
         <p>We can show you that prices differ. We can’t tell you why.</p>
+        <Link href="/rounds">Public rounds</Link>
         <Link href="/privacy">Privacy</Link>
         <a href="https://github.com/martinvibes/same-second">Code on GitHub</a>
       </footer>

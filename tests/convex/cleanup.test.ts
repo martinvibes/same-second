@@ -129,7 +129,7 @@ test("after the wipe, a row keeps the confirmed price and a few words from the s
 
   const [row] = await rows(t);
   expect(Object.keys(row!).sort()).toEqual(["_creationTime", "_id", "aiDown", "attempt", "confirmBy", "entry",
-    "pickedAt", "playerId", "roundId", "status"]);
+    "lockedAt", "pickedAt", "playerId", "roundId", "status"]);
   expect(Object.keys(row!.entry!).sort()).toEqual(["amountMinor", "clock", "currency", "device", "isRange", "labels",
     "mismatchDetail", "nickname", "playerId", "seen", "taxes", "typed", "tzOffsetMin"]);
   // Words off the screen: the notes beside the price, its clock, and what didn't match.
@@ -367,7 +367,7 @@ test("every sweep runs every 10 minutes", () => {
   const jobs = Object.values(crons.crons).map(j => [j.name, j.schedule] as const).sort(([a], [b]) => a.localeCompare(b));
   const every = { type: "interval", minutes: 10 };
   expect(jobs).toEqual(
-    ["cleanup:pictures", "cleanup:uploads", "expiry:limits", "expiry:rooms"].map(name => [name, every]));
+    ["cleanup:pictures", "cleanup:uploads", "demoReading:sweep", "expiry:limits", "expiry:rooms"].map(name => [name, every]));
 });
 
 test("nothing typed or read off a screen is ever handed to a scheduled function", async () => {

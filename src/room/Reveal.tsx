@@ -2,12 +2,15 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { api } from "../../convex/_generated/api";
 import { formatPrice } from "../../shared/money";
+import { Crash } from "../components/Crash";
 import { useAct } from "../lib/act";
 import { usePassed } from "../lib/when";
 import { Amount } from "./Amount";
 import { Cards } from "./Cards";
 import { Checked } from "./Checked";
+import { Publish } from "./Publish";
 import { FairSplit } from "./FairSplit";
+import { SAME_ON_BOTH, TryAnother, useSameOnBoth } from "./onYourOwn";
 import {
   asked, headline, leftOut, lockedIn, lowest, pastRound, savedMinor, shareText, waitingFor, type Result,
 } from "./words";
@@ -21,6 +24,7 @@ type Round = NonNullable<View["round"]>;
 export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<unknown> }) {
   const { round } = view;
   const turned = usePassed(round?.revealAt ?? null);
+  const sameOnBoth = useSameOnBoth(round?.result ?? null);
   if (!round?.result) return null;
 
   // Everything drawn below comes from `result`, and there is none until the flip.
@@ -35,9 +39,8 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
           </div>
           <Cards count={count} result={result} />
           <div aria-live="polite">
-            {result && (
-              <Headline result={result} meId={view.meId} flippedAt={round.revealAt!} />
-            )}
+            {result && (sameOnBoth ? <h1 className="verdict"><span>{SAME_ON_BOTH}</span></h1>
+              : <Headline result={result} meId={view.meId} flippedAt={round.revealAt!} />)}
           </div>
           {result && <Next view={view} round={round} result={result} onAgain={onAgain} />}
         </div>
@@ -82,6 +85,7 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
               Run it again
             </button>
           )}
+          <TryAnother kind={view.target.kind} result={result} />
           {compared && <Share text={shareText(view.target, result, round.goAt)} />}
         </div>
       )}
@@ -135,6 +139,7 @@ function Below({ view, round, result }: Shown) {
         <FairSplit fare={low[0]!.amountMinor} currency={low[0]!.currency} players={round.statuses.length}
           booker={mine ? "you" : booker} />
       )}
+      {compared && <Crash instead={null}><Publish view={view} /></Crash>}
       {past && (
         <section>
           <h2>Earlier rounds</h2>

@@ -1,7 +1,8 @@
 import { useMutation } from "convex/react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useLocation } from "wouter";
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { cleanTarget } from "../../shared/target";
 import type { AppId, Target } from "../../shared/types";
 import { Problem } from "../components/Problem";
@@ -29,17 +30,28 @@ export function NewRound() {
     <Frame>
       <div className="scene">
         <main className="scene-body">
-          <Ask />
+          <Ask>
+            <h1>What is everyone looking up?</h1>
+          </Ask>
         </main>
       </div>
     </Frame>
   );
 }
 
-function Ask() {
-  const [kind, setKind] = useState<Kind>("ride");
+type AskProps = {
+  children: ReactNode; // the heading, and whatever goes above the choices
+  first?: Kind;
+  sampleId?: Id<"samples">; // a hotel of ours instead of one that's typed
+  state?: object; // for the room's place in the browser's history
+};
+
+// Also the form on /solo.
+export function Ask({ children, first = "ride", sampleId, state }: AskProps) {
+  const [kind, setKind] = useState<Kind>(first);
   const [apps, setApps] = useState<Record<Kind, AppId>>({ ride: "uber", hotel: "booking" });
   const create = useMutation(api.rooms.create);
+  const openSample = useMutation(api.samples.open);
   const { act, busy, problem } = useAct();
   const { now } = useServerNow();
   const [, go] = useLocation();
@@ -49,46 +61,50 @@ function Ask() {
     event.preventDefault();
     const typed = new FormData(event.currentTarget);
     const nickname = String(typed.get("nickname"));
+    const me = { nickname, playerKey: getPlayerKey(), device: deviceKind(), tzOffsetMin: tzOffsetMin() };
     const made = await act(async () => {
+      if (sampleId) return openSample({ sampleId, ...me });
       const checked = cleanTarget(readTarget(kind, app, typed), new Date(now()).toISOString().slice(0, 10));
       if ("problem" in checked) return checked;
       return create({
-        target: checked.target, nickname, playerKey: getPlayerKey(), device: deviceKind(), tzOffsetMin: tzOffsetMin(),
+        target: checked.target, ...me,
         isSample: new URLSearchParams(window.location.search).get("sample") === "1", // our own test rooms
       });
     });
     if (!made) return;
     rememberNickname(nickname);
-    go(`/r/${made.code}`);
+    go(`/r/${made.code}`, { state });
   }
 
   return (
     <form className="ask" onSubmit={make} noValidate>
-      <h1>What is everyone looking up?</h1>
-      <Choice legend="Ride or hotel room" options={KINDS} value={kind} onPick={setKind} />
-      <Choice legend="App" options={APPS[kind]} value={app} onPick={(picked) => setApps({ ...apps, [kind]: picked })} />
-      {app === "other" && (
-        <>
-          <Field label={kind === "ride" ? "Name of the app" : "Name of the site"} name="appName" />
-          <p className="aside">Not tested yet.</p>
-        </>
-      )}
+      {children}
+      <fieldset className="fields" hidden={!!sampleId} disabled={!!sampleId}>
+        <Choice legend="Ride or hotel room" options={KINDS} value={kind} onPick={setKind} />
+        <Choice legend="App" options={APPS[kind]} value={app} onPick={(picked) => setApps({ ...apps, [kind]: picked })} />
+        {app === "other" && (
+          <>
+            <Field label={kind === "ride" ? "Name of the app" : "Name of the site"} name="appName" />
+            <p className="aside">Not tested yet.</p>
+          </>
+        )}
 
-      {/* Both stay on the page, so changing your mind doesn't lose what you typed. */}
-      <fieldset className="fields" hidden={kind !== "ride"} disabled={kind !== "ride"}>
-        <Field label="Pickup" name="pickup" />
-        <Field label="Drop-off" name="dropoff" />
-        <Field label="Ride type" name="option" />
-      </fieldset>
-      <fieldset className="fields" hidden={kind !== "hotel"} disabled={kind !== "hotel"}>
-        <Field label="Link to the hotel’s page" name="url" type="url" />
-        <Field label="Hotel" name="hotelName" />
-        <Field label="Room" name="option" />
-        <div className="pair">
-          <Field label="Check-in" name="checkIn" type="date" />
-          <Field label="Check-out" name="checkOut" type="date" />
-        </div>
-        <Field label="Guests" name="guests" type="number" inputMode="numeric" min={1} max={12} defaultValue={2} />
+        {/* Both stay on the page, so changing your mind doesn't lose what you typed. */}
+        <fieldset className="fields" hidden={kind !== "ride"} disabled={kind !== "ride"}>
+          <Field label="Pickup" name="pickup" />
+          <Field label="Drop-off" name="dropoff" />
+          <Field label="Ride type" name="option" />
+        </fieldset>
+        <fieldset className="fields" hidden={kind !== "hotel"} disabled={kind !== "hotel"}>
+          <Field label="Link to the hotel’s page" name="url" type="url" />
+          <Field label="Hotel" name="hotelName" />
+          <Field label="Room" name="option" />
+          <div className="pair">
+            <Field label="Check-in" name="checkIn" type="date" />
+            <Field label="Check-out" name="checkOut" type="date" />
+          </div>
+          <Field label="Guests" name="guests" type="number" inputMode="numeric" min={1} max={12} defaultValue={2} />
+        </fieldset>
       </fieldset>
 
       <Field label="Your nickname" name="nickname" defaultValue={getNickname()} />

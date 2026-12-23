@@ -38,8 +38,8 @@ h3 {
   text-wrap: balance;
 }
 
-/* Focused by the app when the page changes, not by the person. */
-h1:focus {
+/* Focused by the app when the page or part of it changes, not by the person. */
+:is(h1, h2):focus {
   outline: none;
 }
 

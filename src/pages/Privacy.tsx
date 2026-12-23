@@ -49,11 +49,24 @@ export function Privacy() {
             <h2>When it goes</h2>
             <p>Your screenshot, and the full reading of it, are deleted 1 hour after the round.</p>
             <p>
+              If you try the reader without a room, the picture is deleted once it’s read, and the text within an hour.
+            </p>
+            <p>
               The price you confirmed, the notes shown beside it, and a few words from your screen, such as its clock or
-              what didn’t match, stay with the room. They and the names go when it does, about 24 hours after it was
-              opened.
+              what didn’t match, stay with the room, as do the time you confirmed and any yes or no to showing the round.
+              They and the names go when it does, about 24 hours after it was opened.
             </p>
             <p>To stop abuse we count tries against a scrambled form of your network address, for up to about 25 hours.</p>
+          </section>
+
+          <section>
+            <h2>What can become public</h2>
+            <p>
+              If everyone we compared says yes, the <Link href="/rounds">public rounds page</Link> shows the round’s app,
+              ride or hotel, currency, number of prices, gap and date. If everyone says yes to a replay, our home page shows
+              each price, when it was locked in, whether on a phone or a laptop, the app, option, result and date, and how
+              many others played. Neither has names or places, and both stay when the room goes.
+            </p>
           </section>
 
           <section>

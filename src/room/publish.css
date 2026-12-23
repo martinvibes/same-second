@@ -1,0 +1,57 @@
+.question p {
+  max-width: 28rem;
+}
+
+.question p + p {
+  margin-top: 0.75rem;
+}
+
+.question output {
+  display: block;
+}
+
+.question output:not(:empty) + p {
+  margin-top: 0.5rem;
+}
+
+/* The same words as on /rounds */
+.would-show b,
+.would-show span,
+.would-show time {
+  display: block;
+}
+
+.would-show b {
+  font-size: var(--head-s);
+  font-stretch: 108%;
+  font-weight: 720;
+}
+
+.answers {
+  display: grid;
+  max-width: 20rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 1.25rem 0;
+}
+
+.answer {
+  min-height: 3.5rem;
+  border: 2px solid var(--line);
+  border-radius: var(--corner);
+  background: var(--white);
+  color: var(--black);
+  font: inherit;
+  font-weight: 640;
+  cursor: pointer;
+}
+
+.answer:hover {
+  border-color: var(--black);
+}
+
+.answer[aria-pressed="true"] {
+  border-color: var(--black);
+  background: var(--black);
+  color: var(--white);
+}
