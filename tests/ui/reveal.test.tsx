@@ -100,6 +100,23 @@ describe("the flip", () => {
     expect(container.innerHTML).not.toContain("₦");
   });
 
+  test("cards that have turned stay turned when the clock is put back a little, until another round", async () => {
+    const { rerender } = show();
+    const draw = (revealAt: number) => {
+      const view = viewOf({});
+      rerender(<Reveal view={{ ...view, round: { ...view.round!, revealAt } }} onAgain={again} />);
+    };
+    await pass(EARLY + 50);
+    clock.ahead = 250;
+    draw(NOW + EARLY);
+    expect(all(".front")).toHaveLength(3);
+    expect(heading()).toBe("Book on Tobi’s phone. You save ₦2,600.");
+    draw(NOW + 60_000);
+    expect(all(".front")).toHaveLength(0);
+    await pass(60_000);
+    expect(all(".front")).toHaveLength(3);
+  });
+
   test("the sentence is read out once: its region is there before, and empty", async () => {
     show();
     const region = document.querySelector("[aria-live=polite]")!;
