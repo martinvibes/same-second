@@ -63,24 +63,28 @@ describe("readGuests", () => {
 describe("readTaxes", () => {
   test.each([
     "Includes taxes and fees", "Including all taxes", "Includes fees and taxes", "Taxes and fees included",
-    "VAT included", "+ Free cancellation · Includes taxes", "Includes fees plus taxes", "Price incl. VAT", "Inclusive of all taxes",
+    "VAT included", "Price incl. VAT", "Inclusive of all taxes", "Total includes GST", "Taxes & charges are included",
+    "  Price   INCLUDES taxes and fees. ",
   ])("%s is included", text => expect(readTaxes(text)).toBe("included"));
 
   test.each([
-    "+₦12,000 taxes and fees", "+ NGN 12,000 taxes and fees", "+ taxes and fees", "₦5,000 plus taxes",
-    "+US$12 taxes and fees", "+₦12,000 in taxes", "+ fees and taxes", "Room + ₦500 tax",
-    "Excluding taxes", "Excl. VAT", "Excludes taxes and fees", "Taxes not included", "Taxes and fees are not included",
-    "Does not include taxes", "Doesn’t include taxes", "Not including taxes", "Before taxes", "Taxes extra",
+    "+₦12,000 taxes and fees", "+ NGN 12,000 taxes and fees", "+ taxes and fees", "+US$12 taxes and fees",
+    "+ fees and taxes", "plus ₦500 VAT", "+12,000 taxes", "Excluding taxes", "Excl. VAT", "Excludes taxes and fees",
+    "Taxes not included", "Taxes and fees are not included", "Does not include taxes", "Not including taxes",
+    "Taxes extra", "Taxes and fees excluded.",
+  ])("%s is excluded", text => expect(readTaxes(text)).toBe("excluded"));
+
+  // Anything not understood from end to end. The result then says the tax basis isn't known.
+  test.each([
+    null, "", "Free cancellation", "Includes breakfast", "Taxes may apply", "May include taxes", "Some taxes included",
+    "Includes taxes. Breakfast not included", "Includes taxes. Breakfast extra", "No fees payable at the hotel",
+    "+ Free cancellation · Includes taxes", "Includes fees plus taxes", "₦5,000 plus taxes", "+₦12,000 in taxes",
+    "Room + ₦500 tax", "Doesn’t include taxes", "Before taxes", "+ 5% VAT", "+ ₦500 cashback, no taxes",
+    "+ ₦500 off city tax", "+₦5,000-₦6,000 taxes", "Includes fees", "Excluding fees",
     "Excludes ₦5,000 city tax", "Excluding NGN 5,000 tourist tax", "Excl. 7.5% local taxes", "+₦500 city tax",
     "+ $4 resort fee", "City tax payable at the property", "Taxes and fees due at the hotel",
     "Tourist tax of €3 collected on arrival", "City tax not included", "City tax: ₦500 payable at property",
     "Excludes: city tax", "City tax is charged separately", "Additional city tax applies",
-  ])("%s is excluded", text => expect(readTaxes(text)).toBe("excluded"));
-
-  test.each([
-    null, "", "Free cancellation", "Includes breakfast", "Taxes may apply", "May include taxes",
-    "Includes taxes. Breakfast not included", "Some taxes included", "No fees payable at the hotel",
-    // Says both, so it settles nothing.
     "Includes VAT. Excludes ₦5,000 city tax", "Includes VAT · +₦500 city tax",
     "Includes taxes. City tax payable at the property", "Includes taxes, excluding local tax",
     "Taxes included except tourist tax", "VAT included, city tax not included",

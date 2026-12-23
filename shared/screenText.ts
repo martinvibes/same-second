@@ -1,4 +1,5 @@
 // Turns text copied from a screen into values. When a text could mean two things, the answer is null.
+import { parsePrice } from "./money";
 import type { Taxes } from "./types";
 
 // Letters, digits and the marks that are part of letters, in any alphabet.
@@ -86,53 +87,21 @@ export function readGuests(text: string): number | null {
   return adults ? adults + (children ?? 0) : null;
 }
 
-const TAX = String.raw`(?:tax(?:es)?|vat|gst)\b`;
-const CHARGE = String.raw`(?:tax(?:es)?|vat|gst|fees?|charges?|lev(?:y|ies))\b`;
-const FEES = String.raw`(?:fees?|charges?)`;
-const AND = String.raw`\s*(?:and|&|,|\+|plus)\s*`;
-// The words that say which tax or fee: "city", "tourist", "local" and the like.
-const KINDS = "city|tourist|tourism|local|municipal|applicable|occupancy|resort|service|booking|government|state|hotel|sales|environmental";
-const KIND = String.raw`(?:(?:${KINDS})\s+)*`;
-const PER = String.raw`(?:(?:per|a)\s+(?:night|person|stay|room)\s+)?`;
-const PLUS = String.raw`(?:\+|\bplus\b)`;
-// An amount with its currency mark or code: "₦12,000", "NGN 12,000", "US$12".
-const AMOUNT = String.raw`[^a-z+]*(?:[a-z]{1,3}(?=[^a-z\d+]*\d)[^a-z+]*)?`;
-const HAS_AMOUNT = String.raw`(?=[^a-z+]*(?:[a-z]{1,3}[^a-z+]*)?\d)`;
-// What may stand between "excluding" and the tax: amounts and the words above, within one clause.
-const BETWEEN_WORDS = String.raw`(?:(?:${KINDS}|all|any|the|a|of|and|&|per|night|person|stay|[a-z]{3}(?=\s+\d)|[a-z]{0,3}[^a-z\s.,;·|]*\d(?:[^\s.,;·|]|[.,](?=\d))*)\s+){0,6}`;
-const PLACE = String.raw`(?:(?:directly|separately|locally)\s+)?(?:at|on|upon|to|by)\s+(?:the\s+)?(?:property|hotel|accommodation|arrival|check[- ]?in|check[- ]?out|reception)\b`;
-const PAY = String.raw`(?:payable|due|collected|paid|charged|to be paid)`;
-// Up to a few words and amounts, within one clause.
-const NEAR = String.raw`:?(?:\s+(?:[^\s.,;·|]|[.,](?=\d))+){0,4}?\s+`;
+// "taxes", "VAT and charges", "fees & taxes"
+const TAXES = "(?:(?:fees?|charges?) ?(?:and|&) ?)?(?:tax(?:es)?|vat|gst)(?: ?(?:and|&) ?(?:fees?|charges?))?";
+const INCLUDED = new RegExp(`^(?:(?:price|total) )?(?:(?:includes?|including|incl\\.?|inclusive of) (?:all )?${TAXES}`
+  + `|${TAXES}(?: (?:are|is))? (?:included|inclusive))$`, "i");
+const EXCLUDED = new RegExp(`^(?:(?:excludes?|excluding|excl\\.?|not including|does not include) ${TAXES}`
+  + `|${TAXES}(?: (?:are|is))? (?:not included|excluded|extra))$`, "i");
+const PLUS = new RegExp(`^(?:\\+|plus(?= )) ?(?:(.*?) )??${TAXES}$`, "i");
 
-const EXCLUDED = [
-  // "+ taxes", "Room · + city tax", "₦5,000 plus taxes"
-  String.raw`(?:^\W*|[.;·•|,(\n]\s*|\d\s*)${PLUS}\s*(?:${FEES}${AND})?${KIND}${TAX}`,
-  // "+₦12,000 taxes and fees", "+ $4 resort fee", "Room + ₦500 city tax"
-  String.raw`${PLUS}${HAS_AMOUNT}${AMOUNT}(?:(?:in|of)\s+)?${PER}${KIND}${CHARGE}`,
-  String.raw`\b(?:excl(?:uding|udes?|uded)?\b\.?|except(?:ing)?|before|without|not including|(?:does not|doesn't|do not|don't) include):?\s+${BETWEEN_WORDS}${CHARGE}`,
-  String.raw`\b${CHARGE}(?:${AND}(?:other\s+)?${CHARGE})?(?:\s+of\s+\S+)?(?:\s+(?:are|is))?\s+(?:not\s+(?:yet\s+)?incl(?:uded)?|(?:aren't|isn't)\s+included|excluded|extra)\b`,
-  // "City tax is charged separately", "Additional city tax applies"
-  String.raw`\b${CHARGE}(?:\s+(?:are|is))?(?:\s+${PAY})?\s+(?:separately|additionally)\b`,
-  String.raw`\badditional\s+${KIND}${CHARGE}`,
-  // "City tax payable at the property", "Pay ₦500 city tax on arrival"
-  String.raw`(?<!\bno\s(?:[a-z]+\s)?)\b${CHARGE}${NEAR}${PAY}\s+${PLACE}`,
-  String.raw`\b(?:pay|${PAY}\s+${PLACE}:?)${NEAR}${CHARGE}`,
-  String.raw`\bpay${NEAR}${CHARGE}${NEAR}${PLACE}`,
-].map(source => new RegExp(source));
-// "not including", "may include" and "some taxes included" are not inclusion.
-const UNSAID = String.raw`(?<!(?:\bnot|n't|\bmay|\bmight|\bno|\bsome)\s+)`;
-const INCLUDED = [
-  String.raw`${UNSAID}\b(?:includes?|including|incl\b\.?|inclusive of)\s+(?:all\s+)?(?:${FEES}${AND})?${KIND}${TAX}`,
-  String.raw`${UNSAID}\b${TAX}(?:${AND}${FEES})?(?:\s+(?:are|is))?[\s-]+(?:included|inclusive)\b`,
-].map(source => new RegExp(source));
-const DOUBT = /\b(?:not|no|may|might|some|except)\b|n't/;
-
-/** "included" or "excluded" only when the wording says that and not the other. */
+/** Only a text understood from end to end says anything about taxes. */
 export function readTaxes(text: string | null): Taxes {
-  const plain = (text ?? "").toLowerCase().replaceAll("’", "'");
-  const excluded = EXCLUDED.some(pattern => pattern.test(plain));
-  const included = INCLUDED.some(pattern => pattern.test(plain));
-  if (excluded) return included ? "not_shown" : "excluded";
-  return included && !DOUBT.test(plain) ? "included" : "not_shown";
+  const plain = (text ?? "").trim().replace(/\s+/g, " ").replace(/\.$/, "");
+  if (INCLUDED.test(plain)) return "included";
+  const plus = PLUS.exec(plain);
+  const amount = plus?.[1];
+  // parsePrice allows words around a price, so the amount also has to end in its number: "₦500", "NGN 500".
+  const extra = plus && (!amount || (/^(?:\S+ )?\S*\d\S*$/.test(amount) && parsePrice(amount)?.isRange === false));
+  return extra || EXCLUDED.test(plain) ? "excluded" : "not_shown";
 }
