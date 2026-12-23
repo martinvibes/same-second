@@ -8,9 +8,14 @@
  * @module
  */
 
+import type * as door from "../door.js";
 import type * as limits from "../limits.js";
+import type * as players from "../players.js";
+import type * as presence from "../presence.js";
 import type * as reader from "../reader.js";
 import type * as readerCheck from "../readerCheck.js";
+import type * as roomView from "../roomView.js";
+import type * as rooms from "../rooms.js";
 import type * as verdict from "../verdict.js";
 
 import type {
@@ -20,9 +25,14 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  door: typeof door;
   limits: typeof limits;
+  players: typeof players;
+  presence: typeof presence;
   reader: typeof reader;
   readerCheck: typeof readerCheck;
+  roomView: typeof roomView;
+  rooms: typeof rooms;
   verdict: typeof verdict;
 }>;
 
