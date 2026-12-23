@@ -10,9 +10,11 @@ import { turnAway } from "./show";
 import { NO_TICKET } from "./tickets";
 
 export const readers = new Workpool(components.workpool, { maxParallelism: 12 });
-// At worst a try takes 29 seconds: 20 for the AI, and 3 each for claim, save and settle to wait and
-// try again. A picture can arrive 20 seconds after capture closes, so two tries and the pause between
-// (under 1) end by 79: just inside the hard stop at 80. One still queued then isn't started.
+// A try waits 29 seconds at most: 20 for the AI, and 3 each for claim, save and settle to try again.
+// A picture can arrive 20 seconds after capture closes, so two tries and the pause between (under 1)
+// have waited by 79, just inside the hard stop at 80. How long those mutations run and how long storage
+// takes to hand the picture over come on top, and nothing bounds them: a second try that ends too late
+// changes nothing, and one still queued then isn't started.
 export const TWICE = { maxAttempts: 2, initialBackoffMs: 500, base: 2 };
 
 /** The picture, going by its own bytes whatever it claims to be, or why it won't do. `bytes` is null if it's too big. */

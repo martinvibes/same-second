@@ -19,7 +19,7 @@ function Front({ price, result }: { price: Price; result: Result }) {
   );
 }
 
-// Before the flip there is no result to draw, so there's nothing here for anyone to find.
+// Before the flip `result` is null, so nothing here gives a price away.
 export function Cards({ count, result }: { count: number; result: Result | null }) {
   const size = count < 3 ? "two" : count === 4 ? "four" : count > 4 ? "many" : "";
   const isLowest = (price?: Price) =>

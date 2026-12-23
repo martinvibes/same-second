@@ -9,9 +9,11 @@ import { useAct } from "../lib/act";
 import { curly } from "../lib/curly";
 import { getPlayerKey } from "../lib/identity";
 import { ImageProblem, shrinkImage } from "../lib/image";
+import { useLasting } from "../lib/when";
 import { Problem } from "./Problem";
 
 const UPLOAD_MS = 60_000;
+const READING_MS = 120_000; // then nobody waits any longer
 
 // The screenshot reader without a room: send one, see what it copied.
 export function ReaderDemo() {
@@ -21,8 +23,9 @@ export function ReaderDemo() {
   const { act, busy, problem } = useAct();
   const playerKey = getPlayerKey();
   const demo = useQuery(api.demo.mine, demoId ? { demoId, playerKey } : "skip");
-  const status = demo?.status;
-  const reading = busy || (demoId !== null && demo === undefined) || status === "sending" || status === "reading";
+  const waiting = demoId !== null && (demo === undefined || demo?.status === "sending" || demo?.status === "reading");
+  const status = useLasting(waiting, READING_MS) ? "down" : demo?.status;
+  const reading = busy || (waiting && status !== "down");
 
   async function send(file: File) {
     setDemoId(null);

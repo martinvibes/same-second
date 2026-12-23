@@ -6,13 +6,13 @@ import { internal } from "../../convex/_generated/api";
 import { jobName } from "../../convex/budget";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
-import { readScreenshot, ReadingFailed } from "../../convex/reader";
+import { readScreenshot } from "../../convex/reader";
 import { showReading } from "../../convex/show";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { QueryCtx } from "../../convex/_generated/server";
 import type { RawReading } from "../../shared/types";
 import {
-  at, begin, confirm, fakeClock, fileExists, files, GO, good, hush, rows, screen, sent, start, started, typed, until, upload, view,
+  at, begin, confirm, failure, fakeClock, fileExists, files, GO, good, hush, rows, screen, sent, start, started, typed, until, upload, view,
   type T,
 } from "./game";
 
@@ -24,7 +24,7 @@ vi.mock("../../convex/show", async original => {
 });
 const reader = vi.mocked(readScreenshot);
 fakeClock({ queue: true });
-let logged: () => string; // everything, the queue's own lines too
+let logged: ReturnType<typeof hush>; // everything, the queue's own lines too
 beforeEach(() => {
   reader.mockReset();
   logged = hush();
@@ -32,7 +32,7 @@ beforeEach(() => {
 
 const RAW = screen("₦9,800", { from: "Rawfrom Lane" });
 const answers = (raw: RawReading = RAW, costUsd = 0.001) => reader.mockResolvedValue({ raw, costUsd });
-const broken = (costUsd = 0.002) => new ReadingFailed(costUsd, "service", 503);
+const broken = (costUsd = 0.002) => failure(logged, costUsd, "service", 503);
 /** An AI that hasn't answered yet, and the way to make it. */
 function slow() {
   let answer!: (raw?: RawReading) => void;
@@ -266,6 +266,7 @@ test("no second try once the round is over", async () => {
 
 test("nothing the AI or the service said is logged when it fails", async () => {
   reader.mockRejectedValueOnce(broken()).mockRejectedValueOnce(new Error("SECRET reply"));
+  logged.expect("reading failed: other");
   const { t, code } = await round();
   await sent(t, code, 1);
   await outcome(t, code);
@@ -361,7 +362,7 @@ test("files that fail use up their own address's money, not everyone's", async (
 
 test.each([400, 413, 415, 422].flatMap(status => [[status, "open"], [status, "closed"]] as const))(
   "a picture the service refuses with %i isn't tried again, and is typed, with capture %s", async (status, capture) => {
-    reader.mockRejectedValue(new ReadingFailed(0.02, "service", status));
+    reader.mockRejectedValue(failure(logged, 0.02, "service", status));
     const { t, code } = await round();
     const { entryId } = await sent(t, code, 1);
     if (capture === "closed") vi.setSystemTime(GO + 95_000);
@@ -378,7 +379,7 @@ test.each([
   ["service", 401], ["service", 404], ["service", 429], ["service", 500], ["service", null],
   ["timeout", null], ["bad_reply", null],
 ] as const)("a %s failure with status %s is tried twice", async (reason, status) => {
-  reader.mockRejectedValue(new ReadingFailed(0.001, reason, status));
+  reader.mockRejectedValue(failure(logged, 0.001, reason, status));
   const { t, code } = await round();
   await sent(t, code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true });
@@ -404,7 +405,7 @@ function failing(step: "claim" | "save" | "settle", times: number) {
 
 test.each(["claim", "save", "settle"] as const)(
   "a %s that fails twice is tried again: the AI is asked once and paid once", async step => {
-      answers();
+    answers();
     const { t, code } = await round();
     failing(step, 2);
     await sent(fromAddress(t), code, 1);
@@ -421,6 +422,7 @@ test("a cost that can't be saved is said in one fixed line, and the $0.02 stays 
   answers();
   const { t, code } = await round();
   failing("settle", 4); // every try of the job's own, but not the clean-up when it ends
+  logged.expect("the AI's cost wasn't saved");
   await sent(fromAddress(t), code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: false });
   await quiet();
@@ -439,6 +441,7 @@ test.each([
   const { t, code } = await round();
   await sent(fromAddress(t), code, 1);
   breakIt(); // before the job's turn
+  logged.expect(`reading failed: ${step}`);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true });
   expect(logged()).toContain(`reading failed: ${step}`);
   expect(logged()).not.toContain("SECRET");
@@ -578,6 +581,7 @@ test("an older job ending doesn't forget the newer picture's address", async () 
 
 test("if a reading can't be saved it is tried once more, paid for, and left out of the logs", async () => {
   answers({ ...RAW, isPriceScreen: "SECRET" as never }); // the server won't store this
+  logged.expect("reading failed: save");
   const { t, code } = await round();
   await sent(t, code, 1);
   expect(await outcome(t, code)).toMatchObject({ status: "check", aiDown: true, raw: null });

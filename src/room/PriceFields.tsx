@@ -48,7 +48,7 @@ export function Currency({ value, onChange }: { value: string; onChange: (code: 
           {[...COMMON, ...REST].map(code => <option key={code} value={code}>{names.of(code)} ({code})</option>)}
         </select>
       </label>
-      {/* The others' currency is a secret until the flip, so this can't say more. */}
+      {/* The others' currency is a secret until every price is locked in, so this can't say more. */}
       <p className="hint" id={id}>We can only compare prices in the same currency.</p>
     </>
   );

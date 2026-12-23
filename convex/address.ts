@@ -1,5 +1,5 @@
 // The caller's network address, only ever as a hash and only for rate limits.
-import type { MutationCtx } from "./_generated/server";
+import { env, type MutationCtx } from "./_generated/server";
 import { sha256 } from "./players";
 
 // One home can be given a whole IPv6 /56, 256 networks to pick from, so only that much of an address
@@ -17,7 +17,8 @@ export function network(ip: string): string {
   return [...groups.slice(0, 3), (parseInt(groups[3], 16) & 0xff00).toString(16)].join(":");
 }
 
+// Anyone can hash every IPv4 address in a few minutes and look a stored one up. With a secret they can't.
 export async function addressHash(ctx: MutationCtx): Promise<string | null> {
   const { ip } = await ctx.meta.getRequestMetadata();
-  return ip ? sha256(network(ip)) : null;
+  return ip ? sha256(`${env.ADDRESS_SECRET ?? ""}${network(ip)}`) : null;
 }

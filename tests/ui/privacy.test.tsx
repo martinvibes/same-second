@@ -6,7 +6,10 @@ import { getPlayerKey, rememberNickname } from "../../src/lib/identity";
 import { useSound } from "../../src/lib/sound";
 
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 function openAt(path: string) {
   window.history.pushState({}, "", path);
@@ -43,6 +46,23 @@ describe("the privacy page", () => {
       "If everyone says yes to a replay, our home page shows each price, when it was locked in, whether on a phone or a laptop, the app, option, result and date, and how many others played.",
       "Neither has names or places, and both stay when the room goes.",
     ]) expect(text()).toContain(said);
+  });
+
+  test("says what's sent when something breaks only if this build sends it", () => {
+    vi.stubEnv("VITE_SENTRY_DSN", "");
+    openAt("/privacy");
+    expect(text()).not.toMatch(/Sentry|report/);
+    cleanup();
+    vi.stubEnv("VITE_SENTRY_DSN", "https://k@o1.ingest.sentry.io/1");
+    openAt("/privacy");
+    screen.getByRole("heading", { level: 2, name: "If something breaks" });
+    for (const said of [
+      "If the app breaks, your browser tells Sentry, a company that collects error reports, what kind of error it was, where "
+        + "in our code and when, the app’s version, your browser and its version, and which page you were on.",
+      "When a screenshot has been read, it also sends how long that took.",
+      "It never sends your name, a price, your screenshot or the room’s code, and we ask Sentry not to note your network address.",
+    ]) expect(text()).toContain(said);
+    expect(text()).not.toMatch(/'/);
   });
 
   test("uses curly apostrophes and claims nothing the code doesn't do", () => {

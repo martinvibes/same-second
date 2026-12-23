@@ -27,7 +27,7 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
   const sameOnBoth = useSameOnBoth(round?.result ?? null);
   if (!round?.result) return null;
 
-  // Everything drawn below comes from `result`, and there is none until the flip.
+  // Everything drawn below comes from `result`, which stays null until the flip.
   const result = turned ? round.result : null;
   const count = round.result.prices.length;
   return (

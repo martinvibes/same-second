@@ -1,8 +1,9 @@
 // Plays a round in tests: rooms, phones, the clock and readings.
 import { Workpool } from "@convex-dev/workpool";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ReadingFailed } from "../../convex/reader";
 import { showReading } from "../../convex/show";
 import type { Edits } from "../../shared/match";
 import type { RawReading, Target } from "../../shared/types";
@@ -33,13 +34,31 @@ export async function until(done: () => unknown) {
   throw new Error("It never happened");
 }
 
-/** Keeps what's logged off the screen, and hands it over to be looked at. */
+const isQueues = (line: string) => line.startsWith('{"component":"workpool","event":"report"');
+
+/**
+ * Keeps what's logged off the screen, and hands it over to be looked at. A line that isn't the queue's own
+ * and that the test hasn't told `expect` about fails it.
+ */
 export function hush() {
   const lines: unknown[] = [];
+  const expected: string[] = [];
   for (const level of ["log", "info", "warn", "error", "debug"] as const) {
     vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
   }
-  return () => lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join("\n");
+  onTestFinished(() => {
+    const said = lines.map(line => line instanceof Error ? line.message : String(line));
+    expect(said.filter(line => !isQueues(line) && !expected.includes(line)), "lines nobody expected").toEqual([]);
+  });
+  const all = () => lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join("\n");
+  return Object.assign(all, { expect: (line: string) => void expected.push(line) });
+}
+
+/** An AI that fails like this, and the one line that's logged of it. */
+export function failure(logged: ReturnType<typeof hush>, ...[costUsd, reason, status = null]: ConstructorParameters<typeof ReadingFailed>) {
+  const refused = [400, 413, 415, 422].includes(status!); // the picture's fault, so it isn't sent again
+  logged.expect(refused ? `picture refused: ${status}` : `reading failed: ${reason} ${status ?? ""}`);
+  return new ReadingFailed(costUsd, reason, status);
 }
 
 export type T = ReturnType<typeof initTest>;

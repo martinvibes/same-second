@@ -18,7 +18,7 @@ function listen(page: Page) {
   return { mentions: (price: RegExp) => heard.filter(message => price.test(message)) };
 }
 
-test("two devices play a round, and neither gets the other's price before the flip", async ({ browser }) => {
+test("two devices play a round, and neither gets the other's price until both are locked in", async ({ browser }) => {
   const { laptop, phone } = await people(browser);
   const errors: string[] = [];
   for (const page of [laptop, phone]) page.on("pageerror", error => errors.push(String(error)));

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, components } from "../../convex/_generated/api";
 import type { Target } from "../../shared/types";
+import { sha256 } from "../../convex/players";
 import { initTest } from "./setup";
 
 // Only the clock moves: no timer is run, so nothing is disconnected behind a test's back.
@@ -11,6 +12,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -487,6 +489,28 @@ test("the address itself is never stored", async () => {
     name: "wrongCodeAddress", key: "203.0.113.7", config: { kind: "token bucket", rate: 30, period: MINUTE },
   }));
   expect(keys.value).toBe(30); // nothing is kept under the address as written
+});
+
+test("with ADDRESS_SECRET set, a stored hash can't be matched to an address without it", async () => {
+  const t = initTest();
+  const code = await open(t);
+  const counted = async (key: string) => (await t.run(ctx => ctx.runQuery(components.rateLimiter.lib.getValue, {
+    name: "wrongCodeAddress", key, config: { kind: "token bucket", rate: 30, period: MINUTE },
+  }))).value;
+  const plain = await sha256("203.0.113.7");
+  vi.stubEnv("ADDRESS_SECRET", "one");
+  await guesses(at(t, "203.0.113.7"), code, 10, 10);
+  expect(await counted(plain)).toBe(30); // nothing under the hash anyone could work out
+  await guesses(at(t, "203.0.113.7"), code, 11, 10);
+  await guesses(at(t, "203.0.113.7"), code, 12, 10);
+  expect(await peek(at(t, "203.0.113.7"), code, 20)).toEqual(TOO_MANY); // and still one address
+  expect(await peek(at(t, "203.0.113.8"), code, 20)).toMatchObject({ found: true });
+  vi.stubEnv("ADDRESS_SECRET", "two");
+  expect(await peek(at(t, "203.0.113.7"), code, 20)).toMatchObject({ found: true }); // another secret, another hash
+  vi.stubEnv("ADDRESS_SECRET", "");
+  await guesses(at(t, "203.0.113.7"), code, 10, 0);
+  await peek(at(t, "203.0.113.7"), wrong(code), 21);
+  expect(await counted(plain)).toBe(29);
 });
 
 async function hostAndTwo(t: T) {

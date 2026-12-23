@@ -6,8 +6,8 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { QueryCtx } from "../../convex/_generated/server";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
-import { readScreenshot, ReadingFailed } from "../../convex/reader";
-import { begin as beginRound, fakeClock, fileExists, files, good, hush, key, screen, started, at, START, upload, view, type T } from "./game";
+import { readScreenshot } from "../../convex/reader";
+import { begin as beginRound, failure, fakeClock, fileExists, files, good, hush, key, screen, started, at, START, upload, view, type T } from "./game";
 import { initTest } from "./setup";
 
 vi.mock("../../convex/reader", async original => ({ ...await original(), readScreenshot: vi.fn<typeof readScreenshot>() }));
@@ -24,7 +24,7 @@ vi.mock("../../convex/files", async original => {
 });
 const reader = vi.mocked(readScreenshot);
 fakeClock({ queue: true });
-let logged: () => string; // everything, the queue's own lines too
+let logged: ReturnType<typeof hush>; // everything, the queue's own lines too
 beforeEach(() => {
   reader.mockReset();
   broken.ids.clear();
@@ -80,9 +80,9 @@ test("only the device that sent it can see the result", async () => {
 
 test.each([
   ["not a price screen", () => void answers({ ...RAW, isPriceScreen: false }), "not_price", 1, [1000], ""],
-  ["no service, both times", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "service", 503)), "down", 2, [4000], "reading failed: service 503"],
-  ["two slow readings", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "timeout")), "unread", 2, [4000], "reading failed: timeout"],
-  ["two unusable readings", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "bad_reply")), "unread", 2, [4000], "reading failed: bad_reply"],
+  ["no service, both times", () => void reader.mockRejectedValue(failure(logged, 0.002, "service", 503)), "down", 2, [4000], "reading failed: service 503"],
+  ["two slow readings", () => void reader.mockRejectedValue(failure(logged, 0.002, "timeout")), "unread", 2, [4000], "reading failed: timeout"],
+  ["two unusable readings", () => void reader.mockRejectedValue(failure(logged, 0.002, "bad_reply")), "unread", 2, [4000], "reading failed: bad_reply"],
 ])("%s says so, and the picture goes", async (_, ai, status, calls, micros, line) => {
   ai();
   const t = initTest();
@@ -98,7 +98,7 @@ test.each([
 
 test("a failure and then a reading is a reading", async () => {
   answers();
-  reader.mockRejectedValueOnce(new ReadingFailed(0.002, "timeout"));
+  reader.mockRejectedValueOnce(failure(logged, 0.002, "timeout"));
   const t = initTest();
   const { demoId } = await sent(t);
   await quiet(t);
@@ -131,7 +131,7 @@ test("and from the same $1 a day for its network address", async () => {
 });
 
 test.each([400, 413, 415, 422])("a picture the AI refuses with %i isn't tried again: it couldn't be read", async status => {
-  reader.mockRejectedValue(new ReadingFailed(0.02, "service", status));
+  reader.mockRejectedValue(failure(logged, 0.02, "service", status));
   const t = initTest();
   const { demoId, storageId } = await sent(t);
   await quiet(t);

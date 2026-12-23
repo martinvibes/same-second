@@ -309,6 +309,33 @@ describe("the reader on its own", () => {
     screen.getByRole("button", { name: "Try another screenshot" });
   });
 
+  test.each([["being read", { status: "reading", raw: null }], ["not even known here", undefined]])(
+    "a reading that is still %s after 2 minutes is treated as the AI being down", async (_, demo) => {
+      queries["demo:mine"] = demo;
+      const { rerender } = page();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await choose();
+        act(() => void vi.advanceTimersByTime(119_000));
+        expect(said()).toBe("Reading your screenshot.");
+        act(() => void vi.advanceTimersByTime(2_000));
+        expect(said()).toContain("The AI isn’t available right now. In a round you can type the price instead.");
+        expect(document.querySelector(".reader button")!.getAttribute("aria-busy")).toBe("false");
+        // If it does arrive after all, it's shown.
+        queries["demo:mine"] = { status: "read", raw: RAW };
+        rerender(<App />);
+        expect(said()).not.toContain("The AI isn’t available");
+        expect(table()[0]).toEqual(["App", "Test Stays"]);
+        // Another one gets its own 2 minutes.
+        queries["demo:mine"] = { status: "reading", raw: null };
+        await choose();
+        act(() => void vi.advanceTimersByTime(60_000));
+        expect(said()).toBe("Reading your screenshot.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
   test("a result that has gone after its hour leaves the page as it was", async () => {
     queries["demo:mine"] = null;
     page();

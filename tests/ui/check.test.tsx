@@ -245,7 +245,7 @@ describe("a price the comparison will leave out", () => {
     });
   });
 
-  // Nobody can know the others' currency before the flip, so this is only said as a rule.
+  // Nobody can know the others' currency before every price is locked in, so this is only said as a rule.
   test("wherever a currency is chosen, it says which prices can be compared", () => {
     const rule = "We can only compare prices in the same currency.";
     check(ride, rideScreen({ offers: offers(["UberX", "$24.90"]) }));
