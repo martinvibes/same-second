@@ -52,10 +52,11 @@ export const room = internalMutation({
 
 // Each room is deleted in a transaction of its own, so one that fails is left whole and the rest go.
 export const rooms = internalMutation({
-  args: { cursor: v.optional(v.string()) },
-  handler: async (ctx, { cursor }) => {
+  // A cursor is only good for the very query that made it, so the first run's `before` goes with it.
+  args: { cursor: v.optional(v.string()), before: v.optional(v.number()) },
+  handler: async (ctx, { cursor, before = Date.now() }) => {
     const { page, isDone, continueCursor } = await ctx.db.query("rooms")
-      .withIndex("by_expiry", q => q.lte("expiresAt", Date.now()))
+      .withIndex("by_expiry", q => q.lte("expiresAt", before))
       .paginate({ cursor: cursor ?? null, numItems: ROOMS });
     let left = BUDGET;
     for (const { _id: roomId } of page) {
@@ -67,8 +68,8 @@ export const rooms = internalMutation({
       if (left <= 0) break;
     }
     // Out of budget: the same page again, without what has gone. Otherwise on to the next one.
-    if (left <= 0) await ctx.scheduler.runAfter(0, internal.expiry.rooms, { cursor });
-    else if (!isDone) await ctx.scheduler.runAfter(0, internal.expiry.rooms, { cursor: continueCursor });
+    if (left <= 0) await ctx.scheduler.runAfter(0, internal.expiry.rooms, { cursor, before });
+    else if (!isDone) await ctx.scheduler.runAfter(0, internal.expiry.rooms, { cursor: continueCursor, before });
   },
 });
 

@@ -36,13 +36,14 @@ export const wipeOverdue = internalMutation({
 
 // Each round is handled in a transaction of its own, so one that fails is rolled back alone. The
 // cursor carries the sweep past it. Only ids are logged: an error's text can quote a screen.
+// A cursor is only good for the very query that made it, so the first run's `before` goes with it.
 export const pictures = internalMutation({
-  args: { cursor: v.optional(v.string()) },
-  handler: async (ctx, { cursor }) => {
+  args: { cursor: v.optional(v.string()), before: v.optional(v.number()) },
+  handler: async (ctx, { cursor, before = Date.now() }) => {
     const now = Date.now();
     // A round can be revealed before capture closes, so this looks a little further than the hour.
     const { page, isDone, continueCursor } = await ctx.db.query("rounds").withIndex("by_wiped", q =>
-      q.eq("wiped", undefined).lte("captureEndsAt", now - PICTURE_LIFE_MS + CAPTURE_MS))
+      q.eq("wiped", undefined).lte("captureEndsAt", before - PICTURE_LIFE_MS + CAPTURE_MS))
       .paginate({ cursor: cursor ?? null, numItems: ROUNDS });
     for (const round of page) {
       // Never revealed, because a scheduled run failed: it ended at the hard stop.
@@ -56,7 +57,7 @@ export const pictures = internalMutation({
       await ctx.runMutation(internal.cleanup.wipeOverdue, { roundId })
         .catch(() => console.error("Couldn't wipe a round", roundId));
     }
-    if (!isDone) await ctx.scheduler.runAfter(0, internal.cleanup.pictures, { cursor: continueCursor });
+    if (!isDone) await ctx.scheduler.runAfter(0, internal.cleanup.pictures, { cursor: continueCursor, before });
   },
 });
 
