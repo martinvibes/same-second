@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import proof from "../../src/data/proof.json";
@@ -75,6 +75,31 @@ describe("moving between pages", () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Does it work?" }));
     expect(document.title).toBe("Does it work? - Same Second");
+  });
+});
+
+describe("going back", () => {
+  const back = () =>
+    act(async () => {
+      const done = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+      window.history.back();
+      await done;
+    });
+
+  test("keeps the browser's place, and the next link still opens at the top", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    openAt("/");
+    fireEvent.click(screen.getByRole("link", { name: "See how we checked" }));
+    scrollTo.mockClear();
+    await back();
+    expect(window.location.pathname).toBe("/");
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    // Back between two visits to the same page changes nothing on screen.
+    fireEvent.click(screen.getByRole("link", { name: "Same Second" }));
+    await back();
+    fireEvent.click(screen.getByRole("link", { name: "See how we checked" }));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });
 

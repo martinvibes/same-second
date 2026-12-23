@@ -512,8 +512,15 @@
   background: #3a3a3a;
 }
 
-.hold .button:focus-visible {
+.hold .button:focus-visible,
+.hold .pick label:has(:focus-visible) {
   outline-color: var(--white);
+}
+
+.hold .pick label:has(:checked) {
+  border-color: var(--now);
+  background: var(--now);
+  color: var(--black);
 }
 
 .now .button.second {
