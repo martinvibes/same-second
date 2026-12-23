@@ -176,28 +176,37 @@ describe("rooms, 24 hours after they were opened", () => {
   });
 
   test("the largest a room can be goes in several runs, none of them too big", { timeout: 60_000 }, async () => {
-    const { t } = await room(12);
-    await t.run(async ctx => {
+    const { t } = await room(12, { transactionLimits: true });
+    // Built a piece at a time: it takes many mutations to fill a room this far.
+    const { roomId, playerIds } = await t.run(async ctx => {
       const { _id: roomId } = (await ctx.db.query("rooms").first())!;
       const playerIds = (await ctx.db.query("players").collect()).map(p => p._id);
       for (let n = 0; n < 12; n++) {
         await ctx.db.insert("players",
           { roomId, nickname: `R${n}`, keyHash: `r${n}`, device: "phone", tzOffsetMin: 0, removed: true });
       }
-      for (let number = 1; number <= 50; number++) {
+      return { roomId, playerIds };
+    });
+    for (let number = 1; number <= 50; number++) {
+      await t.run(async ctx => {
         const roundId = await ctx.db.insert("rounds",
           { roomId, number, state: "revealed", playerIds, goAt: START, captureEndsAt: START, revealAt: START });
         for (const playerId of playerIds) {
           const storageId = await ctx.storage.store(new Blob(["x"]));
           await ctx.db.insert("entries", { roundId, playerId, attempt: 1, status: "out", storageId });
         }
+      });
+    }
+    // As many open tabs as the heartbeat limit lets each person keep alive.
+    for (const playerId of playerIds) {
+      for (let tab = 0; tab < 170; tab += 10) {
+        await t.run(async ctx => {
+          for (let i = tab; i < tab + 10; i++) {
+            await presence.heartbeat(ctx, roomId, playerId, `${playerId}:${i}`, 10_000);
+          }
+        });
       }
-      // As many open tabs as the heartbeat limit lets each person keep alive.
-      for (const playerId of playerIds) {
-        for (let tab = 0; tab < 170; tab++) await presence.heartbeat(ctx, roomId, playerId, `${playerId}:${tab}`, 10_000);
-      }
-    });
-    const roomId = (await t.run(ctx => ctx.db.query("rooms").first()))!._id;
+    }
     vi.setSystemTime(START + DAY);
     await expired(t);
     const after = await count(t);
@@ -210,7 +219,7 @@ describe("rooms, 24 hours after they were opened", () => {
   });
 
   test("500 of them clear in batches of 50", { timeout: 60_000 }, async () => {
-    const t = initTest();
+    const t = initTest({ transactionLimits: true });
     await t.run(async ctx => {
       for (let n = 0; n < 500; n++) {
         const roomId = await ctx.db.insert("rooms", {

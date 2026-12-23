@@ -35,11 +35,11 @@ export function good<R extends object>(result: R) {
 }
 
 /** A room with players 1 (the host) to `count`. */
-export async function room(count = 2) {
+export async function room(count = 2, options: Parameters<typeof initTest>[0] = {}) {
   // The test backend gives each mutation a later time than the last, by 1 ms if the clock hasn't moved.
   // So the room is made a little early, and whatever a test does next happens exactly at START.
   vi.setSystemTime(START - 1000);
-  const t = initTest();
+  const t = initTest(options);
   const { code } = good(await t.mutation(api.rooms.create, { target: ride, isSample: false, ...person(1) }));
   const ids: string[] = [(await t.query(api.rooms.view, { code, playerKey: key(1) }))!.meId];
   for (let n = 2; n <= count; n++) ids.push(await join(t, code, n));
