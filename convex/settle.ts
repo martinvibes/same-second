@@ -2,9 +2,10 @@
 // settled the round is judged and revealed. Running it twice changes nothing.
 import { v } from "convex/values";
 import type { Absent, Entry } from "../shared/types";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { HARD_STOP_MS, REVEAL_DELAY_MS, UPLOAD_GRACE_MS } from "./limits";
+import { HARD_STOP_MS, PICTURE_LIFE_MS, REVEAL_DELAY_MS, UPLOAD_GRACE_MS } from "./limits";
 import { judge } from "./verdict";
 
 export const WAIT_FOR_ROUND = { problem: "Wait until this round ends." };
@@ -59,7 +60,9 @@ export async function settle(ctx: MutationCtx, roundId: Id<"rounds">, now: numbe
   }
   if (open) return;
   const verdict = judge(entries, absent, round.goAt);
-  await ctx.db.patch("rounds", roundId, { state: "revealed", revealAt: now + REVEAL_DELAY_MS, verdict });
+  const revealAt = now + REVEAL_DELAY_MS;
+  await ctx.db.patch("rounds", roundId, { state: "revealed", revealAt, verdict });
+  await ctx.scheduler.runAt(revealAt + PICTURE_LIFE_MS, internal.cleanup.wipe, { roundId });
 }
 
 // No deadline falls before capture closes. Until then, leaving everyone else's rows unread means

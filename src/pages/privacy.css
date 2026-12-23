@@ -1,0 +1,17 @@
+/* Short enough for one screen on a laptop */
+.page.privacy {
+  padding-block: 2rem 3rem;
+}
+
+.privacy h1 {
+  margin-bottom: 0.5rem;
+}
+
+.privacy h2 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: var(--head-s);
+}
+
+.privacy p {
+  margin-bottom: 0.5rem;
+}

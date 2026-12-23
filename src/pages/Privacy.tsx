@@ -1,0 +1,54 @@
+// Every sentence here has a test behind it. Change what the app does and this page together.
+import { Link } from "wouter";
+import { MODEL_COMPANY } from "../../shared/readerModel";
+import { Top } from "../components/Top";
+import { useTitle } from "../lib/arrive";
+import "./privacy.css";
+
+export function Privacy() {
+  useTitle("Privacy");
+  return (
+    <>
+      <Top />
+      <main className="page privacy">
+        <h1>Privacy</h1>
+
+        <h2>What we take</h2>
+        <p>
+          What you’re looking up, if you open the room. Your nickname, whether you’re on a phone or a laptop, your time
+          zone’s offset, your screenshot and your price. No sign-up, no email, and we never ask your device where it is.
+        </p>
+        <p>Hidden data in a picture, such as where it was taken, is removed before it leaves your device.</p>
+
+        <h2>Who sees it</h2>
+        <p>Nobody else in your room ever sees your screenshot.</p>
+        <p>
+          The others see your nickname, your device, and whether you’re there and have sent a price. Only once everyone
+          is in or out of time do they see your price and currency, what your screen said about taxes, time and offers,
+          and whether you typed it.
+        </p>
+
+        <h2>Who reads it</h2>
+        <p>
+          Your screenshot is read by an AI made by {MODEL_COMPANY}, reached through Convex. It’s sent only to providers
+          that promise not to keep it. Convex also runs our server and stores what’s listed here.
+        </p>
+
+        <h2>When it goes</h2>
+        <p>Your screenshot, and the text read from it, are deleted 1 hour after the round.</p>
+        <p>The room, with its names and prices, is deleted about 24 hours after the room was opened.</p>
+        <p>To stop abuse we count tries against a scrambled form of your network address, for up to about 25 hours.</p>
+
+        <h2>In your browser</h2>
+        <p>
+          A random key, so you keep your seat, and your nickname for next time. We set no cookies, and there are no ads
+          or trackers.
+        </p>
+
+        <p>
+          <Link href="/">Go to the home page</Link>
+        </p>
+      </main>
+    </>
+  );
+}

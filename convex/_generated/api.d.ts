@@ -11,7 +11,10 @@
 import type * as address from "../address.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
+import type * as cleanup from "../cleanup.js";
+import type * as crons from "../crons.js";
 import type * as door from "../door.js";
+import type * as expiry from "../expiry.js";
 import type * as limits from "../limits.js";
 import type * as picture from "../picture.js";
 import type * as players from "../players.js";
@@ -40,7 +43,10 @@ declare const fullApi: ApiFromModules<{
   address: typeof address;
   budget: typeof budget;
   capture: typeof capture;
+  cleanup: typeof cleanup;
+  crons: typeof crons;
   door: typeof door;
+  expiry: typeof expiry;
   limits: typeof limits;
   picture: typeof picture;
   players: typeof players;

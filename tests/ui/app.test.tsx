@@ -130,7 +130,7 @@ describe("joining with a code", () => {
 });
 
 describe("parts that aren't built yet", () => {
-  test.each(["/solo", "/rounds", "/privacy"])("%s says so and links home", (path) => {
+  test.each(["/solo", "/rounds"])("%s says so and links home", (path) => {
     openAt(path);
 
     screen.getByRole("heading", { name: "This part isn’t ready yet." });
