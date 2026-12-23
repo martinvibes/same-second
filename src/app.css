@@ -25,3 +25,20 @@ main {
   border: 1px solid currentColor;
   border-radius: 0.5rem;
 }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+caption {
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid;
+  text-align: left;
+  vertical-align: top;
+}

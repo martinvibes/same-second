@@ -33,7 +33,7 @@ describe("home", () => {
 });
 
 describe("parts that aren't built yet", () => {
-  test.each(["/new", "/solo", "/r/1234", "/proof", "/rounds", "/privacy"])(
+  test.each(["/new", "/solo", "/r/1234", "/rounds", "/privacy"])(
     "%s says so and links home",
     (path) => {
       openAt(path);
