@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// Nothing private may leave: made-up secrets are thrown at every way into Sentry, and the finished
+// envelopes, headers and all, are searched as text.
+import * as Sentry from "@sentry/react";
+import { renderHook } from "@testing-library/react";
+import { beforeAll, describe, expect, test, vi } from "vitest";
+import { readingSpan, reportError, startMonitoring, useReadingSpan } from "../../src/lib/sentry";
+
+const SECRETS = [
+  "₦8,450", "845000", "Nkechi Testperson", "14 Adeola Made-Up Street", "/r/4821", "room 4821",
+  "upload?token=zzUPLOADzz", "a1b2c3d4".repeat(8), "data:image/png;base64,iVBORw0KGgoSECRET",
+];
+const ALL = SECRETS.join(" | ");
+const sent: unknown[] = [];
+const transport = () => ({
+  send: async (envelope: unknown) => { sent.push(envelope); return {}; },
+  flush: async () => true,
+});
+
+// Random ids and clock readings could hold "4821" by chance.
+const NOISE = /"(event_id|trace_id|span_id|sent_at|timestamp|start_timestamp|public_key|dsn)":("[^"]*"|[\d.]+),?/g;
+const asText = () => JSON.stringify(sent, (_, v) => (v instanceof Uint8Array ? new TextDecoder().decode(v) : v))
+  .replace(NOISE, "");
+const clean = () => { for (const secret of SECRETS) expect(asText()).not.toContain(secret); };
+const events = () => (sent as [unknown, [{ type: string }, any][]][]).flatMap(([, items]) =>
+  items.map(([header, body]) => ({ ...body, item: header.type })));
+const settle = async () => { await Sentry.flush(1_000); await new Promise(done => setTimeout(done, 20)); };
+
+describe("with no address for Sentry", () => {
+  test("nothing from it is downloaded or run, and reporting does nothing", async () => {
+    const load = vi.fn();
+    await startMonitoring({ load });
+    await startMonitoring({ dsn: "", load });
+    reportError(new Error("x"));
+    readingSpan(Date.now());
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test("if it can't be downloaded, nothing breaks", async () => {
+    await expect(startMonitoring({ dsn: "https://k@o1.ingest.sentry.io/1", load: () => Promise.reject(new Error("offline")) }))
+      .resolves.toBeUndefined();
+    expect(() => reportError(new Error("x"))).not.toThrow();
+  });
+});
+
+describe("what is sent", () => {
+  beforeAll(async () => {
+    window.history.pushState({}, "", "/r/4821?key=zzUPLOADzz#Nkechi");
+    await startMonitoring({ dsn: "https://k@o1.ingest.sentry.io/1", transport });
+  });
+
+  test("an error keeps its type, file, line, browser, release and route, and nothing else", async () => {
+    const scope = Sentry.getCurrentScope();
+    scope.setUser({ username: SECRETS[2], ip_address: "10.1.2.3" });
+    scope.setTag("price", ALL);
+    scope.setTag(ALL, "x");
+    scope.setExtra("props", { ALL });
+    scope.setContext("react", { props: ALL });
+    scope.setFingerprint([ALL]);
+    scope.setTransactionName(ALL);
+    scope.addAttachment({ filename: "shot.png", data: ALL });
+    Sentry.addBreadcrumb({ category: "console", message: ALL, data: { url: ALL, text: ALL } });
+    Sentry.addBreadcrumb({ category: "navigation", data: { from: ALL, to: ALL } });
+    console.log(ALL);
+    document.body.innerHTML = `<button aria-label="${SECRETS[2]}">${SECRETS[0]}</button>`;
+    document.querySelector("button")!.click();
+
+    const error = new TypeError(ALL, { cause: new Error(ALL) });
+    error.name = "TypeError";
+    error.stack = [`TypeError: ${SECRETS[0]}`,
+      `    at Nkechi (${location.origin}/assets/index-AbC12_-9.js:12:34)`,
+      `    at up (https://x.convex.cloud/api/storage/upload?token=zzUPLOADzz:1:2)`,
+      `    at img (${SECRETS.at(-1)}:1:2)`,
+      `    at room (${location.origin}/r/4821:5:6)`].join("\n");
+    Object.assign(error, { props: ALL });
+    reportError(error);
+    await settle();
+
+    clean();
+    expect(asText()).not.toContain("10.1.2.3");
+    const [event] = events().filter(e => e.item === "event");
+    const thrown = event.exception.values.at(-1);
+    expect(thrown.type).toBe("TypeError");
+    expect(thrown.stacktrace.frames.filter((f: any) => f.filename)).toEqual([
+      { filename: "/assets/index-AbC12_-9.js", lineno: 12, colno: 34, in_app: true }]);
+    expect(event.tags).toEqual({ route: "/r/:code" });
+    expect(event.release).toMatch(/^same-second@/);
+    expect(event.contexts.browser.name).toBeTruthy();
+    expect(event.breadcrumbs).toBeUndefined();
+    expect(event.request).toBeUndefined();
+    expect(event.user).toBeUndefined();
+  });
+
+  test("messages, strange names, uncaught errors and rejected promises carry no text either", async () => {
+    sent.length = 0;
+    Sentry.captureMessage(ALL);
+    Sentry.captureException(ALL);
+    const odd = new Error(ALL);
+    odd.name = SECRETS[2];
+    reportError(odd);
+    window.onerror?.(ALL, `${location.origin}/r/4821`, 1, 1, undefined);
+    window.onunhandledrejection?.({ reason: ALL } as PromiseRejectionEvent);
+    window.onunhandledrejection?.({ reason: { [SECRETS[2]]: ALL } } as unknown as PromiseRejectionEvent);
+    Sentry.captureEvent({ message: ALL, logentry: { message: "%s", params: [ALL] }, request: { url: ALL },
+      modules: { [ALL]: ALL }, server_name: ALL, dist: ALL, logger: ALL,
+      exception: { values: [{ type: ALL, value: ALL, module: ALL, mechanism: { type: ALL, data: { ALL } } }] } });
+    await settle();
+    expect(events().length).toBeGreaterThan(3);
+    clean();
+  });
+
+  test("our own fixed sentences are kept, cut out of whatever surrounds them", async () => {
+    sent.length = 0;
+    reportError(new Error(`[CONVEX Q(rooms:view)] Uncaught ConvexError: You're not in this room. ${ALL}`));
+    await settle();
+    clean();
+    expect(events()[0].exception.values[0].value).toBe("You're not in this room.");
+  });
+
+  test("a reading is timed, and a span can't carry anything out", async () => {
+    sent.length = 0;
+    readingSpan(Date.now() - 3_000);
+    Sentry.startSpan({ name: ALL, op: ALL, attributes: { url: ALL }, forceTransaction: true }, () => {
+      Sentry.startSpan({ name: ALL, attributes: { "http.url": ALL } }, span => span.setAttribute(ALL, ALL));
+    });
+    await settle();
+    clean();
+    const timed = events().filter(e => e.item === "transaction");
+    expect(timed).toHaveLength(1);
+    expect(timed[0].transaction).toBe("reading");
+    expect(timed[0].timestamp - timed[0].start_timestamp).toBeGreaterThan(2.9);
+    expect(timed[0].spans).toEqual([]);
+  });
+
+  test("only a screenshot that ends in a reading to check is timed", async () => {
+    sent.length = 0;
+    const hook = renderHook(([busy, filled]) => useReadingSpan(busy, filled), { initialProps: [false, false] });
+    hook.rerender([true, false]);
+    hook.rerender([false, false]); // refused, or typed instead
+    await settle();
+    expect(events()).toEqual([]);
+    hook.rerender([true, false]);
+    hook.rerender([false, true]);
+    await settle();
+    expect(events().map(e => e.transaction)).toEqual(["reading"]);
+  });
+
+  test("replay, feedback and fetch or click watching aren't switched on", () => {
+    const names = Object.keys((Sentry.getClient() as any)._integrations);
+    expect(names.sort()).toEqual(["Dedupe", "GlobalHandlers", "LinkedErrors"]);
+  });
+});
