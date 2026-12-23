@@ -6,11 +6,18 @@ import { createServerClock, estimateOffset, type ServerClock } from "../../src/l
 const SERVER = Date.UTC(2026, 11, 28, 7, 14, 50);
 const MINUTE = 60_000;
 
-// The server's time and the steady clock move with the fake timers. The device's wall clock is wrong by `skew`.
+// The server's time and the steady clock move with the fake timers. The device's wall clock is wrong by `skew`,
+// and the steady one has missed `asleep`.
 let skew: number;
+let asleep: number;
 let clocks: ServerClock[];
 const serverNow = () => Date.now();
-const local = { wall: () => Date.now() + skew, steady: () => Date.now() - SERVER };
+const local = { wall: () => Date.now() + skew, steady: () => Date.now() - SERVER - asleep };
+// Time passes for everyone but the steady clock, and no timer runs.
+const sleep = (ms: number) => {
+  vi.setSystemTime(Date.now() + ms);
+  asleep += ms;
+};
 const wait = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -57,6 +64,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(SERVER);
   skew = 0;
+  asleep = 0;
   clocks = [];
 });
 afterEach(() => {
@@ -165,16 +173,108 @@ test("samples again every 60 s, when the page is seen again and when back online
   expect(ask).toHaveBeenCalledTimes(20);
 });
 
-test("samples from before a wake-up are thrown away", async () => {
-  // The steady clock can stand still while a device sleeps.
-  let asleep = 0;
-  const clock = createServerClock(server(), { wall: local.wall, steady: () => local.steady() - asleep });
-  clocks.push(clock);
-  await tick(50); // two samples in
-  asleep = 30_000;
-  window.dispatchEvent(new Event("online"));
+// Answers `count` times and then never again, like a socket that has died without saying so.
+const thenSilent = (count: number) => {
+  const good = server();
+  let calls = 0;
+  return vi.fn<() => Promise<number>>(() => (++calls > count ? new Promise<number>(() => {}) : good()));
+};
+const error = (clock: ServerClock) => Math.abs(clock.now() - serverNow());
+
+test("right after waking the time is right, before anything has been asked", async () => {
+  skew = 7 * MINUTE;
+  const clock = start(server());
+  await tick(1_000);
+  sleep(10 * MINUTE);
+  expect(error(clock)).toBeLessThan(50);
+  wake();
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("and stays right when no answer ever comes", async () => {
+  const clock = start(thenSilent(5));
+  await tick(1_000);
+  sleep(10 * MINUTE);
+  wake();
+  expect(error(clock)).toBeLessThan(50);
+  await tick(2 * MINUTE);
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a wake-up with no event is noticed within a few seconds", async () => {
+  const ask = server();
+  const clock = start(ask);
+  await tick(1_000);
+  sleep(10 * MINUTE);
+  expect(error(clock)).toBeLessThan(50);
+  expect(ask).toHaveBeenCalledTimes(5);
+  await tick(3_000);
+  expect(ask.mock.calls.length).toBeGreaterThan(5);
+  await tick(1_000);
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a sleep in the middle of a round mixes no old samples in", async () => {
+  // The two before the sleep are the quickest, so they would win if they were kept.
+  let calls = 0;
+  const clock = start(server(() => (++calls <= 2 ? [1, 1] : [10, 10])));
+  await tick(10);
+  sleep(10 * MINUTE);
   await tick(5_000);
-  expect(clock.now()).toBe(serverNow());
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a sleep before the first answer doesn't spoil it", async () => {
+  // Stamped before the sleep, received after: it looks quick and is ten minutes old.
+  let calls = 0;
+  const clock = start(server(() => (++calls === 1 ? [1, 30] : [40, 40])));
+  await tick(10);
+  sleep(10 * MINUTE);
+  await tick(5_000);
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a sleep as a round gives up doesn't erase the gap", async () => {
+  // One answer, then nine refusals: the round ends a second after the last one.
+  const good = server();
+  let calls = 0;
+  const clock = start(() => (++calls > 1 && calls <= 10 ? Promise.reject(new Error("refused")) : good()));
+  await tick(9_005);
+  expect(calls).toBe(10);
+  sleep(10 * MINUTE);
+  await tick(100);
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a wall clock put forward by hand is corrected by the first answer", async () => {
+  const clock = start(thenSilent(6));
+  await tick(1_000);
+  skew = 5 * MINUTE;
+  // It can't be told from a sleep until the server answers.
+  expect(error(clock)).toBeCloseTo(5 * MINUTE, -2);
+  await tick(3_100);
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a jump in the middle of a round is put right by the next answers, not at the round's end", async () => {
+  const clock = start(server());
+  await tick(30);
+  skew = 5 * MINUTE;
+  await tick(40); // the round would have run to 100
+  expect(error(clock)).toBeLessThan(50);
+});
+
+test("a wall clock put back moves nothing, and a later sleep is still seen", async () => {
+  const clock = start(thenSilent(5));
+  await tick(1_000);
+  skew = -5 * MINUTE;
+  for (let last = clock.now(), i = 0; i < 100; i++) {
+    await tick(100);
+    expect(clock.now()).toBe(last + 100);
+    last = clock.now();
+  }
+  sleep(2 * MINUTE);
+  expect(error(clock)).toBeLessThan(50);
 });
 
 test("a failed ask is tried again, and nothing throws", async () => {
@@ -238,7 +338,7 @@ test("asks nothing while disconnected, and starts a round on connecting", async 
   wake();
   await tick(5 * MINUTE);
   expect(ask).not.toHaveBeenCalled();
-  expect(vi.getTimerCount()).toBe(0);
+  expect(vi.getTimerCount()).toBe(1); // the check for sleep
   link.set(true);
   expect(ask).toHaveBeenCalledTimes(1);
   await tick(1_000);
@@ -280,6 +380,25 @@ test("stop() lets go of the connection", () => {
   expect(link.listening()).toBe(0);
 });
 
+test("with a server that keeps refusing, it keeps trying at an easy pace", async () => {
+  const ask = vi.fn<() => Promise<number>>(() => Promise.reject(new Error("refused")));
+  const clock = start(ask);
+  await tick(MINUTE);
+  expect(clock.ready).toBe(false);
+  expect(ask.mock.calls.length).toBeGreaterThan(10);
+  expect(ask.mock.calls.length).toBeLessThanOrEqual(61);
+});
+
+test("stop() ends the asking and every timer", async () => {
+  const ask = server();
+  const clock = start(ask);
+  clock.stop();
+  wake();
+  await tick(5 * MINUTE);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 // The hook, over a stand-in for the Convex client.
 async function hooked() {
   vi.resetModules();
@@ -315,7 +434,7 @@ test("one clock for the whole page, a `now` that stays the same, and `ready` aft
   expect(now()).toBe(Date.now());
   // The default steady clock doesn't follow the device's.
   const server = Date.now();
-  vi.setSystemTime(server + 60 * MINUTE);
+  vi.setSystemTime(server - 60 * MINUTE);
   expect(now()).toBe(server);
 });
 

@@ -12,6 +12,8 @@ const RETRY_MS = 1_000;
 const ROUND_MS = 60_000;
 const SMOOTH_UNDER_MS = 250;
 const SMOOTH_MS = 2_000;
+const SLEEP_MS = 1_000; // the wall clock this far ahead of the steady one means it stood still
+const CHECK_MS = 3_000;
 
 // The quickest trip leaves least room for the server's stamp to be anywhere but its middle.
 export function estimateOffset(samples: Sample[]): number {
@@ -44,12 +46,32 @@ export function createServerClock(
 
   const offset = (time: number) => to - (to - from) * Math.max(0, 1 - (time - at) / SMOOTH_MS);
 
+  // A wall and a steady reading taken together. `performance.now()` can stand still while a device
+  // sleeps, and the difference between the two clocks since then shows by how much.
+  let paired = { wall: local.wall(), steady: local.steady() };
+  const gap = () => local.wall() - paired.wall - (local.steady() - paired.steady);
+  const pair = () => { paired = { wall: local.wall(), steady: local.steady() }; };
+  let stale = false; // slept, and not answered since
+
+  // True when the device has slept, or its clock was put forward. The two can't be told apart.
+  function noticeSleep() {
+    const missed = gap();
+    if (missed < -SLEEP_MS) pair(); // put back: nothing to add, but later sleeps must still show
+    if (missed <= SLEEP_MS) return false;
+    from += missed;
+    to += missed;
+    pair();
+    stale = true;
+    return true;
+  }
+
   function apply(estimate: number) {
     const time = local.steady();
     const current = offset(time);
     from = ready && Math.abs(estimate - current) < SMOOTH_UNDER_MS ? current : estimate;
     to = estimate;
     at = time;
+    stale = false;
     if (ready) return;
     ready = true;
     listeners.forEach(changed => changed());
@@ -79,6 +101,7 @@ export function createServerClock(
   async function measure() {
     const mine = ++round;
     clearTimeout(next);
+    noticeSleep();
     const samples: Sample[] = [];
     for (let tries = 0; tries < TRIES && samples.length < SAMPLES; tries++) {
       if (unanswered) {
@@ -89,16 +112,22 @@ export function createServerClock(
       if (!link.connected()) return;
       const got = await sample();
       if (mine !== round) return;
+      // What was gathered before a sleep counts steady time differently: start over.
+      if (noticeSleep()) return void measure();
       if (got) {
         samples.push(got);
-        // The first answer of all is used straight away; later rounds wait for their best.
-        if (!ready) apply(estimateOffset(samples));
+        // The first answer, at the start or after a sleep, is used straight away. Otherwise wait for the best.
+        if (!ready || stale) apply(estimateOffset(samples));
       } else {
         await new Promise(done => setTimeout(done, RETRY_MS));
         if (mine !== round) return;
       }
     }
-    if (samples.length) apply(estimateOffset(samples));
+    if (noticeSleep()) return void measure(); // the last wait may have been slept through
+    if (samples.length) {
+      apply(estimateOffset(samples));
+      pair(); // drift between the two clocks mustn't build up into a "sleep"
+    }
     next = setTimeout(measure, samples.length ? ROUND_MS : RETRY_MS);
   }
 
@@ -111,13 +140,16 @@ export function createServerClock(
   const seen = () => { if (document.visibilityState === "visible") void measure(); };
   globalThis.document?.addEventListener("visibilitychange", seen);
   globalThis.window?.addEventListener("online", measure);
+  // For a laptop that sleeps with the page showing, which may get no event at all.
+  const check = setInterval(() => { if (noticeSleep()) void measure(); }, CHECK_MS);
   void measure();
 
   return {
     now: () => {
       if (!ready) return local.wall();
       const time = local.steady();
-      return time + offset(time);
+      const missed = gap(); // only read here: components call this while rendering
+      return time + offset(time) + (missed > SLEEP_MS ? missed : 0);
     },
     get ready() {
       return ready;
@@ -129,6 +161,7 @@ export function createServerClock(
     stop: () => {
       round++;
       clearTimeout(next);
+      clearInterval(check);
       unsubscribe();
       globalThis.document?.removeEventListener("visibilitychange", seen);
       globalThis.window?.removeEventListener("online", measure);
