@@ -2,22 +2,22 @@
 
 - **Project:** Same Second
 - **Event:** Build Break
-- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules, the screenshot reader (not yet connected to a screen) and a proof page exist.
+- **What it does:** A web app for checking the price of the same ride or hotel on several devices at the same moment; so far the app shell, the price rules, the screenshot reader (not yet connected to a screen), the rooms on the server (no screen yet) and a proof page exist.
 - **Live app:** not deployed
 - **Repo:** https://github.com/martinvibes/same-second
 - **Frontend:** not deployed
 - **Convex deployment:** not deployed
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
 - **Partner stack:** convex
-- **Convex features:** schema (no tables yet), registered components, internal actions, internal mutations, file storage, AI Gateway
+- **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, file storage, AI Gateway
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (provisional, not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T07:46:33Z
+- **Last updated:** 2026-12-23T07:57:21Z
 
 ## Partner evidence
 
-- **Convex:** five registered components, an empty schema, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/readerCheck.ts`, `convex/reader.ts`)
+- **Convex:** five registered components (presence and the rate limiter are in use), room and player tables, queries and mutations, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/readerCheck.ts`, `convex/reader.ts`)
 
 ## Log
 
@@ -67,3 +67,16 @@ from one totals file (`scripts/proof-cr.ts`, `scripts/crPrices.ts`,
 `src/data/proof.json`, `src/pages/Proof.tsx`). The study's files are downloaded
 when needed and not kept in the repo. Screenshot reading accuracy isn't
 measured yet, and nothing is deployed.
+
+### 2026-12-23 - 9462d15
+Added rooms on the server: open one with a 4-digit code, join it, see who is
+there, take over from a host who has been gone for 30 seconds, and remove
+someone (`convex/rooms.ts`, `convex/door.ts`, `convex/roomView.ts`,
+`convex/players.ts`, `convex/presence.ts`, `convex/schema.ts`). A device keeps
+its own secret key and only the key's hash is stored. Guessing codes, opening
+rooms and joining are limited (`convex/limits.ts`). What a room looks up is
+checked, and tracking parameters are dropped from Booking.com links
+(`shared/target.ts`, `shared/links.ts`). Ran creating, joining and viewing on a
+local Convex backend as well as in tests. No screens for rooms yet, no rounds,
+old rooms aren't deleted yet, and nothing is deployed. Convex features: tables
+and indexes, queries, mutations, presence and rate limiter components.
