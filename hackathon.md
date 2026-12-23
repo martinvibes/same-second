@@ -13,11 +13,11 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T22:28:00Z
+- **Last updated:** 2026-12-23T22:41:00Z
 
 ## Partner evidence
 
-- **Convex:** five registered components (presence, the rate limiter and the workpool are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`, `convex/demo.ts`, `convex/samples.ts`)
+- **Convex:** five registered components (presence, the rate limiter, the workpool and the aggregate are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`, `convex/demo.ts`, `convex/samples.ts`, `convex/publish.ts`, `convex/recordings.ts`)
 
 ## Log
 
@@ -201,3 +201,14 @@ yet. If the server fails to answer once in the middle of a round, the round now
 stays on screen and the app asks again (`src/room/useView.ts`,
 `tests/e2e/dropped.spec.ts`). Convex features: a second workpool, file storage,
 cron jobs, live queries.
+
+### 2026-12-23 - 81b9881
+People can now agree to show a round in public (`convex/publish.ts`,
+`src/room/Publish.tsx`, `src/pages/Rounds.tsx`). It takes a yes from everyone
+whose price was compared, and only prices read from a screenshot count. What
+becomes public is one line without names, places or prices. The page has no
+rounds yet and says so. A second, separate question asks whether the home page may
+replay a round (`convex/recordings.ts`, `src/components/Replay.tsx`); without a
+recording the home page shows none. Both questions close when the next round
+starts or someone compared is removed (`convex/consent.ts`). Convex features: the
+aggregate component, mutations that read and write in one step, live queries.
