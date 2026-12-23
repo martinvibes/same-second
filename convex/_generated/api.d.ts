@@ -10,6 +10,7 @@
 
 import type * as address from "../address.js";
 import type * as again from "../again.js";
+import type * as arrival from "../arrival.js";
 import type * as budget from "../budget.js";
 import type * as capture from "../capture.js";
 import type * as cleanup from "../cleanup.js";
@@ -20,6 +21,7 @@ import type * as demoReading from "../demoReading.js";
 import type * as door from "../door.js";
 import type * as expiry from "../expiry.js";
 import type * as files from "../files.js";
+import type * as http from "../http.js";
 import type * as lifetimes from "../lifetimes.js";
 import type * as limits from "../limits.js";
 import type * as picture from "../picture.js";
@@ -39,6 +41,7 @@ import type * as rounds from "../rounds.js";
 import type * as samples from "../samples.js";
 import type * as settle from "../settle.js";
 import type * as show from "../show.js";
+import type * as tickets from "../tickets.js";
 import type * as time from "../time.js";
 import type * as turn from "../turn.js";
 import type * as validators from "../validators.js";
@@ -53,6 +56,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   address: typeof address;
   again: typeof again;
+  arrival: typeof arrival;
   budget: typeof budget;
   capture: typeof capture;
   cleanup: typeof cleanup;
@@ -63,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   door: typeof door;
   expiry: typeof expiry;
   files: typeof files;
+  http: typeof http;
   lifetimes: typeof lifetimes;
   limits: typeof limits;
   picture: typeof picture;
@@ -82,6 +87,7 @@ declare const fullApi: ApiFromModules<{
   samples: typeof samples;
   settle: typeof settle;
   show: typeof show;
+  tickets: typeof tickets;
   time: typeof time;
   turn: typeof turn;
   validators: typeof validators;

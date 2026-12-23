@@ -12,7 +12,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { QueryCtx } from "../../convex/_generated/server";
 import type { RawReading } from "../../shared/types";
 import {
-  at, begin, confirm, fakeClock, fileExists, finish, GO, good, hush, image, rows, screen, sent, start, started, typed, until, view,
+  at, begin, confirm, fakeClock, fileExists, files, GO, good, hush, rows, screen, sent, start, started, typed, until, upload, view,
   type T,
 } from "./game";
 
@@ -74,22 +74,16 @@ test("a sent picture is read, and only its owner sees what was read", async () =
 });
 
 type Made = Awaited<ReturnType<typeof round>>;
-const HTML = "<!DOCTYPE html><script>alert(1)</script>";
 const RESULTS = {
   "a price screen": { ai: () => void answers(), calls: 1, micros: 1000 },
   "not a price screen": { ai: () => void answers({ ...RAW, isPriceScreen: false }), calls: 1, micros: 1000 },
-  "not a picture": { ai: () => void answers(), calls: 0, micros: 0 },
   "a failure both times": { ai: () => void reader.mockRejectedValue(broken()), calls: 2, micros: 4000 },
   "over budget": { ai: () => void answers(), calls: 0, micros: 4_990_000 },
 };
 const sendAs = async (made: Made, kind: keyof typeof RESULTS) => {
   if (kind === "over budget") await spendAlready(made.t, 4_990_000);
   const [t, code] = [fromAddress(made.t), made.code];
-  if (kind !== "not a picture") return sent(t, code, 1);
-  const { entryId, attempt } = good(await begin(t, code, 1));
-  const storageId = await image(t, [HTML]); // an HTML file, sent as shot.png
-  good(await finish(t, 1, entryId, attempt, storageId));
-  return { entryId, attempt, storageId };
+  return sent(t, code, 1);
 };
 const retake = { status: "retake", why: null, aiDown: false, raw: null };
 const out = { status: "out", why: "unreadable", aiDown: false, raw: null };
@@ -100,8 +94,6 @@ test.each([
   ["a price screen", "closed", { status: "check", aiDown: false, raw: RAW }],
   ["not a price screen", "open", retake],
   ["not a price screen", "closed", out],
-  ["not a picture", "open", retake],
-  ["not a picture", "closed", out],
   ["a failure both times", "open", down],
   ["a failure both times", "closed", down],
   ["over budget", "open", down],
@@ -493,16 +485,17 @@ test("a try that ends after midnight is settled on the day its money was held", 
 });
 
 const BIG = new Uint8Array(2 * 1024 * 1024 + 1);
+BIG.set([0xff, 0xd8, 0xff]);
 test.each([
-  ["over 2 MB", [BIG], "image/png", "That picture is too big."],
-  ["not a picture type", ["hello"], "text/html", "Send a screenshot as a picture."],
-  ["of no type", ["hello"], "", "Send a screenshot as a picture."],
-])("a file %s is refused and deleted, and they can try again", async (_, parts, type, problem) => {
+  ["over 2 MB", [BIG], {}, "That picture is too big."],
+  ["that says it is over 2 MB", ["hello"], { "Content-Length": "2097153" }, "That picture is too big."],
+  ["that is HTML and says it is a PNG", ["<!DOCTYPE html>"], { "Content-Type": "image/png" }, "Send a screenshot as a picture."],
+  ["with nothing in it", [], {}, "Send a screenshot as a picture."],
+])("a file %s is refused and never stored, and they can try again", async (_, parts, headers, problem) => {
   const { t, code } = await round();
-  const { entryId, attempt } = good(await begin(t, code, 1));
-  const storageId = await image(t, parts, type);
-  expect(await finish(t, 1, entryId, attempt, storageId)).toEqual({ problem });
-  expect(await fileExists(t, storageId)).toBe(false);
+  const { uploadUrl } = good(await begin(t, code, 1));
+  expect(await upload(t, uploadUrl, parts, headers)).toEqual({ problem });
+  expect(await files(t)).toEqual([]);
   expect(await mine(t, code)).toMatchObject({ status: "retake" });
   answers();
   await sent(t, code, 1);
@@ -513,10 +506,9 @@ test.each([
 test("a refused file after capture closes puts its sender out", async () => {
   const { t, code } = await round();
   good(await typed(t, code, 2));
-  const { entryId, attempt } = good(await begin(t, code, 1));
+  const { uploadUrl } = good(await begin(t, code, 1));
   vi.setSystemTime(GO + 95_000);
-  const storageId = await image(t, ["x"], "text/html");
-  expect(await finish(t, 1, entryId, attempt, storageId)).toHaveProperty("problem");
+  expect(await upload(t, uploadUrl, ["x"])).toHaveProperty("problem");
   expect((await view(t, code, 1)).round).toMatchObject({ state: "revealed", mine: { status: "out", why: "unreadable" } });
 });
 

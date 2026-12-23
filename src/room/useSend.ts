@@ -9,16 +9,16 @@ import type { Seat } from "./seat";
 type Shot = { attempt: number; url: string };
 type Trouble = { why: string; attempt?: number }; // which attempt it's about, if the server's answer was about one
 
-// Sends a screenshot: shrink it, tell the server one is coming, upload it, tell the server it's there.
+// Sends a screenshot: shrink it, tell the server one is coming, upload it.
 // Another can be picked meanwhile. The older one keeps going until the server has accepted the newer, which may
 // turn out not to be a picture, or come too late. So the newest one the server accepted wins.
 // `retake` is the attempt that came back as no price screen, if that's how things stand.
 export function useSend({ code, playerKey }: Seat, retake: number | null) {
   const begin = useMutation(api.capture.begin);
-  const finish = useMutation(api.capture.finish);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<Trouble | null>(null);
   const [shot, setShot] = useState<Shot | null>(null); // to show them what they sent
+  const [arrived, setArrived] = useState(0); // the attempt whose picture the server has, which it can say before the round does
   const [seen, setSeen] = useState(retake);
   if (seen !== retake) {
     setSeen(retake);
@@ -67,20 +67,20 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
       for (const other of picks) if (other < pick) picks.delete(other);
       upload.current?.abort();
       const { signal } = (upload.current = new AbortController());
-      const { entryId, attempt, uploadUrl } = begun;
+      const { attempt, uploadUrl } = begun;
       setShot({ attempt, url: URL.createObjectURL(picture) });
 
       const headers = { "Content-Type": picture.type };
       const uploaded = await fetch(uploadUrl, { method: "POST", headers, body: picture, signal });
-      if (!uploaded.ok) return end(DIDNT_GO);
-      const { storageId } = await uploaded.json();
+      const answer: { ok?: true; problem?: string } = await uploaded.json();
       if (!picks.has(pick)) return;
-      const finished = await finish({ entryId, playerKey, attempt, storageId });
-      end("problem" in finished ? finished.problem : null, attempt);
+      if (answer.ok) setArrived(attempt);
+      else if (!answer.problem) return end(DIDNT_GO);
+      end(answer.problem ?? null, attempt);
     } catch (error) {
       end(error instanceof ImageProblem ? error.message : DIDNT_GO);
     }
-  }, [begin, finish, code, playerKey]);
+  }, [begin, code, playerKey]);
 
-  return { send, sending, problem: problem?.why ?? null, shot };
+  return { send, sending, arrived, problem: problem?.why ?? null, shot };
 }

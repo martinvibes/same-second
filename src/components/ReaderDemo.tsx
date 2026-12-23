@@ -18,7 +18,6 @@ export function ReaderDemo() {
   const picker = useRef<HTMLInputElement>(null);
   const [demoId, setDemoId] = useState<Id<"demos"> | null>(null);
   const begin = useMutation(api.demo.begin);
-  const finish = useMutation(api.demo.finish);
   const { act, busy, problem } = useAct();
   const playerKey = getPlayerKey();
   const demo = useQuery(api.demo.mine, demoId ? { demoId, playerKey } : "skip");
@@ -38,10 +37,10 @@ export function ReaderDemo() {
       const upload = await fetch(begun.uploadUrl, {
         method: "POST", headers: { "Content-Type": picture.type }, body: picture, signal: AbortSignal.timeout(UPLOAD_MS),
       });
-      if (!upload.ok) throw new Error("upload failed");
-      const { storageId } = await upload.json();
-      const finished = await finish({ demoId: begun.demoId, playerKey, storageId });
-      return finished.problem ? { problem: finished.problem } : begun;
+      const answer: { ok?: true; problem?: string } = await upload.json();
+      if (answer.problem) return { problem: answer.problem };
+      if (!answer.ok) throw new Error("upload failed");
+      return begun;
     });
     if (sent) setDemoId(sent.demoId);
   }

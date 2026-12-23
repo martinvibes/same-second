@@ -89,14 +89,10 @@ async function sendPicture(code: string, phone: Phone) {
     started = await phone.client.mutation(api.capture.begin, { code, playerKey: phone.playerKey });
   }
   assert(!("problem" in started), JSON.stringify(started));
-  const { entryId, attempt, uploadUrl } = started;
+  const { uploadUrl } = started;
   const from = performance.now();
   const upload = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": "image/png" }, body: picture() });
-  assert(upload.ok, `Upload answered ${upload.status}`);
-  const { storageId } = await upload.json();
-  const done = await phone.client.mutation(api.capture.finish,
-    { entryId, attempt, storageId, playerKey: phone.playerKey });
-  assert(!("problem" in done), JSON.stringify(done));
+  assert(upload.ok, `Upload answered ${upload.status}: ${await upload.text()}`);
   const mine = await until("the picture's outcome", 60_000, () => {
     const latest = phone.updates.at(-1)?.view.round?.mine;
     return (latest?.status === "check" || latest?.status === "retake") && latest;

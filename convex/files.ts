@@ -1,7 +1,7 @@
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 
-/** Whether a round or a demo has this picture. Asked before anyone may name it, and before it's swept away. */
+/** Whether a round or a demo has this picture. Asked before a file is swept away. */
 export async function isTaken(ctx: MutationCtx, id: Id<"_storage">): Promise<boolean> {
   const entry = await ctx.db.query("entries").withIndex("by_storage", q => q.eq("storageId", id)).first();
   return !!entry || !!await ctx.db.query("demos").withIndex("by_storage", q => q.eq("storageId", id)).first();

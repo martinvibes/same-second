@@ -1,12 +1,11 @@
-// Getting a price in: a picture or typing, then confirming. Every deadline is checked on the
-// server's clock, whether or not its scheduled run has happened.
-import { ConvexError, v } from "convex/values";
+// Getting a price in: a picture (which then arrives in arrival.ts) or typing, then confirming. Every deadline
+// is checked on the server's clock, whether or not its scheduled run has happened.
+import { v } from "convex/values";
 import { buildEntry } from "../shared/match";
 import { mutation } from "./_generated/server";
-import { isTaken } from "./files";
 import { rateLimiter, SLOW_DOWN } from "./limits";
-import { takePicture } from "./picture";
 import { settle } from "./settle";
+import { newTicket } from "./tickets";
 import { cantConfirm, LOCKED, MOVED_ON, myEntry, myTurn, TIME_UP, tidy, TOO_LONG, whoIs } from "./turn";
 import { edits } from "./validators";
 
@@ -28,27 +27,12 @@ export const begin = mutation({
     if (!(await rateLimiter.limit(ctx, "screenshot", { key: player._id })).ok) return SLOW_DOWN;
     const attempt = (row?.attempt ?? 0) + 1;
     const raw = row?.status === "check" ? row.raw : undefined;
-    const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now, raw };
+    const { ticket, uploadUrl } = await newTicket();
+    const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now, raw, ticket };
     if (row?.storageId) await ctx.storage.delete(row.storageId);
     if (row) await ctx.db.replace("entries", row._id, next);
     const entryId = row?._id ?? await ctx.db.insert("entries", next);
-    return { entryId, attempt, uploadUrl: await ctx.storage.generateUploadUrl() };
-  },
-});
-
-export const finish = mutation({
-  args: { ...own, attempt: v.number(), storageId: v.id("_storage") },
-  handler: async (ctx, { entryId, playerKey, attempt, storageId }) => {
-    const { row } = await myEntry(ctx, entryId, playerKey);
-    if (!(await ctx.db.system.get("_storage", storageId))) return { problem: "That picture didn't arrive. Try again." };
-    // Checked before anything is deleted, so nobody can remove a picture by naming it.
-    if (await isTaken(ctx, storageId)) return { problem: "That picture was already sent." };
-    if (attempt > row.attempt) throw new ConvexError("No such attempt");
-    if (attempt === row.attempt && row.status === "sending") return takePicture(ctx, row, storageId);
-    // Not wanted: there is a newer picture, the price is in, or time ran out.
-    await ctx.storage.delete(storageId);
-    const late = attempt === row.attempt && row.status === "out";
-    return late ? { problem: "That arrived too late for this round." } : ok;
+    return { entryId, attempt, uploadUrl };
   },
 });
 

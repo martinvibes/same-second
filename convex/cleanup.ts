@@ -1,5 +1,5 @@
 // Screenshots, and what was read from them, go an hour after their round. settle() asks for that to
-// the second; the sweeps here catch a run that was missed, and uploads nobody claimed.
+// the second; the sweeps here catch a run that was missed, and any file that no row has.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -63,7 +63,8 @@ export const pictures = internalMutation({
   },
 });
 
-// Only the app's own storage is seen here: the website's files are in the hosting component's.
+// A picture is stored together with its row (picture.ts), so all there is to find is what the reader's own test
+// (readerCheck.ts) left behind. Only the app's storage is seen here: the website's files are in the hosting component's.
 export const uploads = internalMutation({
   args: { after: v.optional(v.number()) },
   handler: async (ctx, { after = 0 }) => {

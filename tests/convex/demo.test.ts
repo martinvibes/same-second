@@ -7,7 +7,7 @@ import type { QueryCtx } from "../../convex/_generated/server";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
 import { readScreenshot, ReadingFailed } from "../../convex/reader";
-import { begin as beginRound, fakeClock, fileExists, finish as finishRound, good, hush, image, key, screen, started, at, START, view, type T } from "./game";
+import { begin as beginRound, fakeClock, fileExists, files, good, hush, key, screen, started, at, START, upload, view, type T } from "./game";
 import { initTest } from "./setup";
 
 vi.mock("../../convex/reader", async original => ({ ...await original(), readScreenshot: vi.fn<typeof readScreenshot>() }));
@@ -39,19 +39,15 @@ const IP = "203.0.113.7";
 const fromAddress = (t: T, ip = IP) => t.withRequestMetadata({ ip }) as unknown as T;
 
 const begin = (t: T, n = 1) => t.mutation(api.demo.begin, { playerKey: key(n) });
-const finish = (t: T, demoId: Id<"demos">, storageId: Id<"_storage">, n = 1) =>
-  t.mutation(api.demo.finish, { demoId, storageId, playerKey: key(n) });
 const mine = (t: T, demoId: Id<"demos">, n = 1) => t.query(api.demo.mine, { demoId, playerKey: key(n) });
 const demos = (t: T) => t.run(ctx => ctx.db.query("demos").collect());
-const files = async (t: T) => (await t.run(ctx => ctx.db.system.query("_storage").collect())).length;
 const spent = async (t: T) => (await t.run(ctx => ctx.db.query("spend").collect())).map(row => row.micros);
 const spendAlready = (t: T, micros: number) => t.run(ctx => ctx.db.insert("spend", { day: "2026-12-23", micros }));
 
-async function sent(t: T, n = 1, parts?: BlobPart[]) {
-  const { demoId } = good(await begin(t, n));
-  const storageId = await image(t, parts);
-  good(await finish(t, demoId, storageId, n));
-  return { demoId, storageId };
+async function sent(t: T, n = 1) {
+  const { demoId, uploadUrl } = good(await begin(t, n));
+  good(await upload(t, uploadUrl));
+  return { demoId, storageId: (await t.run(ctx => ctx.db.get("demos", demoId)))!.storageId! };
 }
 /** Until the queue is done with every picture sent. Under load that can take it longer than usual. */
 const quiet = async (t: T) => {
@@ -74,16 +70,12 @@ test("a screenshot is read with no room, and its picture goes as soon as it has 
   expect(await spent(t)).toEqual([1000]);
 });
 
-test("only the device that sent it can see the result, or finish it", async () => {
+test("only the device that sent it can see the result", async () => {
   answers();
   const t = initTest();
   const { demoId } = await sent(t);
   await quiet(t);
   expect(await mine(t, demoId, 2)).toBeNull();
-  const other = good(await begin(t));
-  const storageId = await image(t);
-  expect(await finish(t, other.demoId, storageId, 2)).toHaveProperty("problem");
-  expect(await mine(t, other.demoId)).toEqual({ status: "sending", raw: null });
 });
 
 test.each([
@@ -112,15 +104,6 @@ test("a failure and then a reading is a reading", async () => {
   await quiet(t);
   expect(await mine(t, demoId)).toMatchObject({ status: "read" });
   expect(logged()).toContain("reading failed: timeout");
-});
-
-test("a file that only claims to be a picture never reaches the AI", async () => {
-  answers();
-  const t = initTest();
-  const { demoId } = await sent(t, 1, ["<!DOCTYPE html>"]);
-  await quiet(t);
-  expect(await mine(t, demoId)).toEqual({ status: "not_price", raw: null });
-  expect(reader).not.toHaveBeenCalled();
 });
 
 test("it spends from the same $5 a day as the rounds", async () => {
@@ -244,25 +227,24 @@ test("the text that was read goes within the hour too", async () => {
   expect(await demos(t)).toEqual([]);
 });
 
-test("a picture that arrives after the hour is deleted and not read", async () => {
+test("a picture that arrives after the hour is not stored and not read", async () => {
   answers();
   const t = initTest();
-  const { demoId } = good(await begin(t));
+  const { uploadUrl } = good(await begin(t));
   await hourPasses(t);
-  const storageId = await image(t);
-  expect(await finish(t, demoId, storageId)).toEqual({ problem: "That took too long. Send it again." });
-  expect(await fileExists(t, storageId)).toBe(false);
+  expect(await upload(t, uploadUrl)).toEqual({ problem: "That picture was replaced or took too long. Send it again." });
+  expect(await files(t)).toEqual([]);
   expect(reader).not.toHaveBeenCalled();
 });
 
 test.each([
-  ["over 2 MB", [new Uint8Array(2 * 1024 * 1024 + 1)], "image/png", "That picture is too big."],
-  ["not a picture type", ["hello"], "text/html", "Send a screenshot as a picture."],
-])("a file %s is refused and deleted", async (_, parts, type, problem) => {
+  ["over 2 MB", [new Uint8Array(2 * 1024 * 1024 + 1)], "That picture is too big."],
+  ["that only claims to be a picture", ["<!DOCTYPE html>"], "Send a screenshot as a picture."],
+])("a file %s is refused and never stored", async (_, parts, problem) => {
   const t = initTest();
-  const { demoId } = good(await begin(t));
-  expect(await finish(t, demoId, await image(t, parts, type))).toEqual({ problem });
-  expect(await files(t)).toBe(0);
+  const { uploadUrl } = good(await begin(t));
+  expect(await upload(t, uploadUrl, parts, { "Content-Type": "image/png" })).toEqual({ problem });
+  expect(await files(t)).toEqual([]);
   expect(await demos(t)).toEqual([]);
 });
 
@@ -277,18 +259,6 @@ describe("when something is missed", () => {
     vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("held" as never);
     return sent(t, n);
   }
-
-  test("a page closed between the upload and the end leaves no picture behind", async () => {
-    const t = initTest();
-    good(await begin(t));
-    const storageId = await image(t); // and `finish` never comes
-    later(49 * MIN);
-    await uploads(t);
-    expect(await fileExists(t, storageId)).toBe(true);
-    later(51 * MIN);
-    await uploads(t);
-    expect(await files(t)).toBe(0);
-  });
 
   test("a picture still in the queue isn't taken for one nobody claimed", async () => {
     const t = initTest();
@@ -353,39 +323,13 @@ test("30 of them waiting don't hold up a round", async () => {
   expect(reader).toHaveBeenCalledTimes(3); // and no more at once
 
   reader.mockResolvedValue({ raw: RAW, costUsd: 0.001 });
-  const { entryId, attempt } = good(await beginRound(t, code, 1));
-  good(await finishRound(t, 1, entryId, attempt, await image(t)));
+  good(await upload(t, good(await beginRound(t, code, 1)).uploadUrl));
   const mineNow = async () => (await view(t, code, 1)).round!.mine!.status;
   await soon(async () => await mineNow() !== "reading");
   expect(await mineNow()).toBe("check");
   for (const answer of waiting) answer();
   await quiet(t);
 }, 30_000);
-
-test("a round can't take a picture that was sent here either", async () => {
-  answers();
-  const { t, code } = await started();
-  await at(t, 1000);
-  const demo = await sent(t, 3);
-  const { entryId, attempt } = good(await beginRound(t, code, 1));
-  expect(await finishRound(t, 1, entryId, attempt, demo.storageId)).toEqual({ problem: "That picture was already sent." });
-  expect(await fileExists(t, demo.storageId)).toBe(true);
-});
-
-test("someone else's picture can't be named to have it read out, or deleted", async () => {
-  answers();
-  const { t, code } = await started();
-  await at(t, 1000);
-  const { entryId, attempt } = good(await beginRound(t, code, 1));
-  const theirs = await image(t);
-  good(await finishRound(t, 1, entryId, attempt, theirs));
-  const demo = await sent(t, 2);
-  for (const storageId of [theirs, demo.storageId]) {
-    const { demoId } = good(await begin(t, 3));
-    expect(await finish(t, demoId, storageId, 3)).toEqual({ problem: "That picture was already sent." });
-    expect(await fileExists(t, storageId)).toBe(true);
-  }
-});
 
 // Not in convex-test's types, though it's there.
 type Inside = { runInComponent: (path: string, look: (ctx: QueryCtx) => Promise<unknown>) => Promise<unknown> };

@@ -65,6 +65,7 @@ export default defineSchema({
     attempt: v.number(), // goes up with each new picture, so an older one can't take its place
     status,
     pickedAt: v.optional(v.number()), // nothing was picked by someone who missed the round
+    ticket: v.optional(v.string()), // hashed, for sending this attempt's one picture (tickets.ts)
     storageId: v.optional(v.id("_storage")),
     raw: v.optional(rawReading),
     readAt: v.optional(v.number()),
@@ -76,7 +77,8 @@ export default defineSchema({
     why: v.optional(why),
   })
     .index("by_round_player", ["roundId", "playerId"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    .index("by_ticket", ["ticket"]),
 
   publicRounds,
   recordings,
@@ -90,7 +92,8 @@ export default defineSchema({
     status: v.union(v.literal("sending"), v.literal("reading"), v.literal("read"), v.literal("not_price"),
       v.literal("unread"), v.literal("down")), // this picture couldn't be read; the AI can't be reached or paid for
     address: v.optional(v.string()), // hashed, for the AI limit; here only until the reading is over
-  }).index("by_storage", ["storageId"]),
+    ticket: v.optional(v.string()), // hashed, as in entries
+  }).index("by_storage", ["storageId"]).index("by_ticket", ["ticket"]),
 
   // A try at a screenshot whose cost isn't counted yet.
   holds: defineTable({

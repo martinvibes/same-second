@@ -6,7 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { sha256 } from "../../convex/players";
 import { readScreenshot } from "../../convex/reader";
 import {
-  at, begin, confirm, fakeClock, finish, GO, good, hush, image, join, key, rows, screen, sent, start, started, typed, until,
+  at, begin, confirm, fakeClock, GO, good, hush, join, key, rows, screen, sent, start, started, typed, until, upload,
   view, type T,
 } from "./game";
 
@@ -88,13 +88,12 @@ async function asB(t: T, code: string, a: A) {
   ];
   if (a.entryId) {
     seen.push(await said(confirm(t, 2, a.entryId)));
-    seen.push(await said(finish(t, 2, a.entryId, 1, await image(t))));
   }
-  const own = await said(begin(t, code, 2));
+  const own = await begin(t, code, 2).catch(() => null);
   seen.push(own);
-  if (typeof own === "object" && own && "entryId" in own && a.storageId) {
-    seen.push(await said(finish(t, 2, own.entryId as Id<"entries">, 1, a.storageId)));
-    seen.push(await said(confirm(t, 2, own.entryId as Id<"entries">)));
+  if (own && "entryId" in own && a.storageId) {
+    seen.push(await said(upload(t, own.uploadUrl)));
+    seen.push(await said(confirm(t, 2, own.entryId)));
   }
   seen.push(await said(typed(t, code, 2, "₦1,111")));
   seen.push(await view(t, code, 2));

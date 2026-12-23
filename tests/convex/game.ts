@@ -93,8 +93,15 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 export const image = (t: T, parts: BlobPart[] = [PNG], type = "image/png") =>
   t.run(ctx => ctx.storage.store(new Blob(parts, { type })));
 export const fileExists = (t: T, id: Id<"_storage">) => t.run(async ctx => (await ctx.db.system.get("_storage", id)) !== null);
-export const finish = (t: T, n: number, entryId: Id<"entries">, attempt: number, storageId: Id<"_storage">) =>
-  t.mutation(api.capture.finish, { entryId, attempt, storageId, playerKey: key(n) });
+/** Sends a file to the address `begin` gave, as a browser does. The app's own web addresses are under /api. */
+export async function post(t: T, uploadUrl: string, parts: BlobPart[] = [PNG], headers: Record<string, string> = {}) {
+  const { origin, pathname, search } = new URL(uploadUrl);
+  if (`${origin}${pathname}` !== "https://test.invalid/api/upload") throw new Error(`Not our own address: ${uploadUrl}`);
+  return t.fetch(`/upload${search}`, { method: "POST", body: new Blob(parts), headers });
+}
+export const upload = async (...sent: Parameters<typeof post>) =>
+  await (await post(...sent)).json() as { ok: true } | { problem: string };
+export const files = (t: T) => t.run(async ctx => (await ctx.db.system.query("_storage").collect()).map(file => file._id));
 export const read = (t: T, entryId: Id<"entries">, attempt: number, raw: RawReading | null) =>
   t.run(ctx => showReading(ctx, entryId, attempt, raw));
 /** Confirms what the row holds now, unless a test names an older attempt. */
@@ -114,9 +121,9 @@ export const screen = (priceText = "₦9,800", more: Partial<RawReading> = {}): 
 
 /** Picks a picture and gets it to the server. */
 export async function sent(t: T, code: string, n: number) {
-  const { entryId, attempt } = good(await begin(t, code, n));
-  const storageId = await image(t);
-  good(await finish(t, n, entryId, attempt, storageId));
+  const { entryId, attempt, uploadUrl } = good(await begin(t, code, n));
+  good(await upload(t, uploadUrl));
+  const storageId = await t.run(async ctx => (await ctx.db.get("entries", entryId))!.storageId!);
   return { entryId, attempt, storageId };
 }
 /** ...and has it read, ready to confirm. */
