@@ -1,5 +1,13 @@
 // Two people in a room, for the browser tests: a laptop and a phone, each with its own browser storage.
-import { devices, expect, test, type Browser, type Page } from "@playwright/test";
+import { devices, expect, test as base, type Browser, type Page } from "@playwright/test";
+
+/** Closes every device a test opened. Playwright doesn't, and open rooms would slow the tests after it. */
+export const test = base.extend<{ devicesClosed: void }>({
+  devicesClosed: [async ({ browser }, use) => {
+    await use();
+    await Promise.all(browser.contexts().map(device => device.close()));
+  }, { auto: true }],
+});
 
 /** The tests that play a round need a backend: a local one, or a deployed site. */
 export const needsBackend = () =>
@@ -34,6 +42,21 @@ export async function typePrice(page: Page, price: string) {
   await page.getByRole("radio", { name: /as the (room|round) asked/ }).check();
   await page.getByRole("button", { name: "Lock it in" }).click();
 }
+
+/** From now on the page itself notes when its screen first turns yellow (GO), and when the cards first flip.
+ *  Timed from out here, a busy computer would add delays of its own. */
+export const noteMoments = (page: Page) => page.addInitScript(() => {
+  const at: Record<string, number> = (window as any).at = {};
+  new MutationObserver(() => {
+    for (const [what, shown] of [["go", ".scene.now"], ["flip", ".cards.turned"]] as const) {
+      if (document.querySelector(shown)) at[what] ??= performance.timeOrigin + performance.now();
+    }
+  }).observe(document, { childList: true, subtree: true, attributeFilter: ["class"] });
+});
+
+/** When it happened on this page. Waits for it, and doesn't look at the page's own clock. */
+export const moment = async (page: Page, what: "go" | "flip"): Promise<number> =>
+  (await page.waitForFunction((key) => (window as any).at[key], what, { timeout: 10_000 })).jsonValue();
 
 /** Nothing is pushed out sideways. With SHOTS set, also saves what it looks like. */
 export async function look(page: Page, name: string) {

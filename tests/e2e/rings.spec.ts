@@ -1,16 +1,17 @@
 // Two devices whose own clocks disagree by 7 minutes still do everything at the same moment.
 // Also here because it needs the same rooms: 12 people on a narrow phone.
-import { type Browser, devices, expect, type Page, test } from "@playwright/test";
-import { needsBackend } from "./play";
+import { type Browser, devices, expect, type Page } from "@playwright/test";
+import { moment, needsBackend, noteMoments, test } from "./play";
 
 needsBackend();
 
 const AHEAD_MS = 7 * 60_000;
 const BEAT_MS = 10_000;
 
-/** A page on a device of its own, whose clock is `ahead`. It notes when its screen turns yellow. */
+/** A page on a device of its own, whose clock is `ahead`. */
 async function device(browser: Browser, ahead: number): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
+  await noteMoments(page);
   await page.addInitScript((ms) => {
     const Right = Date;
     // Only the clock on the wall is wrong. Timers and performance.now() count as they always do.
@@ -20,9 +21,6 @@ async function device(browser: Browser, ahead: number): Promise<Page> {
       }
       static override now = () => Right.now() + ms;
     } as DateConstructor;
-    new MutationObserver(() => {
-      if (document.querySelector(".scene.now")) (window as any).yellowAt ??= performance.timeOrigin + performance.now();
-    }).observe(document, { childList: true, subtree: true });
   }, ahead);
   return page;
 }
@@ -71,10 +69,7 @@ test("both leave the countdown at the same moment", async ({ browser }) => {
   await joinRoom(guest, await makeRoom(host), "Name two");
   await host.getByRole("button", { name: "Start the countdown" }).click();
   const started = Date.now();
-  const yellow = await Promise.all([host, guest].map(async (page) => {
-    await page.getByText("GO", { exact: true }).waitFor();
-    return page.evaluate(() => (window as any).yellowAt as number);
-  }));
+  const yellow = await Promise.all([host, guest].map((page) => moment(page, "go")));
   expect(Math.abs(yellow[0]! - yellow[1]!), "ms between the two screens").toBeLessThan(100);
   // Five seconds after the server heard Start, with time for a slow computer.
   expect(yellow[0]! - started, "ms after Start").toBeGreaterThan(4_000);

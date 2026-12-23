@@ -1,8 +1,8 @@
 // Every screen at laptop and phone size: no serious axe problem (which includes text contrast of
 // 4.5 to 1), no sideways scrolling, and a whole round by keyboard alone.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { join, look, needsBackend, openRoom, people, typePrice } from "./play";
+import { expect, type Page } from "@playwright/test";
+import { join, look, needsBackend, openRoom, people, test, typePrice } from "./play";
 
 async function check(page: Page, name: string) {
   await look(page, `a11y-${name}`);

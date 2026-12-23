@@ -1,7 +1,7 @@
 // One person with two devices, from /solo to the reveal, against a running backend. The hotel is made
 // up and its page is never opened. The prices are typed by the test.
-import { expect, test, type Page } from "@playwright/test";
-import { join, look, needsBackend, people, typePrice } from "./play";
+import { expect, type Page } from "@playwright/test";
+import { join, look, needsBackend, people, test, typePrice } from "./play";
 
 /** What a phone's camera would read off the screen, or null in a Chrome that can't read QR codes. */
 const scan = (page: Page) => page.evaluate(async () => {

@@ -1,7 +1,7 @@
 // One answer from the server is lost to an error in the middle of a round, as happens when a server is
 // overloaded. The round goes on.
-import { expect, test } from "@playwright/test";
-import { join, needsBackend, openRoom, people, typePrice } from "./play";
+import { expect } from "@playwright/test";
+import { join, needsBackend, openRoom, people, test, typePrice } from "./play";
 
 needsBackend();
 
