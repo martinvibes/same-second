@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const LIMIT = 2_000_000;
-const NOT_A_PICTURE = "That isn't a picture. Send a screenshot.";
-const CANT_OPEN = "Your browser can't open this photo. Take a screenshot instead.";
+const NOT_A_PICTURE = "That isn’t a picture. Send a screenshot.";
+const CANT_OPEN = "Your browser can’t open this photo. Take a screenshot instead.";
+const UNREADABLE = "We couldn’t open that file. Save the screenshot to this device and try again.";
 const TOO_BIG = "That picture is too big.";
 
 type Source =
@@ -242,3 +243,35 @@ for (const [name, source, problem] of [
     expect(await shrink(page, { ...source, bytes: [...source.bytes] })).toEqual({ problem });
   });
 }
+
+test("a file that can't be read at all gets a sentence, not a browser error", async ({ page }) => {
+  const problem = await page.evaluate(async () => {
+    const path = "/src/lib/image.ts";
+    const { shrinkImage, ImageProblem } = await import(path) as typeof import("../../src/lib/image");
+    // What a moved file, or a cloud photo that isn't on the phone, does.
+    Blob.prototype.arrayBuffer = () => Promise.reject(new DOMException("gone", "NotReadableError"));
+    try {
+      await shrinkImage(new File(["x"], "shot.png"));
+    } catch (error) {
+      return error instanceof ImageProblem ? error.message : `unexpected: ${error}`;
+    }
+  });
+  expect(problem).toBe(UNREADABLE);
+});
+
+test("a browser that doesn't know the orientation option still gets the picture", async ({ page }) => {
+  const size = await page.evaluate(async () => {
+    const path = "/src/lib/image.ts";
+    const { shrinkImage } = await import(path) as typeof import("../../src/lib/image");
+    const source = Object.assign(document.createElement("canvas"), { width: 30, height: 40 });
+    source.getContext("2d")!.fillRect(0, 0, 10, 10);
+    const png = await new Promise<Blob>(done => source.toBlob(b => done(b!)));
+    const decode = window.createImageBitmap;
+    window.createImageBitmap = ((file: Blob, options?: ImageBitmapOptions) =>
+      options ? Promise.reject(new TypeError("unknown enum value")) : decode(file)) as typeof decode;
+    const out = await shrinkImage(new File([png], "shot.png"));
+    const picture = await decode(out);
+    return [picture.width, picture.height];
+  });
+  expect(size).toEqual([30, 40]);
+});

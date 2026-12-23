@@ -9,8 +9,9 @@ const MAX_SIDE = 16_000; // browsers refuse much bigger canvases
 const QUALITIES = [0.85, 0.75, 0.65, 0.55];
 const SHRINK = 0.85; // of each side, once quality can't go lower
 
-const NOT_A_PICTURE = "That isn't a picture. Send a screenshot.";
-const CANT_OPEN = "Your browser can't open this photo. Take a screenshot instead.";
+const NOT_A_PICTURE = "That isn’t a picture. Send a screenshot.";
+const CANT_OPEN = "Your browser can’t open this photo. Take a screenshot instead.";
+const UNREADABLE = "We couldn’t open that file. Save the screenshot to this device and try again.";
 
 export class ImageProblem extends Error {}
 
@@ -19,8 +20,7 @@ export async function shrinkImage(file: File): Promise<Blob> {
   if (!file.size) throw new ImageProblem(NOT_A_PICTURE);
   let bitmap: ImageBitmap;
   try {
-    // "from-image" turns it the way the camera said to.
-    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    bitmap = await decode(file);
   } catch {
     throw new ImageProblem(await looksLikePicture(file) ? CANT_OPEN : NOT_A_PICTURE);
   }
@@ -36,6 +36,16 @@ export async function shrinkImage(file: File): Promise<Blob> {
   } finally {
     bitmap.close();
     canvas.width = canvas.height = 0; // Safari keeps a canvas's memory until it's emptied
+  }
+}
+
+// "from-image" turns it the way the camera said to. A browser that doesn't know the word throws a TypeError.
+async function decode(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return createImageBitmap(file);
   }
 }
 
@@ -62,6 +72,8 @@ function draw(canvas: HTMLCanvasElement, bitmap: ImageBitmap, scale: number, qua
 
 // By its first bytes, not its name: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC or AVIF.
 async function looksLikePicture(file: File): Promise<boolean> {
-  const start = String.fromCharCode(...new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  // Reading fails when the file has moved, or is a cloud photo that isn't on the device.
+  const head = await file.slice(0, 12).arrayBuffer().catch(() => { throw new ImageProblem(UNREADABLE); });
+  const start = String.fromCharCode(...new Uint8Array(head));
   return /^(\xff\xd8\xff|\x89PNG|GIF8|RIFF....WEBP|BM|II\*\0|MM\0\*|....ftyp(hei[cxms]|hev[cx]|mif1|msf1|avi[fs]))/s.test(start);
 }
