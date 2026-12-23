@@ -6,8 +6,8 @@ import crons from "../../convex/crons";
 import { rateLimiter } from "../../convex/limits";
 import { presence } from "../../convex/players";
 import {
-  at, begin, checked, confirm, fakeClock, fileExists, GO, image, key, room, rows, sent, START, started, typed,
-  view, type T,
+  at, begin, checked, confirm, fakeClock, fileExists, GO, image, key, room, rounds, rows, screen, sent, start,
+  START, started, typed, view, type T,
 } from "./game";
 import { initTest } from "./setup";
 
@@ -113,6 +113,63 @@ describe("pictures and what was read from them", () => {
     expect(await fileExists(t, mine[1]!.storageId)).toBe(false);
     expect(await kept(t)).toEqual([NOTHING, NOTHING]);
   });
+});
+
+// /privacy says what stays with the room once the picture and its reading are gone. This is that list.
+test("after the wipe, a row keeps the confirmed price and a few words from the screen", async () => {
+  const { t, code } = await started(2);
+  await at(t, 1000);
+  const raw = screen("₦9,800", {
+    offers: [{ option: "UberXL", priceText: "₦9,800" }], labels: ["Busy time"], clock: "11:00", taxes: "incl. taxes",
+  });
+  const first = await checked(t, code, 1, raw);
+  expect(await confirm(t, 1, first.entryId, { offerIndex: 0 })).toEqual({ ok: true });
+  await typed(t, code, 2);
+  await pass(t, 2 * HOUR);
+
+  const [row] = await rows(t);
+  expect(Object.keys(row!).sort()).toEqual(["_creationTime", "_id", "aiDown", "attempt", "confirmBy", "entry",
+    "pickedAt", "playerId", "roundId", "status"]);
+  expect(Object.keys(row!.entry!).sort()).toEqual(["amountMinor", "clock", "currency", "device", "isRange", "labels",
+    "mismatchDetail", "nickname", "playerId", "seen", "taxes", "typed", "tzOffsetMin"]);
+  // Words off the screen: the notes beside the price, its clock, and what didn't match.
+  expect(row!.entry).toMatchObject({ labels: ["Busy time"], clock: "11:00" });
+  expect(row!.entry!.mismatchDetail.option).toBe("UberXL, but the round is for UberX");
+  const [round] = await rounds(t);
+  expect(round!.verdict!.excluded.map(e => e.detail)).toContain("UberXL, but the round is for UberX");
+});
+
+describe("more rounds than one sweep takes", () => {
+  test("are all wiped, a full batch of full rounds staying inside a mutation's limits", { timeout: 60_000 }, async () => {
+    const { t } = await room(12, { transactionLimits: true });
+    const { roomId, playerIds } = await t.run(async ctx => ({
+      roomId: (await ctx.db.query("rooms").first())!._id,
+      playerIds: (await ctx.db.query("players").collect()).map(p => p._id),
+    }));
+    for (let number = 1; number <= 45; number++) {
+      await t.run(async ctx => {
+        const roundId = await ctx.db.insert("rounds",
+          { roomId, number, state: "revealed", playerIds, goAt: START, captureEndsAt: START, revealAt: START });
+        for (const playerId of playerIds) {
+          const storageId = await ctx.storage.store(new Blob(["x"]));
+          await ctx.db.insert("entries", { roundId, playerId, attempt: 1, status: "out", storageId });
+        }
+      });
+    }
+    vi.setSystemTime(START + 2 * HOUR);
+    await pictures(t);
+    expect((await count(t)).files).toBe(5 * 12);
+    await drain(t);
+    expect((await count(t)).files).toBe(0);
+    expect((await rounds(t)).every(r => r.wiped)).toBe(true);
+  });
+});
+
+test("a room that has closed starts no new round", async () => {
+  const { t, code } = await room(2);
+  vi.setSystemTime(START + DAY);
+  expect(await start(t, code)).toEqual({ problem: "This room has closed. Open a new one." });
+  expect(await rounds(t)).toEqual([]);
 });
 
 describe("uploads nobody claimed", () => {
@@ -251,8 +308,10 @@ test("counts kept against a network address are deleted after 25 hours", async (
 });
 
 test("every sweep runs every 10 minutes", () => {
-  const jobs = Object.values(crons.crons).map(j => [j.name, j.schedule]);
-  expect(jobs.map(([, schedule]) => schedule)).toEqual(Array(4).fill({ type: "interval", minutes: 10 }));
+  const jobs = Object.values(crons.crons).map(j => [j.name, j.schedule] as const).sort(([a], [b]) => a.localeCompare(b));
+  const every = { type: "interval", minutes: 10 };
+  expect(jobs).toEqual(
+    ["cleanup:pictures", "cleanup:uploads", "expiry:limits", "expiry:rooms"].map(name => [name, every]));
 });
 
 test("nothing typed or read off a screen is ever handed to a scheduled function", async () => {
@@ -270,6 +329,6 @@ test("nothing typed or read off a screen is ever handed to a scheduled function"
   expect(scheduled.some(s => s.name.startsWith("cleanup"))).toBe(true);
   expect(queued).toHaveBeenCalled();
   for (const one of args as Record<string, unknown>[]) {
-    for (const name of Object.keys(one)) expect(["roundId", "entryId", "attempt", "at", "after"]).toContain(name);
+    for (const name of Object.keys(one)) expect(["roundId", "entryId", "attempt", "at", "after", "cursor"]).toContain(name);
   }
 });

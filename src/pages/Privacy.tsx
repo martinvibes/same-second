@@ -27,9 +27,13 @@ export function Privacy() {
             <h2>Who sees it</h2>
             <p>Nobody else in your room ever sees your screenshot.</p>
             <p>
-              The others see your nickname, your device, and whether you’re there and have sent a price. Only once everyone
-              is in or out of time do they see your price and currency, what your screen said about taxes, time and offers,
-              and whether you typed it.
+              Everyone in the room sees what the host typed as the thing to look up, pickup and drop-off included. They
+              see your nickname, your device, and whether you’re there and have sent a price.
+            </p>
+            <p>
+              Only once everyone is in or out of time do they see your price and currency, what your screen said about
+              taxes, time and offers, and whether you typed it. When a screen doesn’t match, everyone sees what
+              differed, in the words on your screen. If someone is left out, everyone sees why.
             </p>
           </section>
 
@@ -43,16 +47,20 @@ export function Privacy() {
 
           <section>
             <h2>When it goes</h2>
-            <p>Your screenshot, and the text read from it, are deleted 1 hour after the round.</p>
-            <p>The room, with its names and prices, is deleted about 24 hours after the room was opened.</p>
+            <p>Your screenshot, and the full reading of it, are deleted 1 hour after the round.</p>
+            <p>
+              The price you confirmed, the notes shown beside it, and a few words from your screen, such as its clock or
+              what didn’t match, stay with the room. They and the names go when it does, about 24 hours after it was
+              opened.
+            </p>
             <p>To stop abuse we count tries against a scrambled form of your network address, for up to about 25 hours.</p>
           </section>
 
           <section>
             <h2>In your browser</h2>
             <p>
-              A random key, so you keep your seat, and your nickname for next time. We set no cookies, and there are no ads
-              or trackers.
+              A random key, so you keep your seat, your nickname for next time and, if you turn sound on, that you did.
+              We set no cookies, and there are no ads or trackers.
             </p>
           </section>
         </div>

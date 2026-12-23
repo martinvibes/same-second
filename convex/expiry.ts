@@ -1,8 +1,9 @@
 // Rooms go 24 hours after they were opened, and rate-limit counts after 25.
+import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { deletePicture } from "./cleanup";
+import { deletePicture } from "./files";
 import { LIMIT_LIFE_MS } from "./limits";
 import { presence } from "./players";
 
@@ -11,7 +12,7 @@ const BUDGET = 500; // rows deleted in one run, to stay well inside a mutation's
 const PRESENT = 200; // someone's presence rows: a session and its token for each open tab
 
 // What's left of the budget. The room itself goes last, so a run that stops half way is picked up again.
-async function removeRoom(ctx: MutationCtx, { _id: roomId }: Doc<"rooms">, left: number): Promise<number> {
+async function removeRoom(ctx: MutationCtx, roomId: Id<"rooms">, left: number): Promise<number> {
   const rounds = await ctx.db.query("rounds").withIndex("by_room", q => q.eq("roomId", roomId)).collect();
   for (const round of rounds) {
     if (left <= 0) return 0;
@@ -44,17 +45,30 @@ async function removeRoom(ctx: MutationCtx, { _id: roomId }: Doc<"rooms">, left:
   return left - 1;
 }
 
+export const room = internalMutation({
+  args: { roomId: v.id("rooms"), left: v.number() },
+  handler: (ctx, { roomId, left }) => removeRoom(ctx, roomId, left),
+});
+
+// Each room is deleted in a transaction of its own, so one that fails is left whole and the rest go.
 export const rooms = internalMutation({
-  args: {},
-  handler: async ctx => {
-    const expired = await ctx.db.query("rooms")
-      .withIndex("by_expiry", q => q.lte("expiresAt", Date.now())).take(ROOMS);
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const { page, isDone, continueCursor } = await ctx.db.query("rooms")
+      .withIndex("by_expiry", q => q.lte("expiresAt", Date.now()))
+      .paginate({ cursor: cursor ?? null, numItems: ROOMS });
     let left = BUDGET;
-    for (const room of expired) {
-      left = await removeRoom(ctx, room, left);
+    for (const { _id: roomId } of page) {
+      try {
+        left = await ctx.runMutation(internal.expiry.room, { roomId, left });
+      } catch {
+        console.error("Couldn't delete a room", roomId); // nothing else: an error's text can quote a screen
+      }
       if (left <= 0) break;
     }
-    if (left <= 0 || expired.length === ROOMS) await ctx.scheduler.runAfter(0, internal.expiry.rooms, {});
+    // Out of budget: the same page again, without what has gone. Otherwise on to the next one.
+    if (left <= 0) await ctx.scheduler.runAfter(0, internal.expiry.rooms, { cursor });
+    else if (!isDone) await ctx.scheduler.runAfter(0, internal.expiry.rooms, { cursor: continueCursor });
   },
 });
 

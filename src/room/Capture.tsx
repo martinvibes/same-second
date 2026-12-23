@@ -48,7 +48,11 @@ export function Capture({ round, players, sending, problem, onChoose, onType }: 
             {deviceKind() === "laptop"
               ? "Take a screenshot of the price, then choose it, paste it or drop it here."
               : "Take a screenshot of the price, then send it here."}{" "}
-            {MODEL_COMPANY}’s AI, through Convex, copies the price from it. We delete it an hour after the round.
+            {MODEL_COMPANY}’s AI, through Convex, copies the price from it. We delete it an hour after the round.{" "}
+            {/* A new tab, so the round stays where it is. */}
+            <a href="/privacy" target="_blank">
+              Privacy<span className="unseen"> (opens in a new tab)</span>
+            </a>
           </p>
           <button type="button" className="quiet" onClick={onType}>
             Type the price instead

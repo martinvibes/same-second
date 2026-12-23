@@ -2,18 +2,13 @@
 // the second; the sweeps here catch a run that was missed, and uploads nobody claimed.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { CAPTURE_MS, HARD_STOP_MS, PICTURE_LIFE_MS, UNCLAIMED_MS } from "./limits";
-import { settle } from "./settle";
+import { deletePicture } from "./files";
 
 const ROUNDS = 40; // of at most 12 entries each
 const FILES = 100;
-
-// Deleting a file that's already gone throws.
-export async function deletePicture(ctx: MutationCtx, id: Id<"_storage"> | undefined): Promise<void> {
-  if (id && await ctx.db.system.get("_storage", id)) await ctx.storage.delete(id);
-}
 
 async function wipeRound(ctx: MutationCtx, roundId: Id<"rounds">) {
   const rows = await ctx.db.query("entries").withIndex("by_round_player", q => q.eq("roundId", roundId)).collect();
@@ -29,28 +24,39 @@ async function wipeRound(ctx: MutationCtx, roundId: Id<"rounds">) {
 export const wipe = internalMutation({
   args: { roundId: v.id("rounds") },
   handler: async (ctx, { roundId }) => {
-    const round: Doc<"rounds"> | null = await ctx.db.get("rounds", roundId);
-    if (round?.state === "revealed") await wipeRound(ctx, roundId);
+    if ((await ctx.db.get("rounds", roundId))?.state === "revealed") await wipeRound(ctx, roundId);
   },
 });
 
+/** For the sweep, which has checked the hour itself: the pictures go whatever state the round is in. */
+export const wipeOverdue = internalMutation({
+  args: { roundId: v.id("rounds") },
+  handler: (ctx, { roundId }) => wipeRound(ctx, roundId),
+});
+
+// Each round is handled in a transaction of its own, so one that fails is rolled back alone. The
+// cursor carries the sweep past it. Only ids are logged: an error's text can quote a screen.
 export const pictures = internalMutation({
-  args: {},
-  handler: async ctx => {
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
     const now = Date.now();
     // A round can be revealed before capture closes, so this looks a little further than the hour.
-    const due = await ctx.db.query("rounds").withIndex("by_wiped", q =>
-      q.eq("wiped", undefined).lte("captureEndsAt", now - PICTURE_LIFE_MS + CAPTURE_MS)).take(ROUNDS);
-    let wiped = 0;
-    for (const round of due) {
+    const { page, isDone, continueCursor } = await ctx.db.query("rounds").withIndex("by_wiped", q =>
+      q.eq("wiped", undefined).lte("captureEndsAt", now - PICTURE_LIFE_MS + CAPTURE_MS))
+      .paginate({ cursor: cursor ?? null, numItems: ROUNDS });
+    for (const round of page) {
       // Never revealed, because a scheduled run failed: it ended at the hard stop.
       const ended = round.revealAt ?? round.captureEndsAt + HARD_STOP_MS;
       if (ended + PICTURE_LIFE_MS > now) continue;
-      if (round.state === "running") await settle(ctx, round._id, now);
-      await wipeRound(ctx, round._id);
-      wiped++;
+      const roundId = round._id;
+      if (round.state === "running") {
+        await ctx.runMutation(internal.settle.run, { roundId, at: now })
+          .catch(() => console.error("Couldn't settle a round", roundId));
+      }
+      await ctx.runMutation(internal.cleanup.wipeOverdue, { roundId })
+        .catch(() => console.error("Couldn't wipe a round", roundId));
     }
-    if (due.length === ROUNDS && wiped) await ctx.scheduler.runAfter(0, internal.cleanup.pictures, {});
+    if (!isDone) await ctx.scheduler.runAfter(0, internal.cleanup.pictures, { cursor: continueCursor });
   },
 });
 

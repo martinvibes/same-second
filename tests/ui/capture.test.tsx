@@ -75,6 +75,32 @@ const nothingYet = playing(["waiting", "waiting"]);
 const sent = playing(["sending", "waiting"], { status: "sending" });
 const check = (attempt = 1) => playing(["sent", "waiting"], { status: "check", attempt });
 
+// What /privacy says about hidden data and where to read it rests on these.
+describe("what leaves the device", () => {
+  test.each(["chosen", "pasted", "dropped"])("a %s picture is sent only as shrinkImage made it", async (how) => {
+    const made = new Blob(["only pixels"], { type: "image/jpeg" });
+    vi.mocked(shrinkImage).mockResolvedValue(made);
+    await open(nothingYet);
+    const data = { files: [file()], types: ["Files"] };
+    if (how === "chosen") await choose();
+    else {
+      const event = how === "pasted" ? createEvent.paste(window) : createEvent.drop(window);
+      Object.defineProperty(event, how === "pasted" ? "clipboardData" : "dataTransfer", { value: data });
+      fireEvent(window, event);
+      await settle();
+    }
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls[0]![1]!.body).toBe(made);
+  });
+
+  test("the privacy page is one press away, without losing the round", async () => {
+    await open(nothingYet);
+    const link = screen.getByRole("link", { name: /Privacy/ });
+    expect(link.getAttribute("href")).toBe("/privacy");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+});
+
 describe("the 90 seconds", () => {
   test("shows GO for 3 seconds, then what's left, and closes on time", async () => {
     await open(playing(["waiting", "locked"]), GO);
