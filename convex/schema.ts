@@ -29,7 +29,7 @@ export default defineSchema({
     hostSince: v.number(), // a new host gets the same grace as the first
     isSample: v.boolean(),
     expiresAt: v.number(),
-  }).index("by_code", ["code", "expiresAt"]),
+  }).index("by_code", ["code", "expiresAt"]).index("by_expiry", ["expiresAt"]),
 
   players: defineTable({
     roomId: v.id("rooms"),
@@ -51,7 +51,8 @@ export default defineSchema({
     captureEndsAt: v.number(),
     revealAt: v.optional(v.number()),
     verdict: v.optional(verdict),
-  }).index("by_room", ["roomId", "number"]),
+    wiped: v.optional(v.boolean()), // its pictures, and what was read from them, are deleted
+  }).index("by_room", ["roomId", "number"]).index("by_wiped", ["wiped", "captureEndsAt"]),
 
   entries: defineTable({
     roundId: v.id("rounds"),

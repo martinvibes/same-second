@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p convex && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:live": "node tests/live/round.ts",
-    "e2e": "playwright test --pass-with-no-tests",
+    "e2e": "playwright test",
     "deploy": "static-hosting deploy",
     "proof": "node scripts/proof-cr.ts"
   },
@@ -36,6 +36,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@edge-runtime/vm": "5.0.0",
     "@playwright/test": "1.66.1",
     "@testing-library/dom": "10.4.2",

@@ -5,9 +5,9 @@ import { draft, type Edits, type Question } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
-import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
+import { Currency, LockIn, needsCurrency, PriceBox, TimeLeft } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
-import { questionWords } from "./words";
+import { optionName, questionWords } from "./words";
 import "./room.css";
 import "./reveal.css";
 
@@ -54,13 +54,23 @@ function Check({ target, mine, onConfirm, onSendAnother }: Props) {
     );
   }
 
-  // With several prices on the screen, only they know which one is theirs.
-  const severalPrices = draft(target, raw).offerIndex === null;
+  // Unless one price is clearly for what the room asked, only they know which is theirs.
+  const theyPick = draft(target, raw).offerIndex === null;
   return (
     <div className="reading">
-      <h1>{severalPrices ? "Which price is yours?" : "Is this your price?"}</h1>
-      {severalPrices && <Offers offers={raw.offers} picked={picked} onPick={setPicked} />}
-      {severalPrices && picked === undefined ? another : (
+      <h1>{theyPick ? "Which price is yours?" : "Is this your price?"}</h1>
+      {theyPick && (
+        <>
+          <p className="lead">The {target.kind === "ride" ? "room" : "round"} asked for {optionName(target)}.</p>
+          <Offers offers={raw.offers} picked={picked} onPick={setPicked} />
+        </>
+      )}
+      {theyPick && picked === undefined ? (
+        <>
+          <div className="also">{another}</div>
+          {confirmBy && <TimeLeft until={confirmBy} />}
+        </>
+      ) : (
         <Confirm key={picked} target={target} raw={raw} picked={picked} confirmBy={confirmBy} onConfirm={onConfirm}>
           {another}
         </Confirm>
@@ -99,12 +109,12 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
 
   const text = typed ?? read.priceText ?? "";
   const unreadable = parsePrice(read.priceText ?? "") === null;
-  const open = needsCurrency(text);
+  const vague = needsCurrency(text);
   // "Is it in US dollars?" is about the sign on the screen. For any other sign, they choose from the list.
-  const asksSign = open && parsePrice(text)?.currency === read.currency;
+  const asksSign = vague && parsePrice(text)?.currency === read.currency;
   const questions = read.questions.filter(q => q.field !== "currency" || asksSign);
   const signAsked = questions.some(q => q.field === "currency");
-  const picksCurrency = open && (!signAsked || answers.currency === false);
+  const picksCurrency = vague && (!signAsked || answers.currency === false);
 
   function send(event: FormEvent) {
     event.preventDefault();

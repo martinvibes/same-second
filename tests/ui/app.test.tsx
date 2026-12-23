@@ -3,6 +3,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import proof from "../../src/data/proof.json";
 
+// A copy with no server, whatever this machine's own settings say.
+vi.mock("../../src/lib/convex", () => ({ convex: null }));
+
 function openAt(path: string) {
   window.history.pushState({}, "", path);
   render(<App />);
@@ -130,7 +133,7 @@ describe("joining with a code", () => {
 });
 
 describe("parts that aren't built yet", () => {
-  test.each(["/rounds", "/privacy"])("%s says so and links home", (path) => {
+  test.each(["/rounds"])("%s says so and links home", (path) => {
     openAt(path);
 
     screen.getByRole("heading", { name: "This part isn’t ready yet." });

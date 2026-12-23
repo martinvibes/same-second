@@ -3,6 +3,7 @@ import { formatPrice } from "../../shared/money";
 import type { Question } from "../../shared/match";
 import { mentions, writeDate } from "../../shared/screenText";
 import type { Entry, Field, Target, Verdict } from "../../shared/types";
+import { curly } from "../lib/curly";
 
 export type Price = Pick<
   Entry, "playerId" | "nickname" | "device" | "amountMinor" | "isRange" | "currency" | "typed" | "labels"
@@ -11,9 +12,6 @@ export type Result = { verdict: Verdict; prices: Price[] };
 
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const or = new Intl.ListFormat("en-GB", { type: "disjunction" });
-
-/** The server writes its sentences with straight apostrophes. */
-export const curly = (text: string) => text.replaceAll("'", "’");
 
 /** "Uber Comfort", but not "Uber UberX". A room needs no app's name. */
 export const optionName = ({ kind, option, appName }: Target) =>
@@ -181,7 +179,7 @@ export function shareText(target: Target, { verdict, prices }: Result, goAt: num
 // Questions about someone's own screen
 
 export function questionWords({ field, asked, onScreen }: Question, target: Target): { ask: string; compare: string[] } {
-  const read = (text: string) => text.replace(" → ", " to ");
+  const read = (text: string) => text.replace(" → ", " to ").replace("not shown", "(not shown)");
   const wanted = `Asked for: ${read(asked)}`;
   const screen = onScreen ? `Your screen: ${read(onScreen)}` : "Your screen doesn’t show it.";
   switch (field) {

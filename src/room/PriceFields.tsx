@@ -2,7 +2,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { parsePrice } from "../../shared/money";
 import { useSecondsLeft } from "../lib/when";
-import { curly } from "./words";
 
 /** Whether this is a price whose currency only the person can know, like "$9" or "9800". */
 export const needsCurrency = (text: string) => parsePrice(text)?.certain === false;
@@ -57,7 +56,7 @@ export function LockIn({ busy, problem, confirmBy, children }: End) {
   return (
     <>
       <button type="submit" className="button wide" disabled={busy}>Lock it in</button>
-      {problem && <p className="said" role="alert">{curly(problem)}</p>}
+      {problem && <p className="refused" role="alert">{problem}</p>}
       <div className="also">{children}</div>
       {confirmBy && <TimeLeft until={confirmBy} />}
     </>
@@ -66,7 +65,8 @@ export function LockIn({ busy, problem, confirmBy, children }: End) {
 
 const LAST = 20;
 
-function TimeLeft({ until }: { until: number }) {
+/** Says nothing until the last seconds. */
+export function TimeLeft({ until }: { until: number }) {
   const seconds = useSecondsLeft(until);
   return (
     <p className="time-left" aria-live="polite">

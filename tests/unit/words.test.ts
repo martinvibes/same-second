@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { buildEntry, draft } from "../../shared/match";
 import type { Absent, Entry, RawReading, Reason, Target } from "../../shared/types";
 import {
-  aside, asked, checks, curly, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
+  aside, asked, checks, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
   splitWords, waitingFor,
 } from "../../src/room/words";
 import { GO, gone, hotel, price, resultOf, ride } from "../madeUp";
@@ -251,7 +251,6 @@ test("who runs it again", () => {
   expect(waitingFor(undefined)).toBe("Waiting for the host to run it again.");
 });
 
-test("curly", () => expect(curly("That doesn't look like a price.")).toBe("That doesn’t look like a price."));
 
 describe("questions", () => {
   const raw: RawReading = {
@@ -262,7 +261,7 @@ describe("questions", () => {
 
   test("a ride", () => expect(words(ride)).toEqual([
     { ask: "Is this Uber?", compare: ["Your screen doesn’t show it."] },
-    { ask: "Is it the same trip?", compare: ["Asked for: Lekki Phase 1 to Airport", "Your screen: Lekki to not shown"] },
+    { ask: "Is it the same trip?", compare: ["Asked for: Lekki Phase 1 to Airport", "Your screen: Lekki to (not shown)"] },
     { ask: "Is this UberX?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it in US dollars?", compare: ["Other currencies use that sign too."] },
   ]));
@@ -270,7 +269,7 @@ describe("questions", () => {
     { ask: "Is this Booking.com?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it the same hotel?", compare: ["Asked for: Sea View", "Your screen: Sea View Lodge"] },
     { ask: "Are the dates the same?",
-      compare: ["Asked for: 28 Dec 2026 to 30 Dec 2026", "Your screen: 28 Dec to not shown"] },
+      compare: ["Asked for: 28 Dec 2026 to 30 Dec 2026", "Your screen: 28 Dec to (not shown)"] },
     { ask: "Is it for 2 guests?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it the same room?", compare: ["Asked for: Double Room", "Your screen doesn’t show it."] },
     { ask: "Is it in US dollars?", compare: ["Other currencies use that sign too."] },
