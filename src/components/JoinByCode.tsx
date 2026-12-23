@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
-export function JoinByCode() {
-  const [open, setOpen] = useState(false);
+// `open` where this is what the page is for. Otherwise a press opens it, and the cursor follows.
+export function JoinByCode({ open: atOnce = false }: { open?: boolean }) {
+  const [open, setOpen] = useState(atOnce);
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState(false);
   const [, go] = useLocation();
@@ -10,8 +11,8 @@ export function JoinByCode() {
   const box = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) box.current?.focus();
-  }, [open]);
+    if (open && !atOnce) box.current?.focus();
+  }, [open, atOnce]);
 
   if (!open) {
     return (

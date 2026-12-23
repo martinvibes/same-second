@@ -1,4 +1,41 @@
 /* White is for reading and typing. Black means hold still. Yellow means now. */
+
+/* The bar at the top lies over each screen, so a screen's colour reaches the top edge. */
+.frame {
+  position: relative;
+}
+
+.frame > .top {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+}
+
+.frame.hold > .top {
+  color: var(--white);
+}
+
+.frame > .scene {
+  padding-top: 4.5rem;
+}
+
+/* One line over everything: the connection dropped, or a picture didn't go through */
+.line {
+  position: fixed;
+  z-index: 2;
+  inset: 0 0 auto;
+  padding: 0.625rem var(--edge);
+  background: var(--black);
+  color: var(--white);
+  font-size: var(--text-s);
+  text-align: center;
+}
+
+.hold .line {
+  background: var(--white);
+  color: var(--black);
+}
+
 .scene {
   display: flex;
   min-height: 100svh;
@@ -41,6 +78,31 @@
 .ask h1 {
   margin-bottom: 2rem;
   font-size: var(--head);
+}
+
+.problem {
+  margin-bottom: 1rem;
+  font-weight: 640;
+}
+
+.aside {
+  margin: -0.75rem 0 1.25rem;
+  color: var(--quiet);
+  font-size: var(--text-s);
+  text-align: left;
+}
+
+.fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
 }
 
 .pick {
@@ -94,6 +156,7 @@
 .field input,
 .field select {
   width: 100%;
+  min-width: 0;
   height: 3.5rem;
   padding: 0 1rem;
   border: 2px solid var(--line);

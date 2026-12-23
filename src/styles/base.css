@@ -91,6 +91,20 @@ a {
   outline-color: var(--black);
 }
 
+.button[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* Read out, not seen */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .quiet {
   min-height: 2.75rem;
   padding: 0 0.5rem;

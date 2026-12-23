@@ -1,12 +1,12 @@
 import { Link } from "wouter";
 
-export function Top() {
+export function Top({ code }: { code?: string }) {
   return (
     <header className="top">
       <Link href="/" className="name">
         Same Second
       </Link>
-      <Link href="/proof">Does it work?</Link>
+      {code ? <span>Room {code}</span> : <Link href="/proof">Does it work?</Link>}
     </header>
   );
 }

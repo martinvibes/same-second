@@ -18,10 +18,23 @@ export function useArrival() {
     if (last.current === path) return;
     last.current = path;
     if (!wentBack) window.scrollTo(0, 0);
-    const heading = document.querySelector("h1");
-    heading?.setAttribute("tabindex", "-1");
-    heading?.focus({ preventScroll: true });
+    focusHeading();
   }, [path]);
+}
+
+function focusHeading() {
+  const heading = document.querySelector("h1");
+  heading?.setAttribute("tabindex", "-1");
+  heading?.focus({ preventScroll: true });
+}
+
+// The same for a room, where the screen changes and the address doesn't. A screen that has put the
+// cursor in one of its own boxes keeps it there.
+export function useScreen(name: string) {
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    if (!document.querySelector("main")?.contains(document.activeElement)) focusHeading();
+  }, [name]);
 }
 
 export function useTitle(title?: string) {
