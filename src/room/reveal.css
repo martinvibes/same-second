@@ -1,0 +1,173 @@
+/* The reveal. Everything hangs from the top, so the cards don't move when the words arrive under them. */
+.scene-body.result {
+  justify-content: flex-start;
+  padding-top: max(1rem, (100svh - 48rem) / 2);
+}
+
+/* Always as tall as two lines, whichever words are in it. */
+.above {
+  display: flex;
+  min-height: calc(var(--text-l) * 2.7);
+  align-items: flex-end;
+}
+
+.above .asked {
+  display: -webkit-box;
+  overflow: hidden;
+  font-stretch: 100%;
+  font-weight: 400;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* the whole route is in the sheet below */
+}
+
+.verdict {
+  overflow-wrap: anywhere;
+}
+
+.verdict span {
+  display: block;
+  text-wrap: balance;
+}
+
+/* In more than one row, the raised card stays clear of the one above it. */
+.cards.four,
+.cards.many {
+  row-gap: 1rem;
+}
+
+.cards.turned:is(.four, .many) .card.lowest {
+  transform: rotateY(180deg) translateY(-0.625rem);
+}
+
+.reasons {
+  max-width: 32rem;
+  margin-top: 0.875rem;
+  padding: 0;
+  list-style: none;
+  text-wrap: balance;
+}
+
+.said {
+  margin-top: 1rem;
+  font-size: var(--text-s);
+}
+
+/* On its own line under the two buttons. */
+.next .said {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.stepper button[aria-disabled="true"] {
+  color: var(--line);
+  cursor: default;
+}
+
+.share-of + p {
+  margin-top: 0.5rem;
+}
+
+.past {
+  padding: 0;
+  list-style: none;
+}
+
+p + .past {
+  margin-top: 1rem;
+}
+
+/* Four cards on a phone are two and two, not three and one. */
+@media (max-width: 30rem) {
+  .cards.four {
+    max-width: 16rem;
+  }
+
+  .cards.four .card {
+    --wide: 6.75rem;
+  }
+}
+
+/* Checking a price, or typing one */
+.reading {
+  container-type: inline-size;
+}
+
+/* The longer the price, the smaller it's set, so that it stays on one line. */
+.read-price {
+  font-size: clamp(1.5rem, 150cqw / var(--letters), 5.5rem);
+  overflow-wrap: anywhere;
+}
+
+.lead {
+  margin: 0.5rem 0 1.5rem;
+}
+
+.pick.list {
+  grid-auto-flow: row;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.pick.list legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-weight: 640;
+}
+
+.pick.list label {
+  padding: 0.5rem 1rem;
+  place-items: center start;
+}
+
+.pick.offers {
+  margin-top: 1rem;
+}
+
+.pick.offers label {
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+}
+
+.pick.offers b {
+  font-variant-numeric: tabular-nums;
+}
+
+.questions p,
+.hint {
+  color: var(--quiet);
+  font-size: var(--text-s);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: -0.75rem 0 1.25rem;
+  text-align: left;
+}
+
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1rem;
+  margin-top: 0.75rem;
+}
+
+/* Its line is kept free, so nothing moves when the last seconds start. */
+.time-left {
+  min-height: 1.5em;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+/* For screen readers only. */
+.spoken {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

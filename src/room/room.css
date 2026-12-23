@@ -380,7 +380,7 @@
 }
 
 .card {
-  --wide: clamp(6.5rem, 27vw, 12.5rem);
+  --wide: clamp(6rem, 27vw, 12.5rem);
   position: relative;
   width: var(--wide);
   aspect-ratio: 5 / 8;
@@ -521,7 +521,7 @@
 }
 
 .share-of {
-  font-size: 2.75rem;
+  font-size: clamp(2rem, 10vw, 2.75rem);
   font-stretch: 108%;
   font-variant-numeric: tabular-nums;
   font-weight: 760;

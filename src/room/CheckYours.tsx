@@ -1,7 +1,15 @@
 import type { FunctionReturnType } from "convex/server";
+import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { api } from "../../convex/_generated/api";
-import type { Edits } from "../../shared/match";
-import type { Target } from "../../shared/types";
+import { draft, type Edits, type Question } from "../../shared/match";
+import { parsePrice } from "../../shared/money";
+import type { Field, RawReading, Target } from "../../shared/types";
+import { useAct } from "../lib/act";
+import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
+import { PriceForm } from "./TypePrice";
+import { questionWords } from "./words";
+import "./room.css";
+import "./reveal.css";
 
 type View = NonNullable<FunctionReturnType<typeof api.rooms.view>>;
 export type Mine = NonNullable<NonNullable<View["round"]>["mine"]>;
@@ -15,6 +23,147 @@ type Props = {
 };
 
 export function CheckYours(props: Props) {
-  void props;
-  return null;
+  const { mine, shot } = props;
+  return (
+    <main className="scene">
+      <div className="scene-body">
+        <div className="yours">
+          {/* A new screenshot is a new attempt, and nothing answered about the last one carries over. */}
+          <Check key={mine.attempt} {...props} />
+          {shot && <img className="shot" src={shot} alt="Your screenshot" />}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Check({ target, mine, onConfirm, onSendAnother }: Props) {
+  const [picked, setPicked] = useState<number>();
+  const { raw, confirmBy } = mine;
+  const another = onSendAnother && (
+    <button type="button" className="quiet" onClick={onSendAnother}>Send another screenshot</button>
+  );
+
+  if (!raw?.isPriceScreen || raw.offers.length === 0) {
+    return (
+      <div className="reading">
+        <h1>We couldn’t read that one.</h1>
+        <p className="lead">Type the price and it still counts.</p>
+        <PriceForm target={target} onSend={onConfirm} confirmBy={confirmBy}>{another}</PriceForm>
+      </div>
+    );
+  }
+
+  // With several prices on the screen, only they know which one is theirs.
+  const severalPrices = draft(target, raw).offerIndex === null;
+  return (
+    <div className="reading">
+      <h1>{severalPrices ? "Which price is yours?" : "Is this your price?"}</h1>
+      {severalPrices && <Offers offers={raw.offers} picked={picked} onPick={setPicked} />}
+      {severalPrices && picked === undefined ? another : (
+        <Confirm key={picked} target={target} raw={raw} picked={picked} confirmBy={confirmBy} onConfirm={onConfirm}>
+          {another}
+        </Confirm>
+      )}
+    </div>
+  );
+}
+
+type OffersProps = { offers: RawReading["offers"]; picked?: number; onPick: (index: number) => void };
+
+function Offers({ offers, picked, onPick }: OffersProps) {
+  return (
+    <fieldset className="pick list offers" aria-label="Prices on your screen">
+      {offers.map(({ option, priceText }, i) => (
+        <label key={i}>
+          <input type="radio" name="offer" checked={picked === i} onChange={() => onPick(i)} />
+          <span>{option?.trim() || "No name"}</span>
+          <b>{priceText?.trim() || "No price"}</b>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+type ConfirmProps = Pick<Props, "target" | "onConfirm"> & {
+  raw: RawReading; picked?: number; confirmBy: number | null; children: ReactNode;
+};
+
+/** One price: what was read, whatever the screen left open, and the button. */
+function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: ConfirmProps) {
+  const read = draft(target, raw, picked);
+  const [typed, setTyped] = useState<string | null>(null); // null until they change the price
+  const [answers, setAnswers] = useState<Partial<Record<Field, boolean>>>({});
+  const [currency, setCurrency] = useState("");
+  const { act, busy, problem } = useAct();
+
+  const text = typed ?? read.priceText ?? "";
+  const unreadable = parsePrice(read.priceText ?? "") === null;
+  const open = needsCurrency(text);
+  // "Is it in US dollars?" is about the sign on the screen. For any other sign, they choose from the list.
+  const asksSign = open && parsePrice(text)?.currency === read.currency;
+  const questions = read.questions.filter(q => q.field !== "currency" || asksSign);
+  const signAsked = questions.some(q => q.field === "currency");
+  const picksCurrency = open && (!signAsked || answers.currency === false);
+
+  function send(event: FormEvent) {
+    event.preventDefault();
+    const edits: Edits = { answers: Object.fromEntries(questions.map(q => [q.field, answers[q.field]])) };
+    if (picked !== undefined) edits.offerIndex = picked;
+    if (typed !== null) edits.priceText = typed;
+    if (picksCurrency && currency) edits.currency = currency;
+    void act(() => onConfirm(edits));
+  }
+
+  return (
+    <form onSubmit={send} noValidate>
+      {typed !== null || unreadable ? (
+        <PriceBox value={text} onChange={setTyped} focused={!unreadable}
+          note="If you change it, everyone sees “typed by hand” beside your price." />
+      ) : (
+        // In the list of prices, the one they picked is already on show.
+        picked === undefined && (
+          <p className="read-price" style={{ "--letters": text.length } as CSSProperties}>{text}</p>
+        )
+      )}
+      {questions.length > 0 && (
+        <ul className="questions">
+          {questions.map(question => (
+            <Ask key={question.field} target={target} question={question} answer={answers[question.field]}
+              onAnswer={yes => setAnswers({ ...answers, [question.field]: yes })} />
+          ))}
+        </ul>
+      )}
+      {picksCurrency && <Currency value={currency} onChange={setCurrency} />}
+      <LockIn busy={busy} problem={problem} confirmBy={confirmBy}>
+        {typed === null && !unreadable && (
+          <button type="button" className="quiet" onClick={() => setTyped(text)}>Change the price</button>
+        )}
+        {children}
+      </LockIn>
+    </form>
+  );
+}
+
+type AskProps = { target: Target; question: Question; answer?: boolean; onAnswer: (yes: boolean) => void };
+
+function Ask({ target, question, answer, onAnswer }: AskProps) {
+  const id = useId();
+  const { ask, compare } = questionWords(question, target);
+  return (
+    <li>
+      <div>
+        <b id={id}>{ask}</b>
+        <div id={`${id}-compare`}>{compare.map(line => <p key={line}>{line}</p>)}</div>
+      </div>
+      <fieldset className="pick" aria-labelledby={id} aria-describedby={`${id}-compare`}>
+        {[true, false].map(yes => (
+          <label key={String(yes)}>
+            <input type="radio" name={id} checked={answer === yes} onChange={() => onAnswer(yes)} />
+            {yes ? "Yes" : "No"}
+          </label>
+        ))}
+      </fieldset>
+    </li>
+  );
 }
