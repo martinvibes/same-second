@@ -9,7 +9,9 @@ import { MAX_PICTURE_BYTES } from "./limits";
 import { turnAway } from "./show";
 
 export const readers = new Workpool(components.workpool, { maxParallelism: 12 });
-// Two tries of at most 20 seconds each, so about 41 seconds: inside the hard stop.
+// At worst a try takes 29 seconds: 20 for the AI, and 3 each for claim, save and settle to wait and
+// try again. A picture can arrive 20 seconds after capture closes, so two tries and the pause between
+// (under 1) end by 79: just inside the hard stop at 80. One still queued then isn't started.
 export const TWICE = { maxAttempts: 2, initialBackoffMs: 500, base: 2 };
 
 export function problemWith({ size, contentType }: { size: number; contentType?: string }) {

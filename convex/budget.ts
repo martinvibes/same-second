@@ -2,7 +2,7 @@
 // $5. When it's over, the real cost takes that place, and comes out of its address's $1 too. A try
 // that dies keeps the $0.02 counted.
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { DAILY_SPEND_MICROS, HARD_STOP_MS, rateLimiter, RESERVED_MICROS, UNKNOWN_COST_USD } from "./limits";
 
@@ -72,6 +72,14 @@ export const settleCost = internalMutation({
     if (hold) await close(ctx, hold, costUsd);
   },
 });
+
+/** For when an entry's data goes: a lost job never ends, so nothing else would close its holds. */
+export async function closeEntryHolds(ctx: MutationCtx, entryId: Id<"entries">): Promise<void> {
+  // Every attempt's: their names all start with the entry's id and a space, and "!" comes next.
+  const holds = await ctx.db.query("holds")
+    .withIndex("by_job", q => q.gte("job", `${entryId} `).lt("job", `${entryId}!`)).collect();
+  for (const hold of holds) await close(ctx, hold, UNKNOWN_COST_USD);
+}
 
 /** The job has ended. A try that died before settling is charged what was held for it. */
 export async function closeHolds(ctx: MutationCtx, job: string): Promise<void> {

@@ -7,7 +7,7 @@ import type { QueryCtx } from "../../convex/_generated/server";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
 import { readScreenshot, ReadingFailed } from "../../convex/reader";
-import { begin as beginRound, fakeClock, fileExists, finish as finishRound, good, image, key, screen, started, at, START, view, type T } from "./game";
+import { begin as beginRound, fakeClock, fileExists, finish as finishRound, good, hush, image, key, screen, started, at, START, view, type T } from "./game";
 import { initTest } from "./setup";
 
 vi.mock("../../convex/reader", async original => ({ ...await original(), readScreenshot: vi.fn<typeof readScreenshot>() }));
@@ -24,9 +24,11 @@ vi.mock("../../convex/files", async original => {
 });
 const reader = vi.mocked(readScreenshot);
 fakeClock({ queue: true });
+let logged: () => string; // everything, the queue's own lines too
 beforeEach(() => {
   reader.mockReset();
   broken.ids.clear();
+  logged = hush();
 });
 
 const HOUR = 3_600_000;
@@ -85,11 +87,11 @@ test("only the device that sent it can see the result, or finish it", async () =
 });
 
 test.each([
-  ["not a price screen", () => void answers({ ...RAW, isPriceScreen: false }), "not_price", 1, [1000]],
-  ["no service, both times", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "service", 503)), "down", 2, [4000]],
-  ["two slow readings", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "timeout")), "unread", 2, [4000]],
-  ["two unusable readings", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "bad_reply")), "unread", 2, [4000]],
-])("%s says so, and the picture goes", async (_, ai, status, calls, micros) => {
+  ["not a price screen", () => void answers({ ...RAW, isPriceScreen: false }), "not_price", 1, [1000], ""],
+  ["no service, both times", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "service", 503)), "down", 2, [4000], "reading failed: service 503"],
+  ["two slow readings", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "timeout")), "unread", 2, [4000], "reading failed: timeout"],
+  ["two unusable readings", () => void reader.mockRejectedValue(new ReadingFailed(0.002, "bad_reply")), "unread", 2, [4000], "reading failed: bad_reply"],
+])("%s says so, and the picture goes", async (_, ai, status, calls, micros, line) => {
   ai();
   const t = initTest();
   const { demoId, storageId } = await sent(fromAddress(t));
@@ -99,6 +101,7 @@ test.each([
   expect(await fileExists(t, storageId)).toBe(false);
   expect((await demos(t))[0]).not.toHaveProperty("address");
   expect(await spent(t)).toEqual(micros);
+  expect(logged()).toContain(line);
 });
 
 test("a failure and then a reading is a reading", async () => {
@@ -108,6 +111,7 @@ test("a failure and then a reading is a reading", async () => {
   const { demoId } = await sent(t);
   await quiet(t);
   expect(await mine(t, demoId)).toMatchObject({ status: "read" });
+  expect(logged()).toContain("reading failed: timeout");
 });
 
 test("a file that only claims to be a picture never reaches the AI", async () => {
@@ -143,14 +147,15 @@ test("and from the same $1 a day for its network address", async () => {
   expect(await mine(t, second.demoId)).toMatchObject({ status: "down" });
 });
 
-test("a picture the AI refuses isn't tried again, and isn't blamed on the AI", async () => {
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  reader.mockRejectedValue(new ReadingFailed(0.02, "service", 400));
+test.each([400, 413, 415, 422])("a picture the AI refuses with %i isn't tried again: it couldn't be read", async status => {
+  reader.mockRejectedValue(new ReadingFailed(0.02, "service", status));
   const t = initTest();
-  const { demoId } = await sent(t);
+  const { demoId, storageId } = await sent(t);
   await quiet(t);
-  expect(await mine(t, demoId)).toEqual({ status: "not_price", raw: null });
+  expect(await mine(t, demoId)).toEqual({ status: "unread", raw: null });
   expect(reader).toHaveBeenCalledTimes(1);
+  expect(await fileExists(t, storageId)).toBe(false);
+  expect(logged()).toContain(`picture refused: ${status}`);
 });
 
 test("a rush doesn't cost a second reading: losing a write conflict is tried again", async () => {
@@ -176,6 +181,21 @@ test("a try that died is charged what was held for it when its job ends", async 
     { workId: "w" as never, context: { demoId }, result: { kind: "failed", error: "gone" } });
   expect(await t.run(ctx => ctx.db.query("holds").collect())).toEqual([]);
   expect(await spent(t)).toEqual([20_000]);
+});
+
+test("forgetting a demo charges and clears what a lost job still held", async () => {
+  const { Workpool } = await import("@convex-dev/workpool");
+  vi.spyOn(Workpool.prototype, "enqueueAction").mockResolvedValue("held" as never);
+  const t = initTest();
+  const { demoId } = await sent(fromAddress(t));
+  await t.mutation(internal.demoReading.claim, { demoId, run: "lost" });
+  await hourPasses(t);
+  expect(await demos(t)).toEqual([]);
+  expect(await t.run(ctx => ctx.db.query("holds").collect())).toEqual([]);
+  expect(await spent(t)).toEqual([20_000]);
+  const left = await t.run(async ctx => rateLimiter.check(ctx, "aiSpendAddress",
+    { key: await sha256(IP), count: 1_000_000 }));
+  expect(left.ok).toBe(false);
 });
 
 test("a device gets 5, and then one more every 12 minutes", async () => {

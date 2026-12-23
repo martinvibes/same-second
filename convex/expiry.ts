@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { closeEntryHolds } from "./budget";
 import { deletePicture } from "./files";
 import { LIMIT_LIFE_MS } from "./limits";
 import { presence } from "./players";
@@ -20,6 +21,7 @@ async function removeRoom(ctx: MutationCtx, roomId: Id<"rooms">, left: number): 
       .withIndex("by_round_player", q => q.eq("roundId", round._id)).take(left);
     for (const entry of entries) {
       await deletePicture(ctx, entry.storageId);
+      await closeEntryHolds(ctx, entry._id); // only there if its round was never wiped
       await ctx.db.delete("entries", entry._id);
     }
     left -= entries.length;
