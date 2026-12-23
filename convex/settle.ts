@@ -62,6 +62,13 @@ export async function settle(ctx: MutationCtx, roundId: Id<"rounds">, now: numbe
   await ctx.db.patch("rounds", roundId, { state: "revealed", revealAt: now + REVEAL_DELAY_MS, verdict });
 }
 
+// No deadline falls before capture closes. Until then, leaving everyone else's rows unread means
+// people sending at the same instant don't clash.
+export async function settleIfDue(ctx: MutationCtx, roundId: Id<"rounds">, now: number): Promise<void> {
+  const round = await ctx.db.get("rounds", roundId);
+  if (round && now >= round.captureEndsAt) await settle(ctx, roundId, now);
+}
+
 export async function isRunning(ctx: MutationCtx, roomId: Id<"rooms">): Promise<boolean> {
   const round = await latestRound(ctx, roomId);
   if (!round) return false;

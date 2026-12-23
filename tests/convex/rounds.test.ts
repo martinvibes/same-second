@@ -188,6 +188,35 @@ test("confirm passes on what is wrong, and needs a reading", async () => {
   expect((await round(t, code)).mine).toMatchObject({ status: "check" });
 });
 
+test("confirming an older attempt changes nothing, so a second tab can't lock a newer reading", async () => {
+  const { t, code } = await started();
+  await at(t, 1000);
+  const old = await checked(t, code, 1, screen("₦1,000"));
+  const next = await checked(t, code, 1, screen("₦2,000"));
+  expect(await confirm(t, 1, next.entryId, { priceText: "₦1" }, old.attempt))
+    .toEqual({ problem: "That price has changed. Check it again." });
+  expect((await round(t, code)).mine).toMatchObject({ status: "check", entry: null });
+  good(await confirm(t, 1, next.entryId, {}, next.attempt));
+  expect(await confirm(t, 1, next.entryId, {}, old.attempt)).toEqual({ ok: true }); // already locked
+  expect((await round(t, code)).mine).toMatchObject({ entry: { amountMinor: 200_000 } });
+});
+
+test("text read off a screenshot is cleaned before others can see it", async () => {
+  const { t, code } = await started();
+  await at(t, 1000);
+  const odd = (text: string) => `${text}\u202E\u0007`;
+  const a = await checked(t, code, 1, screen("₦9,800", {
+    appName: odd("Bolt"), offers: [{ option: odd("Black"), priceText: "₦9,800" }], labels: [odd("Busy")],
+  }));
+  expect((await round(t, code)).mine!.raw)
+    .toMatchObject({ appName: "Bolt", offers: [{ option: "Black" }], labels: ["Busy"] });
+  good(await confirm(t, 1, a.entryId, { offerIndex: 0 }));
+  good(await typed(t, code, 2));
+  const { result } = await round(t, code, 2);
+  for (const odd of ["\u202E", "\\u0007"]) expect(JSON.stringify(result)).not.toContain(odd);
+  expect(result!.prices[0].labels).toEqual(["Busy"]);
+});
+
 test("when the reading fails the owner types the price at the check step", async () => {
   const { t, code } = await started();
   await at(t, 1000);

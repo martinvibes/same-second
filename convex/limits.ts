@@ -6,7 +6,7 @@ import type { MutationCtx } from "./_generated/server";
 
 export * from "../shared/times";
 
-export const READ_TIMEOUT_MS = 20_000; // one screenshot, including the retry
+export const READ_TIMEOUT_MS = 20_000; // one try at one screenshot
 export const UNKNOWN_COST_USD = 0.02; // counted when the gateway reports no cost
 
 export const MAX_PLAYERS = 12; // the host included
@@ -21,6 +21,11 @@ export const REVEAL_DELAY_MS = 1_500; // so every screen flips together
 export const MAX_ROUNDS = 50;
 export const MAX_TEXT = 80; // anything typed about a price
 
+export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
+export const DAILY_SPEND_MICROS = 5_000_000; // $5 of AI a day, in millionths of a dollar
+export const RESERVED_MICROS = 20_000; // held for a try until its real cost is known
+
+export const SLOW_DOWN = { problem: "Slow down. Try again in a moment." };
 export const TOO_MANY = { problem: "Too many tries. Wait a minute and try again." };
 export const TOO_MANY_ROOMS = { problem: "Too many rooms opened. Try again in a few minutes." };
 
@@ -42,6 +47,8 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   wrongCodeAnyone: { kind: "token bucket", rate: 600, period: MINUTE, shards: 30 },
   join: { kind: "token bucket", rate: 10, period: MINUTE }, // per device
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
+  screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
+  aiAddress: { kind: "token bucket", rate: 300, period: DAY, capacity: 120 }, // AI readings
 });
 
 type Counted = "createRoom" | "wrongCode";
