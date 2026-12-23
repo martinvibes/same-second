@@ -94,7 +94,8 @@ test("12 people with long names fit a phone 360 wide, in the lobby and after GO"
   const phone = guests[0]!;
   const everyoneFits = async () => {
     await expect(phone.getByRole("listitem")).toHaveCount(12);
-    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    // Not compared with innerWidth, which on a phone grows to fit whatever is too wide.
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   };
   await everyoneFits();
   await host.getByRole("button", { name: "Start the countdown" }).click();
