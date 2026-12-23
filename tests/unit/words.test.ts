@@ -262,7 +262,7 @@ describe("questions", () => {
 
   test("a ride", () => expect(words(ride)).toEqual([
     { ask: "Is this Uber?", compare: ["Your screen doesn’t show it."] },
-    { ask: "Is it the same trip?", compare: ["Asked for: Lekki Phase 1 to Airport", "Your screen: Lekki to not shown"] },
+    { ask: "Is it the same trip?", compare: ["Asked for: Lekki Phase 1 to Airport", "Your screen: Lekki to (not shown)"] },
     { ask: "Is this UberX?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it in US dollars?", compare: ["Other currencies use that sign too."] },
   ]));
@@ -270,7 +270,7 @@ describe("questions", () => {
     { ask: "Is this Booking.com?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it the same hotel?", compare: ["Asked for: Sea View", "Your screen: Sea View Lodge"] },
     { ask: "Are the dates the same?",
-      compare: ["Asked for: 28 Dec 2026 to 30 Dec 2026", "Your screen: 28 Dec to not shown"] },
+      compare: ["Asked for: 28 Dec 2026 to 30 Dec 2026", "Your screen: 28 Dec to (not shown)"] },
     { ask: "Is it for 2 guests?", compare: ["Your screen doesn’t show it."] },
     { ask: "Is it the same room?", compare: ["Asked for: Double Room", "Your screen doesn’t show it."] },
     { ask: "Is it in US dollars?", compare: ["Other currencies use that sign too."] },

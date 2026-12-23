@@ -99,13 +99,13 @@ describe("each open question", () => {
       ["Your screen doesn’t show it."]],
     ["a trip worded differently", ride, rideScreen({ to: "Murtala Muhammed Airport" }), "place", trip,
       ["Lekki Phase 1 to Airport", "Lekki Phase 1 to Murtala Muhammed Airport"]],
-    ["one end not shown", ride, rideScreen({ to: null }), "place", trip, ["Lekki Phase 1 to not shown"]],
+    ["one end not shown", ride, rideScreen({ to: null }), "place", trip, ["Lekki Phase 1 to (not shown)"]],
     ["no trip shown", ride, rideScreen({ from: null, to: " " }), "place", trip, ["Your screen doesn’t show it."]],
     ["another hotel name", hotel, hotelScreen({ hotelName: "Sea View Lodge" }), "place", sameHotel, ["Sea View", "Sea View Lodge"]],
     ["no hotel name", hotel, hotelScreen({ hotelName: null }), "place", sameHotel, ["Sea View"]],
     ["unreadable dates", hotel, hotelScreen({ checkIn: "03/04" }), "dates", dates,
       ["28 Dec 2026 to 30 Dec 2026", "03/04 to 30 Dec 2026"]],
-    ["one date not shown", hotel, hotelScreen({ checkOut: null }), "dates", dates, ["Mon, 28 Dec to not shown"]],
+    ["one date not shown", hotel, hotelScreen({ checkOut: null }), "dates", dates, ["Mon, 28 Dec to (not shown)"]],
     ["no dates", hotel, hotelScreen({ checkIn: null, checkOut: null }), "dates", dates, ["28 Dec 2026 to 30 Dec 2026"]],
     ["unreadable guests", hotel, hotelScreen({ guests: "Family" }), "guests", guests, ["Family"]],
     ["no guests", hotel, hotelScreen({ guests: null }), "guests", guests, ["Your screen doesn’t show it."]],
@@ -258,6 +258,15 @@ describe("several prices on the screen", () => {
     answer("Is this UberX?", "Yes");
     await lockIn();
     expect(await locked(send)).toMatchObject({ amountMinor: 2150000, seen: { option: "word" } });
+  });
+
+  test("they're told what the room asked for, even when there's only one other price", () => {
+    check(ride, rideScreen({ offers: offers(["Comfort", "₦12,000"]) }));
+    expect(screen.getByText("The room asked for UberX.")).toBeDefined();
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    cleanup();
+    check(hotel, hotelScreen({ offers: offers(["Twin", "₦80,000"], ["Queen", "₦90,000"]) }));
+    expect(screen.getByText("The round asked for Double Room.")).toBeDefined();
   });
 
   test("the one the room asked for is found without asking", async () => {
@@ -422,6 +431,11 @@ describe("around it", () => {
     expect(time()).toBe("1 second left");
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(time()).toBeNull();
+  });
+
+  test("someone still choosing between prices sees them too", () => {
+    const { container } = check(ride, rideScreen({ offers: offers(["Comfort", "₦12,000"], ["Black", "₦20,000"]) }), { left: 9 });
+    expect(container.querySelector(".time-left [aria-hidden]")?.textContent).toBe("9 seconds left");
   });
 
   test("a new reading starts clean", async () => {
