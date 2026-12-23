@@ -3,6 +3,9 @@
 const MAX_FILE = 40_000_000;
 const UNDER = 2_000_000;
 const LONG_SIDE = 2000;
+const SHORT_SIDE = 900; // tall and wide pictures keep this, so their text can be read
+const MAX_AREA = 8_000_000;
+const MAX_SIDE = 16_000; // browsers refuse much bigger canvases
 const QUALITIES = [0.85, 0.75, 0.65, 0.55];
 const SHRINK = 0.85; // of each side, once quality can't go lower
 
@@ -24,7 +27,7 @@ export async function shrinkImage(file: File): Promise<Blob> {
   // A canvas holds pixels only, so what it exports carries no place, device or time.
   const canvas = document.createElement("canvas");
   try {
-    let scale = Math.min(1, LONG_SIDE / Math.max(bitmap.width, bitmap.height));
+    let scale = firstScale(bitmap.width, bitmap.height);
     for (let step = 0; ; step++) {
       const blob = await draw(canvas, bitmap, scale, QUALITIES[Math.min(step, QUALITIES.length - 1)]!);
       if (blob.size < UNDER) return blob;
@@ -36,9 +39,17 @@ export async function shrinkImage(file: File): Promise<Blob> {
   }
 }
 
+// Never above 1: a small picture stays its size.
+function firstScale(width: number, height: number) {
+  const long = Math.max(width, height);
+  const roomy = Math.max(LONG_SIDE / long, SHORT_SIDE / Math.min(width, height));
+  return Math.min(1, roomy, Math.sqrt(MAX_AREA / (width * height)), MAX_SIDE / long);
+}
+
 function draw(canvas: HTMLCanvasElement, bitmap: ImageBitmap, scale: number, quality: number): Promise<Blob> {
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  // Rounded down to stay inside the limits; the hair added forgives 899.9999999.
+  canvas.width = Math.max(1, Math.floor(bitmap.width * scale + 1e-6));
+  canvas.height = Math.max(1, Math.floor(bitmap.height * scale + 1e-6));
   const pen = canvas.getContext("2d");
   if (!pen) throw new ImageProblem(CANT_OPEN);
   pen.fillStyle = "white"; // JPEG has no transparency, and would show it black

@@ -157,18 +157,28 @@ test("orientation 6 comes out upright", async ({ page }) => {
   expect(out.bottom[0]).toBeLessThan(60);
 });
 
-test("a 1170 x 9000 scrolling screenshot comes to 2000 on its long side", async ({ page }) => {
+test("a 1170 x 9000 scrolling screenshot keeps 900 across", async ({ page }) => {
   const out = await picture(page, { draw: "screen", width: 1170, height: 9000, type: "image/png" });
-  expect([out.width, out.height]).toEqual([260, 2000]);
+  expect([out.width, out.height]).toEqual([900, 6923]);
   expect(out.size).toBeLessThan(LIMIT);
   expect([out.opened, out.closed]).toEqual([1, 1]);
   await test.info().attach("tall.jpg", { body: Buffer.from(out.bytes), contentType: "image/jpeg" });
 });
 
-test("a phone screenshot comes to 2000 on its long side", async ({ page }) => {
-  const out = await picture(page, { draw: "screen", width: 1170, height: 2532, type: "image/png" });
-  expect([out.width, out.height]).toEqual([924, 2000]);
-});
+for (const [name, width, height, expected] of [
+  ["a phone screenshot comes to 2000 on its long side", 1170, 2532, [924, 2000]],
+  ["a laptop screenshot comes to 2000 on its long side", 2880, 1800, [2000, 1250]],
+  ["a very wide picture keeps 900 down", 9000, 1170, [6923, 900]],
+  ["a very tall picture stops at 8 million pixels", 1170, 15000, [789, 10127]],
+  ["an extreme shape stops at 16,000 on a side", 1170, 60000, [312, 16000]],
+  ["a hairline keeps at least one pixel across", 2, 60000, [1, 16000]],
+] as const) {
+  test(name, async ({ page }) => {
+    const out = await picture(page, { draw: "halves", width, height, type: "image/png" });
+    expect([out.width, out.height]).toEqual(expected);
+    expect(out.width * out.height).toBeLessThanOrEqual(8_000_000);
+  });
+}
 
 test("noise that's too heavy at 0.85 loses quality until it fits", async ({ page }) => {
   const out = await picture(page, { draw: "noise", width: 2000, height: 2000, type: "image/png" });
@@ -177,7 +187,7 @@ test("noise that's too heavy at 0.85 loses quality until it fits", async ({ page
   expect([out.width, out.height]).toEqual([2000, 2000]);
 });
 
-// Chrome gets even noise under the limit by quality alone, so here its encoder is made to come out heavy.
+// The encoder is made to come out heavy, so that every step is seen.
 test("quality goes down first, then size", async ({ page }) => {
   const tries = await page.evaluate(async () => {
     const path = "/src/lib/image.ts";
