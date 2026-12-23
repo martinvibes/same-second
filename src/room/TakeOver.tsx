@@ -3,6 +3,7 @@ import { api } from "../../convex/_generated/api";
 import { HOST_AWAY_MS } from "../../shared/times";
 import { Problem } from "../components/Problem";
 import { useAct } from "../lib/act";
+import { useHandOver } from "../lib/arrive";
 import { useServerNow } from "../lib/serverClock";
 import { useReached } from "../lib/when";
 import type { View } from "./Reveal";
@@ -18,11 +19,12 @@ export function useHostGone({ isHost, hostAwaySince }: View): boolean {
 export function TakeOver({ seat }: { seat: Seat }) {
   const takeHost = useMutation(api.rooms.takeHost);
   const { act, busy, problem } = useAct();
+  const button = useHandOver();
   return (
     <div className="take-over">
       <p>Anyone can take over now.</p>
       <Problem>{problem}</Problem>
-      <button type="button" className="button" aria-busy={busy} onClick={() => act(() => takeHost(seat))}>
+      <button ref={button} type="button" className="button" aria-busy={busy} onClick={() => act(() => takeHost(seat))}>
         Take over
       </button>
     </div>

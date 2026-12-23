@@ -110,6 +110,32 @@ describe("the lobby", () => {
     expect(button("Start the countdown")!.disabled).toBe(false);
   });
 
+  test("removing two people makes two calls, and each says by the name how it went", async () => {
+    const remove = answers("rooms:removePlayer", () => new Promise(() => {}));
+    await open(room({ count: 4 }));
+    await press("Remove someone");
+    await press("Remove Ben");
+    await press("Remove Ben");
+    remove.mockResolvedValueOnce({ problem: "Wait until this round ends." });
+    await press("Remove Cleo");
+    expect(remove.mock.calls.map(([args]) => args.playerId)).toEqual(["player1", "player2"]);
+    expect(button("Remove Ben")!.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("alert").closest("li")!.textContent).toContain("Cleo");
+  });
+
+  test("the focus goes to the heading with the person it was on, and otherwise stays", async () => {
+    await open(room({ count: 3 }));
+    await press("Remove someone");
+    button("Remove Cleo")!.focus();
+    await change(room({ count: 2 }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+
+    await change(room({ count: 3 }));
+    button("Done")!.focus();
+    await change(room({ count: 2 }));
+    expect(document.activeElement).toBe(button("Done"));
+  });
+
   test("a full room has no place left", async () => {
     await open(room({ count: 12 }));
     expect(screen.getAllByRole("listitem")).toHaveLength(12);
@@ -159,6 +185,16 @@ describe("inviting", () => {
     expect(screen.queryByText("localhost:3000/r/0482")).toBeNull();
   });
 
+  test("if a laptop's browser won't copy, it says so, each time", async () => {
+    await open(room());
+    await press("Copy the link");
+    expect(screen.getByRole("alert").textContent).toBe("That didn’t work. Copy the link above yourself.");
+    const writeText = vi.fn<Clipboard["writeText"]>(() => new Promise(() => {}));
+    Object.assign(navigator, { clipboard: { writeText } });
+    await press("Copy the link");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("if the browser won't copy, the link shows so it can be copied by hand", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(PHONE);
     await open(room());
@@ -178,8 +214,11 @@ describe("a host who's gone", () => {
     expect(button("Take over")).toBeNull();
     await pass(300);
     screen.getByText("Anyone can take over now.");
+    button("Take over")!.focus();
     await press("Take over");
     expect(take).toHaveBeenCalledExactlyOnceWith(seat());
+    await change(room({ me: 1, isHost: true }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
 
   test("the offer goes when they're back", async () => {

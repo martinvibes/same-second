@@ -2,9 +2,11 @@ import { useMutation } from "convex/react";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { hotelUrl, isBookingLink } from "../../shared/links";
+import { MAX_PLAYERS } from "../../shared/room";
 import type { Target } from "../../shared/types";
 import { Problem } from "../components/Problem";
 import { useAct } from "../lib/act";
+import { useHandOver } from "../lib/arrive";
 import { useSound } from "../lib/sound";
 import { askedFor } from "./asked";
 import { Invite } from "./Invite";
@@ -12,8 +14,6 @@ import { Person } from "./Person";
 import type { View } from "./Reveal";
 import type { Seat } from "./seat";
 import { TakeOver, useHostGone } from "./TakeOver";
-
-const MOST_PLAYERS = 12; // MAX_PLAYERS in convex/limits.ts, which only the server can load
 
 export function Lobby({ view, seat }: { view: View; seat: Seat }) {
   const { players, isHost } = view;
@@ -68,27 +68,36 @@ function Lookup({ target }: { target: Target }) {
 
 function People({ view, seat, removing }: { view: View; seat: Seat; removing: boolean }) {
   const { players, meId } = view;
+  return (
+    <ul className="people">
+      {players.map(({ playerId, nickname, device }) => (
+        <Person key={playerId} name={nickname} note={playerId === meId ? `this ${device}` : device} ready>
+          {removing && playerId !== meId && <Remove seat={seat} playerId={playerId} nickname={nickname} />}
+        </Person>
+      ))}
+      {players.length < MAX_PLAYERS && <Person name={players.length < 2 ? "" : "Waiting for more"} ready={false} />}
+    </ul>
+  );
+}
+
+type RemoveProps = { seat: Seat; playerId: View["meId"]; nickname: string };
+
+function Remove({ seat, playerId, nickname }: RemoveProps) {
   const removePlayer = useMutation(api.rooms.removePlayer);
-  const { act, problem } = useAct();
+  const { act, busy, problem } = useAct();
+  const button = useHandOver();
   return (
     <>
-      <ul className="people">
-        {players.map(({ playerId, nickname, device }) => (
-          <Person key={playerId} name={nickname} note={playerId === meId ? `this ${device}` : device} ready>
-            {removing && playerId !== meId && (
-              <button
-                type="button"
-                className="quiet"
-                aria-label={`Remove ${nickname}`}
-                onClick={() => act(() => removePlayer({ ...seat, playerId }))}
-              >
-                Remove
-              </button>
-            )}
-          </Person>
-        ))}
-        {players.length < MOST_PLAYERS && <Person name={players.length < 2 ? "" : "Waiting for more"} ready={false} />}
-      </ul>
+      <button
+        ref={button}
+        type="button"
+        className="quiet"
+        aria-label={`Remove ${nickname}`}
+        aria-busy={busy}
+        onClick={() => act(() => removePlayer({ ...seat, playerId }))}
+      >
+        Remove
+      </button>
       <Problem>{problem}</Problem>
     </>
   );

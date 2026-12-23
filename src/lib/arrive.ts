@@ -37,6 +37,18 @@ export function useScreen(name: string) {
   }, [name]);
 }
 
+/** For a button that goes away once it has worked. If it has the focus then, the heading gets it, or it would be lost. */
+export function useHandOver() {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const it = button.current;
+    return () => {
+      if (it && it === document.activeElement) focusHeading();
+    };
+  }, []);
+  return button;
+}
+
 export function useTitle(title?: string) {
   useEffect(() => {
     document.title = title ? `${title} - Same Second` : "Same Second";

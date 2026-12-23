@@ -9,7 +9,7 @@ export * from "../shared/times";
 export const READ_TIMEOUT_MS = 20_000; // one try at one screenshot
 export const UNKNOWN_COST_USD = 0.02; // counted when the gateway reports no cost
 
-export const MAX_PLAYERS = 12; // the host included
+export { MAX_PLAYERS } from "../shared/room";
 export const ROOM_LIFE_MS = DAY;
 export const PICTURE_LIFE_MS = HOUR; // after its round ended
 export const UNCLAIMED_MS = 50 * MINUTE; // an upload nobody claimed: with the sweep, gone within the hour

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Problem } from "../components/Problem";
 import { QrCode } from "../components/QrCode";
 import { deviceKind } from "../lib/identity";
 
@@ -18,6 +19,7 @@ export function Invite({ code }: { code: string }) {
   const copy = () => navigator.clipboard.writeText(link).then(() => setCopied(true));
 
   async function pass() {
+    setCopied(null);
     try {
       await (canShare ? navigator.share({ title: "Same Second", url: link }) : copy());
     } catch (error) {
@@ -31,6 +33,7 @@ export function Invite({ code }: { code: string }) {
       {onLaptop && <QrCode text={link} label={`QR code that opens room ${code}`} />}
       <div>
         {(onLaptop || copied === false) && <p>{link.replace(/^https?:\/\//, "")}</p>}
+        <Problem>{copied === false ? "That didn’t work. Copy the link above yourself." : null}</Problem>
         <button type="button" className="button second" onClick={pass} aria-live="polite">
           {copied ? "Copied" : canShare ? "Share the link" : "Copy the link"}
         </button>
