@@ -1,46 +1,100 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
+import proof from "../../src/data/proof.json";
 
 function openAt(path: string) {
   window.history.pushState({}, "", path);
   render(<App />);
 }
 
-afterEach(cleanup);
+function movementAllowed(allowed: boolean) {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: !allowed,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+}
+
+// jsdom can't draw.
+vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("home", () => {
   test("says what the app is and offers two ways in", () => {
     openAt("/");
 
-    screen.getByRole("heading", {
-      name: "Same ride. Same second. Who's paying more?",
-    });
+    screen.getByRole("heading", { level: 1, name: "Same ride. Same second. Who’s paying more?" });
     const start = screen.getByRole("link", { name: "Start a round" });
-    const solo = screen.getByRole("link", { name: "I'm on my own" });
+    const solo = screen.getByRole("link", { name: "I’m on my own" });
     expect(start.getAttribute("href")).toBe("/new");
     expect(solo.getAttribute("href")).toBe("/solo");
   });
 
-  test("links nowhere else", () => {
+  test("takes its numbers from the proof file", () => {
     openAt("/");
 
-    const targets = screen
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("href"));
-    expect(targets).toEqual(["/new", "/solo"]);
+    const { items, itemsWithSeveralPrices } = proof.prices;
+    screen.getByRole("heading", { name: `${itemsWithSeveralPrices} of ${items} groceries had more than one price.` });
+    expect(document.querySelectorAll(".items i")).toHaveLength(items);
+    expect(document.querySelectorAll(".items .several")).toHaveLength(itemsWithSeveralPrices);
+  });
+
+  test("the animation can be paused and played", () => {
+    movementAllowed(true);
+    openAt("/");
+
+    const button = screen.getByRole("button", { name: "Pause the animation" });
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-label")).toBe("Play the animation");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-label")).toBe("Pause the animation");
+  });
+
+  test("with reduced motion nothing plays, so there's nothing to pause", () => {
+    movementAllowed(false);
+    openAt("/");
+
+    expect(screen.queryByRole("button", { name: /the animation/ })).toBeNull();
+  });
+});
+
+describe("joining with a code", () => {
+  function type(code: string) {
+    openAt("/");
+    fireEvent.click(screen.getByRole("button", { name: "Join with a code" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("4-digit code"));
+    fireEvent.change(screen.getByLabelText("4-digit code"), { target: { value: code } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  }
+
+  test("opens the room", () => {
+    type("0482");
+    expect(window.location.pathname).toBe("/r/0482");
+  });
+
+  test("ignores spaces and letters", () => {
+    type(" 04 8a2");
+    expect(window.location.pathname).toBe("/r/0482");
+  });
+
+  test("asks for all four digits", () => {
+    type("048");
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByRole("alert").textContent).toBe("Type all 4 digits of the code.");
   });
 });
 
 describe("parts that aren't built yet", () => {
-  test.each(["/new", "/solo", "/r/1234", "/rounds", "/privacy"])(
-    "%s says so and links home",
-    (path) => {
-      openAt(path);
+  test.each(["/new", "/solo", "/r/1234", "/rounds", "/privacy"])("%s says so and links home", (path) => {
+    openAt(path);
 
-      screen.getByRole("heading", { name: "This part isn't ready yet." });
-      const home = screen.getByRole("link", { name: "Go to the home page" });
-      expect(home.getAttribute("href")).toBe("/");
-    },
-  );
+    screen.getByRole("heading", { name: "This part isn't ready yet." });
+    const home = screen.getByRole("link", { name: "Go to the home page" });
+    expect(home.getAttribute("href")).toBe("/");
+  });
 });

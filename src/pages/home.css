@@ -1,0 +1,213 @@
+.hero {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  background: var(--now);
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 4.5rem 3.25rem;
+}
+
+.stage .ring {
+  position: absolute;
+  inset: 0 0.25rem 0.75rem;
+  width: calc(100% - 0.5rem);
+  height: calc(100% - 0.75rem);
+}
+
+.pitch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.pitch h1 {
+  font-size: var(--head-l);
+  letter-spacing: -0.035em;
+  line-height: 0.96;
+}
+
+.pitch h1 span {
+  display: block;
+}
+
+.pitch > p {
+  max-width: 30rem;
+  margin: 1.5rem 0 2rem;
+  font-size: var(--text-l);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.join input {
+  width: 7.5rem;
+  height: 3.5rem;
+  border: 2px solid var(--black);
+  border-radius: var(--corner);
+  background: var(--white);
+  color: var(--black);
+  font: inherit;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 640;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.join p {
+  width: 100%;
+}
+
+.pause {
+  position: absolute;
+  right: var(--edge);
+  bottom: 1.25rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.pause svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.how {
+  padding: clamp(5rem, 11vw, 9rem) var(--edge);
+  text-align: center;
+}
+
+.how h2,
+.fact h2 {
+  font-size: var(--head);
+}
+
+.how ol {
+  display: grid;
+  max-width: 68rem;
+  margin: clamp(3rem, 6vw, 5rem) auto 0;
+  padding: 0;
+  gap: 3.5rem 2rem;
+  list-style: none;
+}
+
+.how h3 {
+  margin: 1.75rem 0 0.5rem;
+  font-size: var(--head-s);
+  letter-spacing: -0.015em;
+}
+
+.how li p {
+  max-width: 17rem;
+  margin: 0 auto;
+  color: var(--quiet);
+}
+
+.phones {
+  height: 6.5rem;
+}
+
+.phones .camera,
+.phones .now {
+  fill: var(--now);
+}
+
+.phones .price {
+  fill: var(--white);
+}
+
+.phones .lowest {
+  fill: var(--lowest);
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(5rem, 11vw, 9rem) var(--edge);
+  background: var(--black);
+  color: var(--white);
+  text-align: center;
+}
+
+.items {
+  display: grid;
+  grid-template-columns: repeat(16, auto);
+  gap: clamp(0.3rem, 0.8vw, 0.625rem);
+  margin-bottom: 3rem;
+}
+
+.items i {
+  width: clamp(0.75rem, 2vw, 1.375rem);
+  aspect-ratio: 1 / 2;
+  border: 1.5px solid #6b6b6b;
+  border-radius: 25% / 12.5%;
+}
+
+.items .several {
+  border-color: var(--now);
+  background: var(--now);
+}
+
+.fact h2 {
+  max-width: 17ch;
+}
+
+.fact p {
+  max-width: 32rem;
+  margin: 1.25rem 0 1.75rem;
+  color: #c9c9c9;
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding: 2.5rem var(--edge);
+}
+
+@media (min-width: 48rem) {
+  .stage {
+    padding: 6rem;
+  }
+
+  .stage .ring {
+    right: auto;
+    left: 50%;
+    width: min(100% - 3rem, 82rem);
+    translate: -50% 0;
+  }
+
+  .how ol {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

@@ -1,0 +1,21 @@
+/* Yellow means now. Green means the lowest price. Neither is used for anything else. */
+:root {
+  --now: #ffc400;
+  --black: #000;
+  --white: #fff;
+  --lowest: #00a45f;
+  --lowest-text: #00693e;
+  --quiet: #595959;
+  --line: #d9d9d9;
+
+  --font: "Archivo Variable", system-ui, sans-serif;
+  --text-s: 0.9375rem;
+  --text: 1.125rem;
+  --text-l: clamp(1.1875rem, 1.05rem + 0.6vw, 1.4375rem);
+  --head-s: 1.375rem;
+  --head: clamp(2rem, 1.4rem + 2.6vw, 3.5rem);
+  --head-l: clamp(2rem, 0.75rem + 6.4vw, 6rem);
+
+  --corner: 0.875rem;
+  --edge: clamp(1.25rem, 4vw, 3rem);
+}

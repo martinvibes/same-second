@@ -7,14 +7,12 @@ const unbuilt = ["/new", "/solo", "/r/:code", "/rounds", "/privacy"];
 
 export function App() {
   return (
-    <main>
-      <Switch>
-        <Route path="/" component={Home} />
-        <Route path="/proof" component={Proof} />
-        {unbuilt.map((path) => (
-          <Route key={path} path={path} component={NotReady} />
-        ))}
-      </Switch>
-    </main>
+    <Switch>
+      <Route path="/" component={Home} />
+      <Route path="/proof" component={Proof} />
+      {unbuilt.map((path) => (
+        <Route key={path} path={path} component={NotReady} />
+      ))}
+    </Switch>
   );
 }
