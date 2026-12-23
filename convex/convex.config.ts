@@ -11,6 +11,7 @@ app.use(staticHosting, { httpPrefix: "/" });
 app.use(presence);
 app.use(rateLimiter);
 app.use(workpool);
+app.use(workpool, { name: "demoReaders" }); // a queue of its own, so demos never hold up a round
 app.use(aggregate);
 
 export default app;

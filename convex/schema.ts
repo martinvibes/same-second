@@ -1,8 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { entry, rawReading, status, verdict, why } from "./validators";
-
-const app = v.union(v.literal("uber"), v.literal("bolt"), v.literal("booking"), v.literal("other"));
+import { publicRounds, recordings } from "./publicTables";
+import { app, entry, rawReading, status, verdict, why } from "./validators";
 
 // The same shape as Target in shared/types.ts. Lengths and dates are checked in shared/target.ts.
 export const target = v.union(
@@ -79,27 +78,19 @@ export default defineSchema({
     .index("by_round_player", ["roundId", "playerId"])
     .index("by_storage", ["storageId"]),
 
-  // These two outlive their rooms, so nothing in them leads back to a room or its people.
-  publicRounds: defineTable({
-    app, kind: v.union(v.literal("ride"), v.literal("hotel")), currency: v.string(),
-    prices: v.number(), // how many were compared
-    gapPct: v.number(), // above 0 whenever the prices differed
-    date: v.string(), // YYYY-MM-DD in UTC
-    // Every field, so that rounds of the same day aren't listed in the order they were published.
-  }).index("by_date", ["date", "gapPct", "app", "kind", "currency", "prices"]),
+  publicRounds,
+  recordings,
 
-  recordings: defineTable({
-    appName: v.string(), option: v.string(), date: v.string(),
-    revealMs: v.number(), // after GO, like lockedMs
-    prices: v.array(v.object({
-      name: v.string(), amountMinor: v.number(), lockedMs: v.number(), lowest: v.boolean(),
-    })),
-    verdict: v.object({
-      kind: v.union(v.literal("different"), v.literal("same")),
-      currency: v.string(), gapMinor: v.number(), gapPct: v.number(),
-    }),
-    leftOut: v.number(), // people who played and weren't compared
-  }),
+  // Hotels to try, seen by hand (samples.ts). `url` and `room` are never sent to a browser in the list.
+  samples: defineTable({ name: v.string(), city: v.string(), url: v.string(), room: v.string(), lastSeenAt: v.number() })
+    .index("by_url", ["url"]).index("by_last_seen", ["lastSeenAt"]),
+  // One screenshot read without a room (demo.ts). Gone an hour after it began.
+  demos: defineTable({
+    keyHash: v.string(), storageId: v.optional(v.id("_storage")), raw: v.optional(rawReading),
+    status: v.union(v.literal("sending"), v.literal("reading"), v.literal("read"), v.literal("not_price"),
+      v.literal("unread"), v.literal("down")), // this picture couldn't be read; the AI can't be reached or paid for
+    address: v.optional(v.string()), // hashed, for the AI limit; here only until the reading is over
+  }).index("by_storage", ["storageId"]),
 
   // What the AI has cost, one row per UTC day.
   spend: defineTable({ day: v.string(), micros: v.number() }).index("by_day", ["day"]),

@@ -13,11 +13,11 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T22:10:00Z
+- **Last updated:** 2026-12-23T22:28:00Z
 
 ## Partner evidence
 
-- **Convex:** five registered components (presence, the rate limiter and the workpool are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`)
+- **Convex:** five registered components (presence, the rate limiter and the workpool are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`, `convex/demo.ts`, `convex/samples.ts`)
 
 ## Log
 
@@ -189,3 +189,15 @@ narrow phone. The home page's ring now turns on the server's time, so every
 visitor sees the same one at the same moment (`src/pages/Home.tsx`). The app also
 says before someone locks in a price that it won't be compared, and why
 (`src/room/TypePrice.tsx`, `shared/match.ts`).
+
+### 2026-12-23 - f9351ac
+Added a way in for one person with a laptop and a phone (`src/pages/Solo.tsx`):
+the room shows a QR code, the phone joins as the second shopper, and the round is
+a normal one. A browser test reads the QR code off the screen and plays it to the
+end (`tests/e2e/solo.spec.ts`). The same page lets anyone try the screenshot
+reader on its own, in a queue of its own so it never holds up a round
+(`convex/demo.ts`, `convex/demoReading.ts`). It has not read a real screenshot
+yet. If the server fails to answer once in the middle of a round, the round now
+stays on screen and the app asks again (`src/room/useView.ts`,
+`tests/e2e/dropped.spec.ts`). Convex features: a second workpool, file storage,
+cron jobs, live queries.

@@ -31,7 +31,7 @@ export async function join(phone: Page) {
 export async function typePrice(page: Page, price: string) {
   await page.getByRole("button", { name: "Type the price instead" }).click();
   await page.getByLabel("Price, as you see it").fill(price);
-  await page.getByRole("radio", { name: /as the room asked/ }).check();
+  await page.getByRole("radio", { name: /as the (room|round) asked/ }).check();
   await page.getByRole("button", { name: "Lock it in" }).click();
 }
 

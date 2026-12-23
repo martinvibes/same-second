@@ -1,6 +1,6 @@
 // Opening, joining and looking after a room. Expected refusals are returned as { problem }:
 // a thrown error would undo the count of a wrong code, and production hides its message.
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { cleanTarget } from "../shared/target";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { enter, look } from "./door";
@@ -27,27 +27,29 @@ async function freeCode(ctx: MutationCtx): Promise<string | null> {
   return null;
 }
 
-export const create = mutation({
-  args: { target, isSample: v.boolean(), ...who },
-  handler: async (ctx, { isSample, playerKey, ...args }) => {
-    const keyHash = await players.hashKey(playerKey);
-    checkTimeZone(args.tzOffsetMin);
-    const checked = cleanTarget(args.target, new Date().toISOString().slice(0, 10));
-    if ("problem" in checked) return checked;
-    const nickname = players.cleanNickname(args.nickname);
-    if (!nickname) return players.NO_NICKNAME;
-    const code = await freeCode(ctx);
-    if (!code) return { problem: "Every code is in use. Try again in a minute." };
-    if (!(await limits.spend(ctx, "createRoom", keyHash))) return limits.TOO_MANY_ROOMS;
-    const hostSince = Date.now();
-    const expiresAt = hostSince + limits.ROOM_LIFE_MS;
-    const roomId = await ctx.db.insert("rooms", { code, target: checked.target, isSample, hostSince, expiresAt });
-    const { device, tzOffsetMin } = args;
-    const hostId = await ctx.db.insert("players", { roomId, nickname, keyHash, device, tzOffsetMin });
-    await ctx.db.patch("rooms", roomId, { hostId });
-    return { code };
-  },
-});
+const opening = { target, isSample: v.boolean(), ...who };
+
+/** Also used by samples.ts, which chooses the target itself. */
+export async function openRoom(ctx: MutationCtx, { isSample, playerKey, ...args }: ObjectType<typeof opening>) {
+  const keyHash = await players.hashKey(playerKey);
+  checkTimeZone(args.tzOffsetMin);
+  const checked = cleanTarget(args.target, new Date().toISOString().slice(0, 10));
+  if ("problem" in checked) return checked;
+  const nickname = players.cleanNickname(args.nickname);
+  if (!nickname) return players.NO_NICKNAME;
+  const code = await freeCode(ctx);
+  if (!code) return { problem: "Every code is in use. Try again in a minute." };
+  if (!(await limits.spend(ctx, "createRoom", keyHash))) return limits.TOO_MANY_ROOMS;
+  const hostSince = Date.now();
+  const expiresAt = hostSince + limits.ROOM_LIFE_MS;
+  const roomId = await ctx.db.insert("rooms", { code, target: checked.target, isSample, hostSince, expiresAt });
+  const { device, tzOffsetMin } = args;
+  const hostId = await ctx.db.insert("players", { roomId, nickname, keyHash, device, tzOffsetMin });
+  await ctx.db.patch("rooms", roomId, { hostId });
+  return { code };
+}
+
+export const create = mutation({ args: opening, handler: openRoom });
 
 // A mutation, so that wrong codes can be counted.
 export const peek = mutation({

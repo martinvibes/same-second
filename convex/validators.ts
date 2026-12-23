@@ -3,6 +3,8 @@ import { v, type Infer, type Validator } from "convex/values";
 import type { Edits } from "../shared/match";
 import type { Absent, Entry, RawReading, Verdict } from "../shared/types";
 
+export const app = v.union(v.literal("uber"), v.literal("bolt"), v.literal("booking"), v.literal("other"));
+
 const field = v.union(
   v.literal("app"), v.literal("place"), v.literal("dates"),
   v.literal("guests"), v.literal("option"), v.literal("currency"),

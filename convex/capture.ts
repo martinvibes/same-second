@@ -3,6 +3,7 @@
 import { ConvexError, v } from "convex/values";
 import { buildEntry } from "../shared/match";
 import { mutation } from "./_generated/server";
+import { isTaken } from "./files";
 import { rateLimiter, SLOW_DOWN } from "./limits";
 import { takePicture } from "./picture";
 import { settle } from "./settle";
@@ -40,8 +41,7 @@ export const finish = mutation({
     const { row } = await myEntry(ctx, entryId, playerKey);
     if (!(await ctx.db.system.get("_storage", storageId))) return { problem: "That picture didn't arrive. Try again." };
     // Checked before anything is deleted, so nobody can remove a picture by naming it.
-    const used = await ctx.db.query("entries").withIndex("by_storage", q => q.eq("storageId", storageId)).first();
-    if (used) return { problem: "That picture was already sent." };
+    if (await isTaken(ctx, storageId)) return { problem: "That picture was already sent." };
     if (attempt > row.attempt) throw new ConvexError("No such attempt");
     if (attempt === row.attempt && row.status === "sending") return takePicture(ctx, row, storageId);
     // Not wanted: there is a newer picture, the price is in, or time ran out.
