@@ -165,6 +165,62 @@ describe("more rounds than one sweep takes", () => {
   });
 });
 
+// A cursor is only good for the very query that made it, and a real backend refuses it otherwise
+// (convex-test doesn't). So every run of a sweep must be asked for with the first run's time bound.
+describe("a sweep's later pages", () => {
+  const args = (t: T, name: string) => t.run(async ctx =>
+    (await ctx.db.system.query("_scheduled_functions").collect())
+      .filter(s => s.name === name).map(s => s.args[0] as { cursor?: string; before: number }));
+
+  /** 120 expired rooms, each with a finished round: three pages for both sweeps. */
+  async function many() {
+    const t = initTest();
+    await t.run(async ctx => {
+      for (let n = 0; n < 120; n++) {
+        const roomId = await ctx.db.insert("rooms", {
+          code: String(n).padStart(4, "0"), hostSince: START, isSample: false, expiresAt: START + n,
+          target: { kind: "ride", app: "uber", appName: "Uber", pickup: "a", dropoff: "b", option: "UberX" },
+        });
+        await ctx.db.insert("rounds",
+          { roomId, number: 1, state: "revealed", playerIds: [], goAt: START, captureEndsAt: START, revealAt: START });
+      }
+    });
+    vi.setSystemTime(START + 2 * HOUR);
+    return t;
+  }
+
+  test.each([["cleanup:pictures", pictures], ["expiry:rooms", expired]])(
+    "of %s ask with the same bound, however late they run", async (name, sweep) => {
+      const t = await many();
+      await sweep(t);
+      const [first] = await args(t, name);
+      expect(first!.before).toBeGreaterThanOrEqual(START + 2 * HOUR);
+      expect(first!.cursor).toEqual(expect.any(String));
+      vi.setSystemTime(START + 3 * HOUR);
+      await drain(t);
+      const all = await args(t, name);
+      expect(all).toHaveLength(2);
+      expect(all.map(a => a.before)).toEqual([first!.before, first!.before]);
+    });
+
+  test("of expiry:rooms keep the bound when the first page runs out of budget", async () => {
+    const t = await many();
+    await t.run(async ctx => {
+      const roomId = (await ctx.db.query("rooms").withIndex("by_expiry").first())!._id;
+      for (let n = 0; n < 600; n++) {
+        await ctx.db.insert("players", { roomId, nickname: "P", keyHash: `${n}`, device: "phone", tzOffsetMin: 0 });
+      }
+    });
+    await expired(t);
+    const [first] = await args(t, "expiry:rooms");
+    expect(first).toEqual({ before: expect.any(Number) });
+    vi.setSystemTime(START + 3 * HOUR);
+    await drain(t);
+    for (const later of await args(t, "expiry:rooms")) expect(later.before).toBe(first!.before);
+    expect(await count(t)).toMatchObject({ rooms: 0, players: 0 });
+  });
+});
+
 test("a room that has closed starts no new round", async () => {
   const { t, code } = await room(2);
   vi.setSystemTime(START + DAY);
@@ -329,6 +385,6 @@ test("nothing typed or read off a screen is ever handed to a scheduled function"
   expect(scheduled.some(s => s.name.startsWith("cleanup"))).toBe(true);
   expect(queued).toHaveBeenCalled();
   for (const one of args as Record<string, unknown>[]) {
-    for (const name of Object.keys(one)) expect(["roundId", "entryId", "attempt", "at", "after", "cursor"]).toContain(name);
+    for (const name of Object.keys(one)) expect(["roundId", "entryId", "attempt", "at", "after", "cursor", "before"]).toContain(name);
   }
 });
