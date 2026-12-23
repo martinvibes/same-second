@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   test: {
+    env: { VITE_CONVEX_URL: "" }, // or a test could reach the backend named in someone's .env.local
     projects: [
       {
         extends: true,
