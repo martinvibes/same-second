@@ -38,6 +38,18 @@ export function useReached(at: number | null): boolean {
   return at !== null && now >= at;
 }
 
+/**
+ * The same, for the moments a round turns on: false until the server's time is known, because this device's own clock may
+ * be minutes fast, and once true it stays true for that `at`, even if the clock is then put back a little.
+ */
+export function usePassed(at: number | null): boolean {
+  const { ready } = useServerNow();
+  const reached = useReached(ready ? at : null);
+  const [passed, setPassed] = useState<number | null>(null);
+  if (reached && passed !== at) setPassed(at);
+  return reached || (at !== null && passed === at);
+}
+
 /** Whole seconds until `at`, rounded up, and 0 from then on. */
 export function useSecondsLeft(at: number): number {
   const secondsAt = (time: number) => Math.max(0, Math.ceil((at - time) / 1000));

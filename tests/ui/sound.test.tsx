@@ -1,8 +1,10 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const clock = vi.hoisted(() => ({ ready: true }));
-vi.mock("../../src/lib/serverClock", () => ({ useServerNow: () => ({ now: () => Date.now(), ready: clock.ready }) }));
+const clock = vi.hoisted(() => ({ ready: true, ahead: 0 }));
+vi.mock("../../src/lib/serverClock", () => ({
+  useServerNow: () => ({ now: () => Date.now() - clock.ahead, ready: clock.ready }),
+}));
 
 const started = vi.fn<() => void>();
 class FakeAudio {
@@ -15,6 +17,7 @@ class FakeAudio {
 }
 
 beforeEach(() => {
+  Object.assign(clock, { ready: true, ahead: 0 });
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   vi.setSystemTime(1_000_000);
   vi.stubGlobal("AudioContext", FakeAudio);
@@ -69,6 +72,32 @@ test("a moment sounds once as it passes, and never for one that had gone already
   expect(started).toHaveBeenCalledTimes(1);
   cleanup();
   render(<Moment at={Date.now() - 10_000} />);
+  pass(1_000);
+  expect(started).toHaveBeenCalledTimes(1);
+});
+
+test("a clock put right around the moment doesn't make it sound twice, or late", async () => {
+  localStorage.setItem("same-second:sound", "on");
+  const { useSoundAt } = await load();
+  function Moment({ at }: { at: number }) {
+    useSoundAt(at, "go");
+    return null;
+  }
+  const at = Date.now() + 500;
+  const { rerender } = render(<Moment at={at} />);
+  pass(600);
+  clock.ahead = 250;
+  rerender(<Moment at={at} />);
+  pass(2_000);
+  expect(started).toHaveBeenCalledTimes(1);
+
+  // This device is a minute slow and doesn't know it yet: GO was 30 seconds ago.
+  cleanup();
+  Object.assign(clock, { ready: false, ahead: 0 });
+  const gone = Date.now() + 30_000;
+  const late = render(<Moment at={gone} />);
+  Object.assign(clock, { ready: true, ahead: -60_000 });
+  late.rerender(<Moment at={gone} />);
   pass(1_000);
   expect(started).toHaveBeenCalledTimes(1);
 });

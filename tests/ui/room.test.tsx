@@ -231,6 +231,15 @@ describe("the countdown", () => {
     expect(heading()).toBe("GO90 seconds left");
   });
 
+  test("a clock put back a little just after GO doesn't bring the countdown back", async () => {
+    await open(started, GO - 1_000);
+    await pass(1_020);
+    expect(heading()).toBe("GO90 seconds left");
+    clock.ahead += 250;
+    await change(started);
+    expect(heading()).toBe("GO90 seconds left");
+  });
+
   test("a clock a moment behind never shows 6", async () => {
     await open(started, GO - 5_300);
     expect(big()).toBe("5");

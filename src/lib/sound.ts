@@ -1,6 +1,7 @@
 // A tick for each second of the countdown, a tone at GO and one at the flip. Off until someone turns it on.
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { useReached } from "./when";
+import { useServerNow } from "./serverClock";
+import { usePassed } from "./when";
 
 const SLOT = "same-second:sound";
 // Pitch, and for how long: one or two notes after each other.
@@ -59,10 +60,11 @@ export function useSound() {
 
 /** Plays once as the server's time passes `at`. Never for a moment that had already gone when the page opened. */
 export function useSoundAt(at: number | null, sound: Sound) {
-  const reached = useReached(at);
+  const { ready } = useServerNow();
+  const passed = usePassed(at);
   const waiting = useRef(false);
   useEffect(() => {
-    if (reached && waiting.current) play(sound);
-    waiting.current = at !== null && !reached;
-  }, [at, reached, sound]);
+    if (passed && waiting.current) play(sound);
+    waiting.current = ready && at !== null && !passed;
+  }, [at, passed, ready, sound]);
 }

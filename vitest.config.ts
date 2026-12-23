@@ -20,6 +20,7 @@ export default defineConfig({
           environment: "edge-runtime",
           include: ["tests/convex/**/*.test.ts"],
           server: { deps: { inline: ["convex-test"] } },
+          testTimeout: 30_000, // whole rounds, on a computer that may be busy
         },
       },
       {

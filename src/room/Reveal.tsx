@@ -3,8 +3,7 @@ import { useState } from "react";
 import type { api } from "../../convex/_generated/api";
 import { formatPrice } from "../../shared/money";
 import { useAct } from "../lib/act";
-import { useServerNow } from "../lib/serverClock";
-import { useReached } from "../lib/when";
+import { usePassed } from "../lib/when";
 import { Amount } from "./Amount";
 import { Cards } from "./Cards";
 import { Checked } from "./Checked";
@@ -21,7 +20,7 @@ type Round = NonNullable<View["round"]>;
 // From the moment the result arrives: face down until `revealAt`, then everything about it.
 export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<unknown> }) {
   const { round } = view;
-  const turned = useTurned(round?.revealAt ?? null);
+  const turned = usePassed(round?.revealAt ?? null);
   if (!round?.result) return null;
 
   // Everything drawn below comes from `result`, and there is none until the flip.
@@ -60,16 +59,6 @@ function Headline({ result, meId, flippedAt }: { result: Result; meId: string; f
       <span>{before}<Amount minor={minor} currency={currency} flippedAt={flippedAt} />{after}</span>
     </h1>
   );
-}
-
-/** Whether the cards have turned. Once they have, a clock that is put back a little can't hide them again. */
-function useTurned(revealAt: number | null): boolean {
-  // This device's own clock may be minutes fast, so nothing turns before the server's time is known.
-  const { ready } = useServerNow();
-  const reached = useReached(ready ? revealAt : null);
-  const [turnedAt, setTurnedAt] = useState<number | null>(null);
-  if (reached && turnedAt !== revealAt) setTurnedAt(revealAt);
-  return reached || (revealAt !== null && turnedAt === revealAt);
 }
 
 type Shown = { view: View; round: Round; result: Result };

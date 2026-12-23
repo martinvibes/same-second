@@ -5,7 +5,7 @@ import type { Edits } from "../../shared/match";
 import { useScreen } from "../lib/arrive";
 import { useServerNow } from "../lib/serverClock";
 import { useSoundAt } from "../lib/sound";
-import { useLasting, useReached } from "../lib/when";
+import { useLasting, usePassed, useReached } from "../lib/when";
 import { Capture } from "./Capture";
 import { CheckYours } from "./CheckYours";
 import { Countdown } from "./Countdown";
@@ -30,7 +30,7 @@ const OPEN: Step[] = ["capture", "reading", "check"]; // a price can still be se
 export function Round({ view, seat }: { view: View; seat: Seat }) {
   const { round, players, meId, target, code } = view;
   const { now, ready } = useServerNow();
-  useReached(round?.goAt ?? null); // draws again at GO, and at the end of the 90 seconds
+  const gone = usePassed(round?.goAt ?? null); // draws again at GO, and at the end of the 90 seconds
   const over = useReached(round?.captureEndsAt ?? null);
   useSoundAt(round?.goAt ?? null, "go");
   useSoundAt(round?.revealAt ?? null, "flip");
@@ -43,7 +43,8 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const hostGone = useHostGone(view);
 
   // Until the server's time is known nobody can say that GO has passed, and the countdown says so.
-  const step = stepOf(round, ready ? now() : -Infinity, sending);
+  // Once it has, a small correction of the clock doesn't bring the countdown back.
+  const step = stepOf(round, !ready ? -Infinity : gone ? Math.max(now(), round!.goAt) : now(), sending);
   const open = OPEN.includes(step);
   const screen: Screen = open && typing ? "type" : step;
   useScreen(screen);
