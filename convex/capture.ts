@@ -76,10 +76,12 @@ export const typeInstead = mutation({
 });
 
 export const confirm = mutation({
-  args: { ...own, edits },
-  handler: async (ctx, { entryId, playerKey, edits }) => {
+  args: { ...own, attempt: v.number(), edits },
+  handler: async (ctx, { entryId, playerKey, attempt, edits }) => {
     const { player, row, round } = await myEntry(ctx, entryId, playerKey);
     if (row.status === "locked") return ok;
+    // What's being agreed to must still be what's there, such as after a retake in a second tab.
+    if (attempt !== row.attempt) return { problem: "That price has changed. Check it again." };
     if (row.status === "out") return MOVED_ON;
     if (row.status !== "check") return { problem: "That price isn't ready to confirm yet." };
     const typed = tidy(edits);

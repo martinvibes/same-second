@@ -32,10 +32,12 @@ const values = (data: unknown): unknown[] =>
   data !== null && typeof data === "object" ? Object.values(data).flatMap(values) : [data];
 
 /** Fails if a message about a running round holds anyone else's price, in any form. */
-function checkSecret(me: number, { round }: View) {
+// The whole view, but for the room code, which is random and could look like a price.
+function checkSecret(me: number, view: View) {
+  const { round } = view;
   if (!round || round.state !== "running") return;
   assert.equal(round.result, null, `${phones[me].name} got a result while the round was running`);
-  const seen = values(round);
+  const seen = values({ ...view, code: "" });
   for (let other = 0; other < PLAYERS; other++) {
     if (other === me) continue;
     const amount = price(round.number, other);

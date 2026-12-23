@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import {
-  at, begin, checked, confirm, fakeClock, finish, good, image, key, screen, sent, start, started, typed, view, type T,
+  at, begin, checked, confirm, fakeClock, finish, good, image, join, key, screen, sent, start, started, typed, view, type T,
 } from "./game";
 
 fakeClock();
@@ -36,6 +36,10 @@ const STATES: Record<string, (t: T, code: string) => Promise<A>> = {
   },
 };
 
+// Room codes and session tokens are random, so one could hold "9800" by chance.
+const RANDOM = new Set(["code", "roomToken", "sessionToken"]);
+const text = (seen: unknown) => JSON.stringify(seen, (name, value) => RANDOM.has(name) ? undefined : value);
+
 const said = async (call: Promise<unknown>) => call.catch((error: Error) => error.message);
 
 // Everything B can call, including with A's ids.
@@ -62,14 +66,15 @@ async function asB(t: T, code: string, a: A) {
   }
   seen.push(await said(typed(t, code, 2, "₦1,111")));
   seen.push(await view(t, code, 2));
-  return JSON.stringify(seen);
+  return text(seen);
 }
 
 test.each(Object.keys(STATES))("B is told nothing of A's price, reading or picture while A is %s", async state => {
   const { t, code } = await started(3); // a third player keeps the round running
   await at(t, 1000);
   const a = await STATES[state](t, code);
-  const theirs = await asB(t, code, a);
+  await join(t, code, 4); // someone who came after the round started is told no more
+  const theirs = await asB(t, code, a) + text([await view(t, code, 4), await said(begin(t, code, 4))]);
   expect((await view(t, code, 2)).round!.state).toBe("running");
   for (const secret of [...PRICE, ...READING, a.storageId].filter(s => s !== undefined)) {
     expect(theirs).not.toContain(secret);
@@ -80,7 +85,7 @@ test("the same things are really there to be found", async () => {
   const { t, code } = await started();
   await at(t, 1000);
   const a = await STATES.locked(t, code);
-  const own = JSON.stringify(await view(t, code, 1));
+  const own = text(await view(t, code, 1));
   for (const secret of [...PRICE, ...READING]) expect(own).toContain(secret);
   expect(own).not.toContain(a.storageId);
 });
@@ -93,9 +98,9 @@ test("after the reveal B gets A's price and labels, but never the reading or the
   good(await typed(t, code, 2, "₦12,000"));
   const seen = await view(t, code, 2);
   expect(seen.round!.state).toBe("revealed");
-  const text = JSON.stringify(seen);
-  for (const shown of ["980000", "A-label", "11:00"]) expect(text).toContain(shown);
-  for (const secret of ["Rawfrom", a.storageId, b.storageId]) expect(text).not.toContain(secret);
+  const json = text(seen);
+  for (const shown of ["980000", "A-label", "11:00"]) expect(json).toContain(shown);
+  for (const secret of ["Rawfrom", a.storageId, b.storageId]) expect(json).not.toContain(secret);
   expect(await asB(t, code, a)).not.toContain(a.storageId);
   expect(await asB(t, code, a)).not.toContain("Rawfrom");
   expect(Object.keys(seen.round!.result!.prices[0]).sort()).toEqual([

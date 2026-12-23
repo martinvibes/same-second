@@ -1,13 +1,14 @@
 // A reading arrives (Task 7 calls this) and its owner is asked to confirm it.
+import { cleanText } from "../shared/text";
 import type { RawReading } from "../shared/types";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { CONFIRM_MS, HARD_STOP_MS } from "./limits";
-import { settle } from "./settle";
+import { settleIfDue } from "./settle";
 
-// By whole characters: half of an emoji can't be stored.
-const short = (text: string) => Array.from(text).slice(0, 200).join("");
+// Others can end up reading it. Cut by whole characters: half of an emoji can't be stored.
+const short = (text: string) => Array.from(cleanText(text)).slice(0, 200).join("");
 const cut = (text: string | null) => text && short(text);
 
 // Far more than any price screen holds. Without a limit, a wild reading could make the
@@ -27,7 +28,7 @@ export async function showReading(
   const found = await ctx.db.get("entries", entryId);
   if (!found) return;
   const now = Date.now();
-  await settle(ctx, found.roundId, now);
+  await settleIfDue(ctx, found.roundId, now);
   const row = (await ctx.db.get("entries", entryId))!;
   if (row.attempt !== attempt || row.status !== "reading") return;
   const { captureEndsAt } = (await ctx.db.get("rounds", row.roundId))!;

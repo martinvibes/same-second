@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { MAX_TEXT } from "./limits";
 import { hashKey, requirePlayer } from "./players";
-import { latestRound, settle } from "./settle";
+import { latestRound, settleIfDue } from "./settle";
 import type { edits } from "./validators";
 
 export const LOCKED = { problem: "Your price is already locked in." };
@@ -23,7 +23,7 @@ export async function myTurn(ctx: MutationCtx, code: string, playerKey: string) 
     return { problem: "This round started before you joined. You're in the next one." };
   }
   if (!latest || Date.now() < latest.goAt) return { problem: "Wait for GO." };
-  await settle(ctx, latest._id, Date.now());
+  await settleIfDue(ctx, latest._id, Date.now());
   const round = (await ctx.db.get("rounds", latest._id))!;
   return { room, player, round, row: await findRow(ctx, round._id, player._id) };
 }
@@ -34,7 +34,7 @@ export async function myEntry(ctx: MutationCtx, entryId: Id<"entries">, playerKe
   const found = await ctx.db.get("entries", entryId);
   const player = found && await ctx.db.get("players", found.playerId);
   if (!found || player?.keyHash !== keyHash || player.removed) throw new ConvexError("That isn't your entry.");
-  await settle(ctx, found.roundId, Date.now());
+  await settleIfDue(ctx, found.roundId, Date.now());
   const row = (await ctx.db.get("entries", entryId))!;
   return { player, row, round: (await ctx.db.get("rounds", row.roundId))! };
 }

@@ -74,8 +74,12 @@ export const finish = (t: T, n: number, entryId: Id<"entries">, attempt: number,
   t.mutation(api.capture.finish, { entryId, attempt, storageId, playerKey: key(n) });
 export const read = (t: T, entryId: Id<"entries">, attempt: number, raw: RawReading | null) =>
   t.run(ctx => showReading(ctx, entryId, attempt, raw));
-export const confirm = (t: T, n: number, entryId: Id<"entries">, edits: Edits = {}) =>
-  t.mutation(api.capture.confirm, { entryId, playerKey: key(n), edits });
+/** Confirms what the row holds now, unless a test names an older attempt. */
+export const confirm = async (t: T, n: number, entryId: Id<"entries">, edits: Edits = {}, attempt?: number) =>
+  t.mutation(api.capture.confirm, {
+    entryId, playerKey: key(n), edits,
+    attempt: attempt ?? await t.run(async ctx => (await ctx.db.get("entries", entryId))?.attempt ?? 1),
+  });
 export const typed = (t: T, code: string, n: number, priceText = "₦9,800") =>
   t.mutation(api.capture.typeInstead, { code, playerKey: key(n), edits: { priceText, option: "UberX" } });
 
