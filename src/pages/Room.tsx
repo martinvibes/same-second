@@ -1,7 +1,5 @@
-import { useQuery } from "convex/react";
 import { useState } from "react";
 import { useParams } from "wouter";
-import { api } from "../../convex/_generated/api";
 import { Unconnected } from "../components/Unconnected";
 import { useTitle } from "../lib/arrive";
 import { convex } from "../lib/convex";
@@ -13,6 +11,7 @@ import type { View } from "../room/Reveal";
 import { Round } from "../room/Round";
 import type { Seat } from "../room/seat";
 import { usePresence } from "../room/usePresence";
+import { useView } from "../room/useView";
 
 export function Room() {
   const { code = "" } = useParams();
@@ -24,7 +23,7 @@ export function Room() {
 
 function Inside({ code }: { code: string }) {
   const [seat] = useState(() => ({ code, playerKey: getPlayerKey() }));
-  const view = useQuery(api.rooms.view, seat);
+  const view = useView(seat);
   const [wasIn, setWasIn] = useState(false);
   if (view && !wasIn) setWasIn(true);
   if (view) return <Present view={view} seat={seat} />;

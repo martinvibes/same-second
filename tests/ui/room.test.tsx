@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
+import { Crash } from "../../src/components/Crash";
 import { getPlayerKey } from "../../src/lib/identity";
 import type { View } from "../../src/room/Reveal";
 import { answers, clock, END, GO, HOTEL, pass, playing, resetServer, room, server, settle } from "./room";
@@ -30,7 +31,7 @@ afterEach(() => {
 
 let rerender: (ui: React.ReactElement) => void;
 /** Opens the room's page as it would be at `at`, a moment on the server's clock. */
-async function open(view: View, at = GO - 60_000) {
+async function open(view: View | Error, at = GO - 60_000) {
   server.view = view;
   vi.setSystemTime(at + clock.ahead);
   window.history.pushState({}, "", "/r/0482");
@@ -38,7 +39,7 @@ async function open(view: View, at = GO - 60_000) {
   await settle();
 }
 /** The server sends something new. */
-async function change(view: View) {
+async function change(view: View | Error) {
   server.view = view;
   rerender(<App />);
   await settle();
@@ -379,3 +380,41 @@ async function readBlob(blob: Blob) {
   });
   return JSON.parse(String(text));
 }
+
+describe("when the server fails to answer", () => {
+  const failed = () => new Error("[CONVEX Q(rooms:view)] Server Error");
+
+  test("the round stays on screen, with what was typed, and is asked for again", async () => {
+    await open(playing(["waiting", "waiting"]), GO + 5_000);
+    await press("Type the price instead");
+    fireEvent.change(screen.getByLabelText("Price, as you see it"), { target: { value: "9,8" } });
+    await change(failed());
+    expect(screen.getByLabelText<HTMLInputElement>("Price, as you see it").value).toBe("9,8");
+
+    server.view = playing(["waiting", "locked"]);
+    await pass(500);
+    expect(screen.getByLabelText<HTMLInputElement>("Price, as you see it").value).toBe("9,8");
+    await press("Back");
+    screen.getByText("locked in");
+  });
+
+  test("someone just arriving is asked for their name once it answers", async () => {
+    answers("rooms:peek", { found: true, open: true, kind: "ride", appName: "Uber" });
+    await open(failed());
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    server.view = null;
+    await pass(500);
+    screen.getByLabelText("Your nickname");
+  });
+
+  test("after 15 seconds of nothing but failures, it says so", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); // React logs what was caught
+    server.view = failed();
+    window.history.pushState({}, "", "/r/0482");
+    render(<Crash><App /></Crash>);
+    for (let half = 0; half < 30; half++) await pass(500);
+    expect(screen.queryByText("This screen stopped working.")).toBeNull();
+    await pass(500);
+    screen.getByText("This screen stopped working.");
+  });
+});
