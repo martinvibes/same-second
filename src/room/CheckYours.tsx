@@ -5,7 +5,7 @@ import { draft, type Edits, type Question } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Field, RawReading, Target } from "../../shared/types";
 import { useAct } from "../lib/act";
-import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
+import { Currency, LockIn, needsCurrency, PriceBox, TimeLeft } from "./PriceFields";
 import { PriceForm } from "./TypePrice";
 import { optionName, questionWords } from "./words";
 import "./room.css";
@@ -65,7 +65,12 @@ function Check({ target, mine, onConfirm, onSendAnother }: Props) {
           <Offers offers={raw.offers} picked={picked} onPick={setPicked} />
         </>
       )}
-      {theyPick && picked === undefined ? <div className="also">{another}</div> : (
+      {theyPick && picked === undefined ? (
+        <>
+          <div className="also">{another}</div>
+          {confirmBy && <TimeLeft until={confirmBy} />}
+        </>
+      ) : (
         <Confirm key={picked} target={target} raw={raw} picked={picked} confirmBy={confirmBy} onConfirm={onConfirm}>
           {another}
         </Confirm>
@@ -104,12 +109,12 @@ function Confirm({ target, raw, picked, confirmBy, onConfirm, children }: Confir
 
   const text = typed ?? read.priceText ?? "";
   const unreadable = parsePrice(read.priceText ?? "") === null;
-  const open = needsCurrency(text);
+  const vague = needsCurrency(text);
   // "Is it in US dollars?" is about the sign on the screen. For any other sign, they choose from the list.
-  const asksSign = open && parsePrice(text)?.currency === read.currency;
+  const asksSign = vague && parsePrice(text)?.currency === read.currency;
   const questions = read.questions.filter(q => q.field !== "currency" || asksSign);
   const signAsked = questions.some(q => q.field === "currency");
-  const picksCurrency = open && (!signAsked || answers.currency === false);
+  const picksCurrency = vague && (!signAsked || answers.currency === false);
 
   function send(event: FormEvent) {
     event.preventDefault();

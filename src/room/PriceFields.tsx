@@ -66,7 +66,8 @@ export function LockIn({ busy, problem, confirmBy, children }: End) {
 
 const LAST = 20;
 
-function TimeLeft({ until }: { until: number }) {
+/** Says nothing until the last seconds. */
+export function TimeLeft({ until }: { until: number }) {
   const seconds = useSecondsLeft(until);
   return (
     <p className="time-left" aria-live="polite">

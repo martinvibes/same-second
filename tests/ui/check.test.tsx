@@ -433,6 +433,11 @@ describe("around it", () => {
     expect(time()).toBeNull();
   });
 
+  test("someone still choosing between prices sees them too", () => {
+    const { container } = check(ride, rideScreen({ offers: offers(["Comfort", "₦12,000"], ["Black", "₦20,000"]) }), { left: 9 });
+    expect(container.querySelector(".time-left [aria-hidden]")?.textContent).toBe("9 seconds left");
+  });
+
   test("a new reading starts clean", async () => {
     const props = { target: ride, shot: null, onConfirm: async () => null, onSendAnother: null };
     const reading = (attempt: number, priceText: string) =>
