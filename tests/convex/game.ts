@@ -33,6 +33,15 @@ export async function until(done: () => unknown) {
   throw new Error("It never happened");
 }
 
+/** Keeps what's logged off the screen, and hands it over to be looked at. */
+export function hush() {
+  const lines: unknown[] = [];
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    vi.spyOn(console, level).mockImplementation((...said) => void lines.push(...said));
+  }
+  return () => lines.map(line => line instanceof Error ? `${line.message} ${line.stack}` : String(line)).join("\n");
+}
+
 export type T = ReturnType<typeof initTest>;
 export const ride: Target = { kind: "ride", app: "uber", appName: "Uber", pickup: "Station", dropoff: "Airport", option: "UberX" };
 export const key = (n: number) => n.toString(16).padStart(64, "a");

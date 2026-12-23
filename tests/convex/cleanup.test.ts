@@ -263,6 +263,47 @@ const count = (t: T) => t.run(async ctx => ({
 }));
 const EMPTY = { rooms: 0, players: 0, rounds: 0, entries: 0, files: 0 };
 
+const holds = (t: T) => t.run(ctx => ctx.db.query("holds").collect());
+
+/** A round in which two tries at A's pictures were paid for by jobs that were then lost. */
+async function lostJobs() {
+  const made = await started(2);
+  const { t, code } = made;
+  await at(t, 1000);
+  const home = t.withRequestMetadata({ ip: "203.0.113.7" }) as unknown as T;
+  for (const run of ["first", "second"]) { // and a retake in between
+    const { entryId, attempt } = await sent(home, code, 1);
+    await t.mutation(internal.budget.claim, { entryId, attempt, run });
+  }
+  expect((await holds(t)).map(hold => hold.address)).toEqual([expect.any(String), expect.any(String)]);
+  return made;
+}
+/** Nothing left that names an address, and both tries paid for: by the day, and by the address. */
+async function expectChargedAndGone(t: T) {
+  expect(await holds(t)).toEqual([]);
+  expect((await rows(t)).flatMap(row => row.address ?? [])).toEqual([]);
+  expect((await t.run(ctx => ctx.db.query("spend").collect())).map(row => row.micros)).toEqual([40_000]);
+}
+
+describe("what a lost job held for an address", () => {
+  test("goes when the round's data is wiped, and is charged", async () => {
+    const { t, code } = await lostJobs();
+    await typed(t, code, 2);
+    await at(t, 171_000); // past the hard stop, so the round is revealed
+    await pass(t, HOUR + MIN);
+    await pictures(t);
+    await expectChargedAndGone(t);
+  });
+
+  test("goes with the room, if the round was never wiped", async () => {
+    const { t } = await lostJobs();
+    vi.setSystemTime(START + DAY);
+    await expired(t);
+    expect(await count(t)).toEqual(EMPTY);
+    await expectChargedAndGone(t);
+  });
+});
+
 describe("rooms, 24 hours after they were opened", () => {
   test("are deleted with their people, rounds, prices and who was there", async () => {
     const { t, code, ids } = await started(2);

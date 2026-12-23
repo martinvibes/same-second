@@ -1,7 +1,7 @@
 // A whole round as two people play it: a laptop and a phone, each with its own browser storage,
 // against a running backend. Prices are typed by the test. The room is a real one on that backend.
-import { expect, test, type Page } from "@playwright/test";
-import { join, look, needsBackend, openRoom, people, typePrice } from "./play";
+import { expect, type Page } from "@playwright/test";
+import { join, look, moment, needsBackend, noteMoments, openRoom, people, test, typePrice } from "./play";
 
 needsBackend();
 test.setTimeout(60_000);
@@ -23,6 +23,7 @@ test("two devices play a round, and neither gets the other's price before the fl
   const errors: string[] = [];
   for (const page of [laptop, phone]) page.on("pageerror", error => errors.push(String(error)));
   const heard = { laptop: listen(laptop), phone: listen(phone) };
+  await Promise.all([laptop, phone].map(noteMoments));
 
   const room = await openRoom(laptop);
   await expect(laptop.getByRole("button", { name: "Start the countdown" })).toBeDisabled();
@@ -44,10 +45,8 @@ test("two devices play a round, and neither gets the other's price before the fl
   await look(phone, "4-countdown-phone");
 
   // GO reaches both within a quarter of a second of each other.
-  const wentAt = (page: Page) =>
-    page.getByText("GO", { exact: true }).waitFor({ timeout: 10_000 }).then(() => Date.now());
-  const [a, b] = await Promise.all([wentAt(laptop), wentAt(phone)]);
-  expect(Math.abs(a - b)).toBeLessThan(250);
+  const apart = async (what: "go" | "flip") => Math.abs(await moment(laptop, what) - await moment(phone, what));
+  expect(await apart("go"), "ms between the two at GO").toBeLessThan(250);
   await look(laptop, "5-go-laptop");
   await look(phone, "5-go-phone");
 
@@ -59,12 +58,8 @@ test("two devices play a round, and neither gets the other's price before the fl
   expect(heard.phone.mentions(LAPTOP.written)).toEqual([]);
   expect(await phone.content()).not.toContain("9,800");
 
-  const flipped = (page: Page) =>
-    page.locator(".cards.turned").waitFor({ timeout: 10_000 }).then(() => Date.now());
-  const flips = Promise.all([flipped(laptop), flipped(phone)]);
   await typePrice(phone, PHONE.price);
-  const [c, d] = await flips;
-  expect(Math.abs(c - d)).toBeLessThan(250);
+  expect(await apart("flip"), "ms between the two flips").toBeLessThan(250);
 
   for (const page of [laptop, phone]) {
     await expect(page.getByText("₦9,800").first()).toBeVisible();
