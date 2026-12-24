@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { getNickname, getPlayerKey, rememberNickname } from "../../src/lib/identity";
@@ -416,6 +416,22 @@ describe("the connection", () => {
     screen.getByText(line);
     server.connected = true;
     rerender(<App />);
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  test("a device that goes offline is told at once, though the socket hasn't noticed yet", async () => {
+    let online = true;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    const turn = (event: "online" | "offline") => act(() => {
+      online = event === "online";
+      window.dispatchEvent(new Event(event));
+    });
+    openAt("/new");
+    const line = "Your connection dropped. Trying again.";
+    expect(screen.queryByText(line)).toBeNull();
+    turn("offline");
+    screen.getByText(line);
+    turn("online");
     expect(screen.queryByText(line)).toBeNull();
   });
 });
