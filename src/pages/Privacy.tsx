@@ -12,6 +12,11 @@ export function Privacy() {
       <Top />
       <main className="page privacy">
         <h1>Privacy</h1>
+        <ul className="short">
+          <li>Nobody else in the room ever sees your screenshot.</li>
+          <li>An AI made by {MODEL_COMPANY} reads it. We delete it 1 hour after the round.</li>
+          <li>No sign-up, no trackers. The room goes after about a day.</li>
+        </ul>
 
         <div className="parts">
           <section>
