@@ -12,7 +12,7 @@
   min-height: calc(100svh - 4.5rem);
   background: var(--now);
   place-items: center;
-  padding: 4.5rem min(3.25rem, 14.5vw);
+  padding: 4.5rem min(3.25rem, 16.25vw);
 }
 
 .stage .ring {
@@ -50,7 +50,9 @@
 
 /* Its line is kept free until the words come, so nothing above it moves. */
 .both {
+  max-width: min(100%, 15.5rem);
   min-height: 1lh;
+  text-wrap: balance;
 }
 
 .join + .both {
@@ -232,6 +234,10 @@
 @media (min-width: 48rem) {
   .stage {
     padding: 6rem 6rem 7rem;
+  }
+
+  .both {
+    max-width: none;
   }
 
   .pause {

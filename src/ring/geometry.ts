@@ -38,3 +38,15 @@ export function ringSpots(width: number, height: number, count: number, squarene
     return { ...spot, angle: Math.atan2(after.y - before.y, after.x - before.x) + Math.PI / 2 };
   });
 }
+
+/** Where a ring's phones stand on a canvas of this size, how big they are, and how far the lowest ones step inwards. */
+export function layOut(width: number, height: number, count: number) {
+  // On a tall, narrow screen the ring squares off and its phones stay small, which leaves room for the words.
+  const tall = width < height * 0.75;
+  const each = (2 * (width + height) * (tall ? 0.94 : 0.86)) / count;
+  const length = Math.min(each * 1.08, tall ? width * 0.09 : Infinity);
+  const inset = length * 0.72;
+  const spots = ringSpots(width - inset * 2, height - inset * 2, count, tall ? 6 : 2.6)
+    .map(spot => ({ ...spot, x: spot.x + inset, y: spot.y + inset }));
+  return { spots, size: { width: length / 2, length }, step: length * 0.16 };
+}

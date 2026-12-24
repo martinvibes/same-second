@@ -1,15 +1,16 @@
-/* The words make room, and the line about the phone comes after, so the replay is on the first screen too. */
-.stage:has(.replay) {
-  padding-bottom: 6.5rem;
+/* The round shows what the sentence says, so that is only read out. The headline keeps its size, and the round
+   fits on the first screen with it. */
+.stage:has(.replay) .pitch h1 + p {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
 }
 
-.stage:has(.replay) .pitch h1 {
-  font-size: clamp(1.75rem, 1.125rem + 2.4vw, 3.5rem);
-}
-
-.stage:has(.replay) .pitch > p {
-  max-width: 13rem;
-  margin: 0.875rem auto 1.125rem;
+.stage:has(.replay) .ways {
+  margin: 1.25rem 0 0.25rem;
 }
 
 .replay {
@@ -113,33 +114,37 @@
   font-weight: 640;
 }
 
+/* On a wide screen what came of it stands beside the devices. */
 @media (min-width: 48rem) {
   .stage:has(.replay) {
-    padding-block: 6.625rem 6rem;
+    padding-block: 6.25rem 6.5rem;
+  }
+
+  .replay {
+    display: grid;
+    grid-template: auto auto / minmax(0, auto) 14.5rem;
+    column-gap: 1.5rem;
+    text-align: left;
+  }
+
+  .replay > div {
+    display: contents;
   }
 
   .replay ul {
-    gap: 0.5rem;
+    grid-row: span 2;
   }
 
   .replay li {
-    width: 4.25rem;
+    text-align: center;
+  }
+
+  .replay-line {
+    align-self: end;
   }
 
   .replay figcaption {
-    max-width: none;
-  }
-
-  .stage:has(.replay) .pitch h1 span:not(:last-child) {
-    display: inline;
-  }
-
-  .stage:has(.replay) .pitch > p {
-    max-width: none;
-  }
-
-  .stage:has(.replay) .pitch h1 + p {
-    margin-block: 0.625rem 0.75rem;
+    margin: 0;
   }
 }
 

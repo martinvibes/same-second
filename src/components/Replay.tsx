@@ -1,6 +1,6 @@
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { formatPrice } from "../../shared/money";
 import { mentions, writeDate } from "../../shared/screenText";
@@ -15,10 +15,12 @@ const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 type Moving = { still: boolean; paused: boolean };
 
-/** One real round, played over and over at the speed it happened. Nothing at all until there is one. */
-export function Replay(moving: Moving) {
+type Props = Moving & { instead: (known: boolean) => ReactNode };
+
+/** One real round, played over and over at the speed it happened. `instead` until it's known that there is one. */
+export function Replay({ instead, ...moving }: Props) {
   const recording = useQuery(api.recordings.current);
-  return recording ? <Played recording={recording} {...moving} /> : null;
+  return recording ? <Played recording={recording} {...moving} /> : instead(recording === null);
 }
 
 /** Milliseconds after GO. Changes at each second and each thing that happened, and stays put while not playing. */

@@ -51,6 +51,11 @@ test.each([[null], [undefined]])("with %s for a recording, the home page is as i
   expect(container.textContent).not.toContain("Recorded");
 });
 
+test("while one plays, nothing asks for the phone", () => {
+  show(recorded());
+  expect(document.body.textContent).not.toContain("on your phone too");
+});
+
 test("if the recording can't be had, the rest of the home page is still there, and it's reported", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   queries["recordings:current"] = new Error("made up");

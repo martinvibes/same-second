@@ -43,6 +43,29 @@ export async function typePrice(page: Page, price: string) {
   await page.getByRole("button", { name: "Lock it in" }).click();
 }
 
+/** Gives this page made-up answers to some of its questions, for what an empty backend has nothing to show of. */
+export async function answer(page: Page, answers: Record<string, unknown>) {
+  const names: Record<number, string> = {};
+  await page.routeWebSocket(/\/api\/.*sync$/, socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(message => {
+      for (const asked of JSON.parse(String(message)).modifications ?? []) {
+        if (asked.type === "Add") names[asked.queryId] = asked.udfPath.replace(".js", "");
+      }
+      server.send(message);
+    });
+    server.onMessage(message => {
+      const sent = JSON.parse(String(message));
+      if (sent.type !== "Transition") return socket.send(message);
+      for (const told of sent.modifications) {
+        const name = names[told.queryId]!;
+        if (told.type === "QueryUpdated" && name in answers) told.value = answers[name];
+      }
+      socket.send(JSON.stringify(sent));
+    });
+  });
+}
+
 /** From now on the page itself notes when its screen first turns yellow (GO), and when the cards first flip.
  *  Timed from out here, a busy computer would add delays of its own. */
 export const noteMoments = (page: Page) => page.addInitScript(() => {

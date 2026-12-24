@@ -26,7 +26,10 @@ export function Home() {
   const still = usePrefersStill();
   const [paused, setPaused] = useState(false);
   const { now, ready } = useServerNow();
-  const onLaptop = convex !== null && deviceKind() === "laptop";
+  // Said when there's no recorded round to show in its place.
+  const alsoOnPhone = (known: boolean) => deviceKind() === "laptop" && !still && (
+    <p className="both">{known && ready && "Open this page on your phone too. Both rings turn together."}</p>
+  );
 
   return (
     <div className="home">
@@ -48,9 +51,10 @@ export function Home() {
               </Link>
             </div>
             <JoinByCode />
-            {convex && <Crash instead={null}><Replay still={still} paused={paused} /></Crash>}
-            {onLaptop && !still && (
-              <p className="both">{ready && "Open this page on your phone too. Both rings turn together."}</p>
+            {convex && (
+              <Crash instead={alsoOnPhone(true)}>
+                <Replay still={still} paused={paused} instead={alsoOnPhone} />
+              </Crash>
             )}
           </div>
           {!still && (

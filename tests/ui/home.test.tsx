@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { Ring } from "../../src/ring/Ring";
+import { clearServer, queries } from "./queries";
 import { clock, resetServer } from "./room";
 
 vi.mock("convex/react", async () => (await import("./queries")).convexReact);
@@ -13,6 +14,7 @@ const LINE = "Open this page on your phone too. Both rings turn together.";
 let still = false;
 
 beforeEach(() => {
+  queries["recordings:current"] = null;
   still = false;
   vi.stubGlobal("matchMedia", () => ({ matches: still, addEventListener() {}, removeEventListener() {} }));
   window.history.pushState({}, "", "/");
@@ -22,6 +24,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   resetServer();
+  clearServer();
 });
 
 test("the ring turns on the server's time, and the same clock is passed every time so it never restarts", () => {
@@ -41,6 +44,12 @@ test("a laptop is told about the phone once both would match", () => {
   clock.ready = true;
   rerender(<App />);
   screen.getByText(LINE);
+});
+
+test("not until it's known that there's no recorded round to show instead", () => {
+  queries["recordings:current"] = undefined;
+  render(<App />);
+  expect(screen.queryByText(LINE)).toBeNull();
 });
 
 test("nothing is said on a phone", () => {
