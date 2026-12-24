@@ -13,11 +13,11 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-23T23:04:00Z
+- **Last updated:** 2026-12-24T12:55:00Z
 
 ## Partner evidence
 
-- **Convex:** five registered components (presence, the rate limiter, the workpool and the aggregate are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/readPicture.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`, `convex/demo.ts`, `convex/samples.ts`, `convex/publish.ts`, `convex/recordings.ts`)
+- **Convex:** five registered components (presence, the rate limiter, the workpool and the aggregate are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/buckets.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/readPicture.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`, `convex/demo.ts`, `convex/samples.ts`, `convex/publish.ts`, `convex/recordings.ts`)
 
 ## Log
 
@@ -227,3 +227,21 @@ costs the first one, and a price confirmed while a new screenshot is on its way
 is never lost (`src/room/useSend.ts`, `convex/turn.ts`). The reader still hasn't
 run on a real screenshot. Convex features: the workpool with retries, the rate
 limiter counting money, mutations that are safe to repeat.
+
+### 2026-12-24 - a1ad169
+Reviewed the whole app twice, once on the server side and once by playing 15 rooms
+in Chrome, and fixed what came up. A screenshot now goes in as the argument of a
+mutation that checks it and stores it in the same step as its row
+(`convex/capture.ts`, `convex/picture.ts`, `src/lib/sendPicture.ts`), so one try
+stores one picture of 2 MB at most. Our first version of that fix used an HTTP
+action, and uploads that never finished could stop the whole website. With 40
+unfinished calls held open on a local backend, the website still answers within 10
+ms. Joining, pictures and public rounds are now limited by network address too
+(`convex/buckets.ts`), and a public round can be taken down (`convex/publish.ts`).
+In the room, the host can remove someone who left after a round, GO shows what to
+look up, whoever locks in first sees how long the others have, and someone who
+joins at the result waits for the next round (`src/room/`). A pasted Booking.com
+link fills in the dates, the guests and the hotel's name, from the text of the link
+alone (`shared/links.ts`). The reader still hasn't run on a real screenshot, and
+nothing is deployed. Convex features: mutations that store files, the rate limiter
+counting in the background.
