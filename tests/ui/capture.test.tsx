@@ -4,7 +4,7 @@ import { App } from "../../src/App";
 import { getPlayerKey } from "../../src/lib/identity";
 import { ImageProblem, shrinkImage } from "../../src/lib/image";
 import type { View } from "../../src/room/Reveal";
-import { answers, clock, END, given, GO, pass, playing, resetServer, server, settle } from "./room";
+import { answers, clock, END, given, GO, HOTEL, pass, playing, resetServer, server, settle } from "./room";
 
 vi.mock("convex/react", async () => (await import("./room")).convexReact);
 vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
@@ -95,7 +95,7 @@ describe("what leaves the device", () => {
 
   test("the privacy page is one press away, without losing the round", async () => {
     await open(nothingYet);
-    const link = screen.getByRole("link", { name: /Privacy/ });
+    const link = screen.getByRole("link", { name: /^we delete the picture ?\(opens in a new tab\)$/ });
     expect(link.getAttribute("href")).toBe("/privacy");
     expect(link.getAttribute("target")).toBe("_blank");
   });
@@ -127,10 +127,20 @@ describe("the 90 seconds", () => {
 
   test("names who reads the picture before one can be sent, and doesn't open the camera", async () => {
     await open(nothingYet);
-    screen.getByText(/Anthropic’s AI, through Convex, copies the price from it\. We delete it an hour after the round\./);
+    expect(document.querySelector(".send p")!.textContent)
+      .toContain("Anthropic’s AI copies the price, and we delete the picture (opens in a new tab) an hour after the round.");
     expect(picker().hasAttribute("capture")).toBe(false);
     expect(server.calls["capture:begin"]).not.toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  test.each([1, 2])("says what to look up and how, for someone who hasn't opened it yet (round %i)", async (number) => {
+    await open(playing(["waiting", "waiting"], null, { number }));
+    screen.getByText("Uber Comfort from Test Road to Test Airport");
+    screen.getByText("Open Uber, enter this route and stop at the price.");
+    await change(playing(["waiting", "waiting"], null, { number }, { target: HOTEL }));
+    screen.getByText("Double room at Test Hotel, 12 Mar 2027 to 14 Mar 2027, 2 guests");
+    expect(screen.getByRole("link", { name: "Open the hotel page" }).getAttribute("target")).toBe("_blank");
   });
 
   test("says how everyone is doing", async () => {
@@ -414,6 +424,8 @@ describe("typing the price", () => {
     expect(given.TypePrice.confirmBy).toBe(END + 20_000); // the server waits that long for it to arrive
     await change(playing(["sent", "waiting"], { status: "reading" }));
     expect(given.TypePrice.confirmBy).toBeNull(); // the reading brings its own
+    await pass(END - GO);
+    expect(given.TypePrice.confirmBy).toBe(END + 80_000); // or else the end of everything
     await change(playing(["sent", "waiting"], { status: "check", confirmBy: END + 5_000 }));
     expect(heading()).toBe("TypePrice");
     expect(given.TypePrice.confirmBy).toBe(END + 5_000);

@@ -82,8 +82,19 @@
 }
 
 .said {
-  margin-top: 1rem;
+  margin-top: 0.75rem;
   font-size: var(--text-s);
+}
+
+.said:empty {
+  margin-top: 0;
+}
+
+/* The code that lets the next one in. */
+.way-in {
+  font-size: var(--head-s);
+  font-variant-numeric: tabular-nums;
+  font-weight: 720;
 }
 
 /* On its own line under the two buttons. */

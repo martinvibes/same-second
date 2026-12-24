@@ -2,6 +2,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { api } from "../../convex/_generated/api";
 import { formatPrice } from "../../shared/money";
+import { GO_DELAY_MS } from "../../shared/times";
 import { Crash } from "../components/Crash";
 import { useAct } from "../lib/act";
 import { usePassed } from "../lib/when";
@@ -10,9 +11,12 @@ import { Cards } from "./Cards";
 import { Checked } from "./Checked";
 import { Publish } from "./Publish";
 import { FairSplit } from "./FairSplit";
-import { SAME_ON_BOTH, TryAnother, useSameOnBoth } from "./onYourOwn";
+import { SAME_ON_BOTH, TryAnother, useOwnDevices, useSameOnBoth } from "./onYourOwn";
+import { People, useRemoving } from "./People";
+import type { Seat } from "./seat";
+import { TakeOver, useHostGone } from "./TakeOver";
 import {
-  asked, headline, leftOut, lockedIn, lowest, pastRound, savedMinor, shareText, waitingFor, type Result,
+  arrivals, asked, capital, headline, leftOut, lockedIn, lowest, pastRound, savedMinor, shareText, waitingFor, type Own, type Result,
 } from "./words";
 import "./room.css";
 import "./reveal.css";
@@ -21,10 +25,11 @@ export type View = NonNullable<FunctionReturnType<typeof api.rooms.view>>;
 type Round = NonNullable<View["round"]>;
 
 // From the moment the result arrives: face down until `revealAt`, then everything about it.
-export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<unknown> }) {
+export function Reveal({ view, seat, onAgain }: { view: View; seat: Seat; onAgain: () => Promise<unknown> }) {
   const { round } = view;
   const turned = usePassed(round?.revealAt ?? null);
   const sameOnBoth = useSameOnBoth(round?.result ?? null);
+  const own = useOwnDevices(view);
   if (!round?.result) return null;
 
   // Everything drawn below comes from `result`, and there is none until the flip.
@@ -40,18 +45,20 @@ export function Reveal({ view, onAgain }: { view: View; onAgain: () => Promise<u
           <Cards count={count} result={result} />
           <div aria-live="polite">
             {result && (sameOnBoth ? <h1 className="verdict"><span>{SAME_ON_BOTH}</span></h1>
-              : <Headline result={result} meId={view.meId} flippedAt={round.revealAt!} />)}
+              : <Headline result={result} meId={view.meId} own={own} flippedAt={round.revealAt!} />)}
           </div>
-          {result && <Next view={view} round={round} result={result} onAgain={onAgain} />}
+          {result && <Next view={view} round={round} result={result} own={own} seat={seat} onAgain={onAgain} />}
         </div>
       </div>
-      {result && <Below view={view} round={round} result={result} />}
+      {result && <Below view={view} round={round} result={result} own={own} />}
     </main>
   );
 }
 
-function Headline({ result, meId, flippedAt }: { result: Result; meId: string; flippedAt: number }) {
-  const [first, second] = headline(result, meId);
+type HeadlineProps = { result: Result; meId: string; own: Own; flippedAt: number };
+
+function Headline({ result, meId, own, flippedAt }: HeadlineProps) {
+  const [first, second] = headline(result, meId, own);
   if (!second) return <h1 className="verdict"><span>{first}</span></h1>;
   const currency = result.verdict.currency!;
   const minor = savedMinor(result, meId);
@@ -64,24 +71,28 @@ function Headline({ result, meId, flippedAt }: { result: Result; meId: string; f
   );
 }
 
-type Shown = { view: View; round: Round; result: Result };
+type Shown = { view: View; round: Round; result: Result; own: Own };
 
 const isCompared = ({ verdict }: Result) => verdict.compared.length > 0;
 
-function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise<unknown> }) {
+function Next({ view, round, result, own, seat, onAgain }: Shown & { seat: Seat; onAgain: () => Promise<unknown> }) {
   const { act, busy, problem } = useAct();
+  const { alone, removing, button } = useRemoving(view.players);
+  const hostGone = useHostGone(view);
   const compared = isCompared(result);
+  const host = view.players.find(p => p.isHost)?.nickname;
+  const came = view.players.filter(p => round.statuses.every(({ playerId }) => playerId !== p.playerId));
   return (
     <>
       {!compared && (
         <ul className="reasons">
-          {leftOut(result, view.meId).map(line => <li key={line}>{line}</li>)}
+          {leftOut(result, view.meId, own).map(line => <li key={line}>{line}</li>)}
         </ul>
       )}
       {(view.isHost || compared) && (
         <div className="next">
           {view.isHost && (
-            <button type="button" className="button" disabled={busy} onClick={() => void act(onAgain)}>
+            <button type="button" className="button" disabled={busy || alone} onClick={() => void act(onAgain)}>
               Run it again
             </button>
           )}
@@ -90,7 +101,19 @@ function Next({ view, round, result, onAgain }: Shown & { onAgain: () => Promise
         </div>
       )}
       {problem && <p className="said" role="alert">{problem}</p>}
-      {!view.isHost && <p className="said">{waitingFor(view.players.find(p => p.isHost)?.nickname)}</p>}
+      {!view.isHost && (hostGone
+        ? <TakeOver seat={seat} host={host} to="run the next round" /> : <p className="said">{waitingFor(host)}</p>)}
+      {view.isHost && !alone && <p className="said">It starts for everyone in {GO_DELAY_MS / 1000} seconds.</p>}
+      {view.isHost && alone && (
+        <>
+          <p className="said">Waiting for one more device.</p>
+          <p className="way-in">Room code {view.code}</p>
+        </>
+      )}
+      <output className="said">{arrivals(came.map(p => p.nickname))}</output>
+      {view.isHost && button}
+      {/* Under its button, so that a second tap doesn't land on someone's name. */}
+      {view.isHost && removing && <People view={view} seat={seat} removing />}
     </>
   );
 }
@@ -123,7 +146,7 @@ function Share({ text }: { text: string }) {
   );
 }
 
-function Below({ view, round, result }: Shown) {
+function Below({ view, round, result, own }: Shown) {
   const { target, meId, history, pattern } = view;
   const compared = isCompared(result);
   const past = history.length >= 2; // so this is the third round, or later
@@ -132,9 +155,12 @@ function Below({ view, round, result }: Shown) {
   const low = lowest(result);
   const booker = result.verdict.kind === "same" || low.length > 1 ? null : low[0]?.nickname ?? null;
   const mine = result.verdict.kind === "different" && low.some(p => p.playerId === meId);
+  // The server's line names people: "Mara had the lowest price in 2 of 3 rounds".
+  const first = own && view.players.find(p => pattern?.startsWith(`${p.nickname} had `) && own[p.playerId]);
+  const line = first ? capital(own![first.playerId]!) + pattern!.slice(first.nickname.length) : pattern;
   return (
     <div className="sheet">
-      {compared && <Checked target={target} result={result} meId={meId} />}
+      {compared && <Checked target={target} result={result} meId={meId} own={own} />}
       {compared && target.kind === "ride" && (
         <FairSplit fare={low[0]!.amountMinor} currency={low[0]!.currency} players={round.statuses.length}
           booker={mine ? "you" : booker} />
@@ -143,7 +169,7 @@ function Below({ view, round, result }: Shown) {
       {past && (
         <section>
           <h2>Earlier rounds</h2>
-          {pattern && <p>{pattern}.</p>}
+          {line && <p>{line}.</p>}
           <ul className="past">
             {history.toReversed().map(line => <li key={line.number}>{pastRound(line)}</li>)}
           </ul>

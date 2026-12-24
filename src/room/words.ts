@@ -10,6 +10,10 @@ export type Price = Pick<
   Entry, "playerId" | "nickname" | "device" | "amountMinor" | "isRange" | "currency" | "typed" | "labels" | "clock"
 >;
 export type Result = { verdict: Verdict; prices: Price[] };
+/** For one person with two devices: "your phone" and "your laptop", by whose id they are. */
+export type Own = Record<string, string> | null;
+
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const or = new Intl.ListFormat("en-GB", { type: "disjunction" });
@@ -30,7 +34,8 @@ export const lowest = ({ verdict, prices }: Result) => prices.filter(p => verdic
 
 const NAMED = 3; // more than this and the headline names two and counts the rest
 
-function cheapestDevice(low: Price[], meId: string): string {
+function cheapestDevice(low: Price[], meId: string, own: Own): string {
+  if (own) return own[low[0]!.playerId]!;
   const mine = low.find(p => p.playerId === meId);
   if (mine) return `your ${mine.device}`;
   const named = low.length > NAMED ? low.slice(0, 2) : low;
@@ -63,10 +68,10 @@ function saving(result: Result, meId: string): string {
 }
 
 /** One or two sentences, each for a line of its own. */
-export function headline(result: Result, meId: string): string[] {
+export function headline(result: Result, meId: string, own: Own = null): string[] {
   const { kind, compared, excluded, absent } = result.verdict;
   if (kind === "different") {
-    return [`Book on ${cheapestDevice(lowest(result), meId)}.`, saving(result, meId)];
+    return [`Book on ${cheapestDevice(lowest(result), meId, own)}.`, saving(result, meId)];
   }
   if (kind === "cant_compare") return ["We can’t compare these."];
   if (kind === "not_enough") return ["Not enough prices to compare."];
@@ -117,11 +122,14 @@ export function checks(target: Target, result: Result): Compared[] {
     row("guests", "guests", `${target.guests} ${target.guests === 1 ? "guest" : "guests"}`),
     row("option", "room", target.option),
   ];
+  // Nobody doubts these two unless a screen didn't show them.
+  if (onWord("app")) things.unshift(row("app", "app", target.appName));
+  if (onWord("currency")) things.push(row("currency", "currency", currency!));
+  const compared = comparedPrices(result);
+  const allTyped = things.every(({ sure }) => !sure) && compared.every(p => p.typed);
+  const typed = `${compared.length === 2 ? "Both" : `All ${compared.length}`} prices were typed, so we took your word for the rest.`;
   return [
-    // Nobody doubts these two unless a screen didn't show them.
-    ...(onWord("app") ? [row("app", "app", target.appName)] : []),
-    ...things,
-    ...(onWord("currency") ? [row("currency", "currency", currency!)] : []),
+    ...(allTyped ? [{ same: typed, detail: "", sure: false }] : things),
     sameMoment(result),
     ...(basisUnknown
       ? [{ same: "Taxes may differ", detail: "Not every screen says if they’re included.", sure: false }] : []),
@@ -150,24 +158,25 @@ function byReason(people: { playerId: string; why: string }[]): [string, string[
 }
 
 /** One line for each reason somebody isn't in the comparison. */
-export function leftOut({ verdict, prices }: Result, meId: string): string[] {
+export function leftOut({ verdict, prices }: Result, meId: string, own: Own = null): string[] {
   const everyone = [...prices, ...verdict.absent];
-  const name = (id: string) => everyone.find(p => p.playerId === id)?.nickname ?? "Someone";
+  const name = (id: string) => own?.[id] ?? everyone.find(p => p.playerId === id)?.nickname ?? "Someone";
   const names = (ids: string[]) => {
-    const others = ids.filter(id => id !== meId).map(name);
+    const others = ids.filter(id => own || id !== meId).map(name);
     return and.format(others.length < ids.length ? ["You", ...others] : others);
   };
   const excluded = byReason(verdict.excluded.map(e => ({ ...e, why: e.detail }))).map(([detail, ids]) => {
     const why = curly(/[.!?]$/.test(detail) ? detail : `${detail}.`);
-    if (why.startsWith(OWNER_SAYS)) return why.replace(OWNER_SAYS, `${names(ids)} said`);
+    if (why.startsWith(OWNER_SAYS)) return why.replace(OWNER_SAYS, `${own ? "You" : names(ids)} said`);
     if (Object.values(MIXED).includes(detail)) return why; // about them all, so no names
     // Any other reason speaks of one price, so it's said of one person: whoever is looking, if it's theirs too.
     const first = ids.includes(meId) ? meId : ids[0]!;
     const rest = ids.filter(id => id !== first);
-    return `${first === meId ? "Yours" : name(first)}: ${why}${rest.length > 0 ? ` Same for ${names(rest)}.` : ""}`;
+    return `${first === meId && !own ? "Yours" : name(first)}: ${why}${rest.length > 0 ? ` Same for ${names(rest)}.` : ""}`;
   });
   const absent = byReason(verdict.absent.map(a => ({ ...a, why: WHY[a.why] })));
-  return [...excluded, ...absent.map(([why, ids]) => `${names(ids)} ${why}.`)];
+  const lines = [...excluded, ...absent.map(([why, ids]) => `${names(ids)} ${why}.`)];
+  return own ? lines.map(capital) : lines;
 }
 
 /** `booker` is a name, "you", or null when anyone could book. */
@@ -182,6 +191,10 @@ const PAST = { same: "same price", cant_compare: "couldn’t compare", not_enoug
 
 export const pastRound = ({ number, kind, gapPct }: Pick<Verdict, "kind" | "gapPct"> & { number: number }) =>
   `Round ${number}: ${kind === "different" ? `${gapPct || "under 0.1"}% apart` : PAST[kind]}`;
+
+/** Who came after the round had started. */
+export const arrivals = (names: string[]) =>
+  names.length > 0 ? `${and.format(names)} ${names.length === 1 ? "is" : "are"} in the next round.` : null;
 
 export const waitingFor = (host: string | undefined) => `Waiting for ${host ?? "the host"} to run it again.`;
 

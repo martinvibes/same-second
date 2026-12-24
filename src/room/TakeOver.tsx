@@ -16,13 +16,15 @@ export function useHostGone({ isHost, hostAwaySince }: View): boolean {
   return ready && !isHost && longEnough;
 }
 
-export function TakeOver({ seat }: { seat: Seat }) {
+type Props = { seat: Seat; host?: string; to: "start the round" | "run the next round" };
+
+export function TakeOver({ seat, host = "The host", to }: Props) {
   const takeHost = useMutation(api.rooms.takeHost);
   const { act, busy, problem } = useAct();
   const button = useHandOver();
   return (
     <div className="take-over">
-      <p>Anyone can take over now.</p>
+      <p>{host} seems to have left. You can {to}.</p>
       <Problem>{problem}</Problem>
       <button ref={button} type="button" className="button" aria-busy={busy} onClick={() => act(() => takeHost(seat))}>
         Take over

@@ -20,6 +20,11 @@
   padding-top: 4.5rem;
 }
 
+/* Or it would make the page a line longer than the screen. */
+.frame > .unseen {
+  top: 0;
+}
+
 /* One line over everything: the connection dropped, or a picture didn't go through */
 .line {
   position: fixed;
@@ -78,6 +83,7 @@
 
 .asked + p {
   margin-top: 0.25rem;
+  font-size: var(--text-s); /* one line on a phone */
 }
 
 .dial + .asked {
@@ -262,18 +268,15 @@
   margin-top: 0.75rem;
 }
 
-/* On the lobby it sits where Start would be. Under a result it stays in view, below everything. */
-.take-over p {
-  margin-bottom: 0.75rem;
+/* It sits where the page said whom it waits for. */
+.take-over {
+  max-width: 26rem;
+  margin-top: 1.5rem;
+  overflow-wrap: anywhere;
 }
 
-.frame > .take-over {
-  position: sticky;
-  bottom: 0;
-  padding: 1rem var(--edge) 1.25rem;
-  border-top: 1px solid var(--line);
-  background: var(--white);
-  text-align: center;
+.take-over p {
+  margin-bottom: 0.75rem;
 }
 
 .people {
@@ -308,6 +311,11 @@
 
 .hold .people small {
   color: #bdbdbd;
+}
+
+/* Black on black, so they're as dark as the back of a card. */
+.hold .people .phones rect {
+  fill: #262626;
 }
 
 .now .people small {
@@ -365,6 +373,51 @@
 
 .hold .big {
   color: var(--now);
+}
+
+/* On the GO screen the ring leaves room for what to look up, the button and everyone's names. */
+.now .dial {
+  width: min(100%, 34rem, 33svh);
+}
+
+.now .big {
+  font-size: min(25vw, 11rem, 12.5svh);
+}
+
+.now .dial .left {
+  margin-top: 0.75rem;
+}
+
+.now .people {
+  gap: 0.75rem 1.75rem;
+  margin: 1.5rem 0 0;
+}
+
+.now .people li {
+  display: grid;
+  width: auto;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.625rem;
+  text-align: left;
+}
+
+.now .people svg {
+  grid-row: span 2;
+  height: 2.75rem;
+  margin: 0;
+}
+
+/* Its line is kept free, so nothing moves when the time is up. */
+.asked + .how-long {
+  min-height: 1.5em;
+  margin-top: 0.5rem;
+  font-size: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.next-up {
+  margin-top: 2rem;
 }
 
 .send {
@@ -469,7 +522,7 @@
 }
 
 .cards.two .card {
-  --wide: clamp(8.5rem, 40vw, 14rem);
+  --wide: clamp(8.5rem, min(40vw, 27svh), 14rem); /* so the buttons and the line under them fit on a laptop */
 }
 
 .cards.many .card {
@@ -640,7 +693,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.75rem;
-  margin-top: 2rem;
+  margin-top: 1.5rem;
 }
 
 .hold .button {

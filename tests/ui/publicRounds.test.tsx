@@ -285,7 +285,7 @@ describe("the question under the result", () => {
       history: [1, 2].map(number => ({ number, goAt: GO, kind: "same", gapPct: 0 })),
       round: { number: 3, state: "revealed", goAt: GO, revealAt: Date.now() - 1000, statuses: people, result: resultOf(trio) },
     } as unknown as View;
-    render(<Reveal view={view} onAgain={async () => ({})} />);
+    render(<Reveal view={view} seat={{ code: "4829", playerKey: "x".repeat(32) }} onAgain={async () => ({})} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Tobi");
     for (const shown of ["₦9,800", "₦11,200", "₦12,400", "What we compared", "Split the fare", "Earlier rounds"]) {
       expect(text()).toContain(shown);

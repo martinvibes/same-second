@@ -257,7 +257,7 @@ describe("the same price on both", () => {
         statuses: people.map(p => ({ playerId: p.playerId, status: "locked" })), result: resultOf(prices, absent),
       },
     } as unknown as View;
-    render(<Reveal view={view} onAgain={async () => ({ goAt: 1 })} />);
+    render(<Reveal view={view} seat={{ code: "4829", playerKey: "x".repeat(32) }} onAgain={async () => ({ goAt: 1 })} />);
     expect(words()).not.toContain("Same price"); // nothing is given away before the flip
     expect(screen.queryByRole("link")).toBeNull();
     await pass(1_050);
