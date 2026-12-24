@@ -357,7 +357,7 @@ describe("the public numbers", () => {
     await t.mutation(internal.publish.unpublish, { id: first._id });
     expect((await t.query(api.publish.latest, {})).map(row => row.gapPct)).toEqual([10]);
     expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 1, withGap: 1, middleGapPct: 10 });
-    await t.mutation(internal.publish.unpublish, { id: first._id }); // again: already gone
+    await expect(t.mutation(internal.publish.unpublish, { id: first._id })).rejects.toThrow("No public round has this id.");
     await t.mutation(internal.publish.unpublish, { id: second._id });
     expect(await t.query(api.publish.latest, {})).toEqual([]);
     expect(await t.query(api.publish.stats, {})).toEqual({ rounds: 0, withGap: 0, middleGapPct: null });
