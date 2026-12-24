@@ -15,6 +15,7 @@ vi.mock("../../src/room/Publish", () => ({ Publish: () => null }));
 beforeEach(() => {
   vi.useFakeTimers({ now: GO + 40_000 });
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>(); // not in jsdom
   navigator.sendBeacon = vi.fn<Navigator["sendBeacon"]>(() => true);
 });
 afterEach(() => {
@@ -58,9 +59,11 @@ describe("the host", () => {
   test("can remove someone who has left, with the lobby's list, and is told what the button does", async () => {
     const remove = answers("rooms:removePlayer", { ok: true });
     await open(after({ count: 3 }));
-    screen.getByText("It starts for everyone in 5 seconds.");
+    screen.getByText("It starts 5 seconds after you press, for everyone.");
     expect(button("Remove Ben")).toBeNull();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     await press("Remove someone");
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toEqual([screen.getByRole("list", { name: "Remove someone" })]);
     expect(button("Remove Ana")).toBeNull();
     await press("Remove Ben");
     expect(remove).toHaveBeenCalledExactlyOnceWith({ ...seat(), playerId: "player1" });
@@ -77,7 +80,7 @@ describe("the host", () => {
     expect(button("Run it again")!.disabled).toBe(true);
     screen.getByText("Waiting for one more device.");
     screen.getByText("Room code 0482");
-    expect(screen.queryByText("It starts for everyone in 5 seconds.")).toBeNull();
+    expect(screen.queryByText("It starts 5 seconds after you press, for everyone.")).toBeNull();
     expect(button("Remove someone") ?? button("Done")).toBeNull();
     await change(after({ count: 2 }));
     expect(button("Run it again")!.disabled).toBe(false);

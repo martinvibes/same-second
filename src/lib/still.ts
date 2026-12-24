@@ -2,7 +2,10 @@ import { useSyncExternalStore } from "react";
 
 const query = () => window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
-// True when the person has asked their device for less movement.
+/** Whether the person has asked their device for less movement, asked just before something moves. */
+export const prefersStill = () => query()?.matches ?? true;
+
+// The same, drawn again when they change it.
 export const usePrefersStill = () =>
   useSyncExternalStore(
     (changed) => {
@@ -10,5 +13,5 @@ export const usePrefersStill = () =>
       media?.addEventListener("change", changed);
       return () => media?.removeEventListener("change", changed);
     },
-    () => query()?.matches ?? true,
+    prefersStill,
   );

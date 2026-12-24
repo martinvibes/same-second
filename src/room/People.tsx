@@ -1,6 +1,6 @@
 // Who is in the room, and the host's way to remove someone, in the lobby and under a result.
 import { useMutation } from "convex/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { Problem } from "../components/Problem";
 import { useAct } from "../lib/act";
@@ -22,12 +22,12 @@ export function useRemoving(players: View["players"]) {
   return { alone, removing, button };
 }
 
-type PeopleProps = { view: View; seat: Seat; removing: boolean; children?: ReactNode };
+type PeopleProps = { view: View; seat: Seat; removing: boolean; ref?: Ref<HTMLUListElement>; children?: ReactNode };
 
-export function People({ view, seat, removing, children }: PeopleProps) {
+export function People({ view, seat, removing, ref, children }: PeopleProps) {
   const { players, meId } = view;
   return (
-    <ul className="people">
+    <ul ref={ref} className="people" aria-label={removing ? "Remove someone" : undefined}>
       {players.map(({ playerId, nickname, device }) => (
         <Person key={playerId} name={nickname} note={playerId === meId ? `this ${device}` : device} ready>
           {removing && playerId !== meId && <Remove seat={seat} playerId={playerId} nickname={nickname} />}

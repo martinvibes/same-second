@@ -5,21 +5,27 @@ import { DIDNT_GO } from "../lib/act";
 import { curly } from "../lib/curly";
 import { ImageProblem, shrinkImage } from "../lib/image";
 import { sendPicture } from "../lib/sendPicture";
+import type { View } from "./Reveal";
 import type { Seat } from "./seat";
 
 type Shot = { attempt: number; url: string };
-type Trouble = { why: string; attempt?: number }; // which attempt it's about, if the server's answer was about one
+type Trouble = { why: string; attempt?: number; lost?: boolean }; // which attempt it's about, and whether no answer came
+type Mine = Pick<NonNullable<NonNullable<View["round"]>["mine"]>, "attempt" | "status">;
 
 // Sends a screenshot: shrink it, tell the server one is coming, send it.
 // Another can be picked meanwhile. The older one keeps going until the server has accepted the newer, which may
 // turn out not to be a picture, or come too late. So the newest one the server accepted wins.
-// `retake` is the attempt that came back as no price screen, if that's how things stand.
-export function useSend({ code, playerKey }: Seat, retake: number | null) {
+// `mine` is what the round shows of theirs. It can know that a picture is there before the upload's answer comes, and
+// also when that answer got lost.
+export function useSend({ code, playerKey }: Seat, mine: Mine | null | undefined) {
   const begin = useMutation(api.capture.begin);
-  const [sending, setSending] = useState(false);
+  const [under, setUnder] = useState<number | null>(null); // the newest one under way: its attempt, or 0 before it has one
   const [problem, setProblem] = useState<Trouble | null>(null);
   const [shot, setShot] = useState<Shot | null>(null); // to show them what they sent
   const [arrived, setArrived] = useState(0); // the attempt whose picture the server has, which it can say before the round does
+  const isThere = (attempt?: number) =>
+    !!attempt && !!mine && (mine.attempt > attempt || (mine.attempt === attempt && mine.status !== "sending"));
+  const retake = mine?.status === "retake" ? mine.attempt : null;
   const [seen, setSeen] = useState(retake);
   if (seen !== retake) {
     setSeen(retake);
@@ -27,7 +33,7 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
     if (retake !== null && problem?.attempt !== retake) setProblem(null);
   }
   const picked = useRef(0);
-  const live = useRef(new Set<number>()); // the picks still under way, by number: a higher one is newer
+  const live = useRef(new Map<number, number>()); // the picks still under way, by number (a higher one is newer), and their attempts
   const lastBegin = useRef<Promise<unknown>>(Promise.resolve());
   const upload = useRef<AbortController>(null);
 
@@ -45,16 +51,20 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
   const send = useCallback(async (file: File) => {
     const picks = live.current;
     const pick = ++picked.current;
-    picks.add(pick);
-    setSending(true);
+    const note = (attempt: number) => {
+      picks.set(pick, attempt);
+      setUnder([...picks.values()].at(-1)!);
+    };
+    note(0);
     setProblem(null);
-    const end = (why: string | null, attempt?: number) => {
+    const end = (why: string | null, attempt?: number, lost?: boolean) => {
       if (!picks.delete(pick)) return; // replaced, or the round is gone
-      setSending(picks.size > 0);
+      setUnder([...picks.values()].at(-1) ?? null);
       // While a newer one is under way, how the older one ended is no news.
-      if (why && [...picks].every(other => other < pick)) setProblem({ why: curly(why), attempt });
+      if (why && [...picks.keys()].every(other => other < pick)) setProblem({ why: curly(why), attempt, lost });
     };
 
+    let accepted: number | undefined;
     try {
       const picture = await shrinkImage(file);
       const bytes = await picture.arrayBuffer();
@@ -66,10 +76,12 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
       if ("problem" in begun) return end(begun.problem);
 
       // Accepted: the server has let go of any older one.
-      for (const other of picks) if (other < pick) picks.delete(other);
+      for (const other of picks.keys()) if (other < pick) picks.delete(other);
       upload.current?.abort();
       upload.current = new AbortController();
       const { entryId, attempt } = begun;
+      accepted = attempt;
+      note(attempt);
       setShot({ attempt, url: URL.createObjectURL(picture) });
 
       const answer = await sendPicture(api.capture.send, { entryId, attempt, playerKey, bytes }, upload.current);
@@ -78,9 +90,11 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
       setArrived(attempt);
       end(null);
     } catch (error) {
-      end(error instanceof ImageProblem ? error.message : DIDNT_GO);
+      end(error instanceof ImageProblem ? error.message : DIDNT_GO, accepted, true);
     }
   }, [begin, code, playerKey]);
 
-  return { send, sending, arrived, problem: problem?.why ?? null, shot };
+  const sending = under !== null ? !isThere(under) : mine?.status === "sending" && mine.attempt === arrived;
+  const old = problem?.lost && isThere(problem.attempt);
+  return { send, sending, problem: old ? null : problem?.why ?? null, shot };
 }

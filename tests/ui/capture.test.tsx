@@ -512,6 +512,7 @@ describe("checking what was read", () => {
 
   test("another picture can be sent until the time is up, and a failure is said there", async () => {
     await open(check(), END - 1_000);
+    answers("capture:begin", { entryId: "entry1", attempt: 2 });
     const click = vi.spyOn(picker(), "click");
     given.CheckYours.onSendAnother();
     expect(click).toHaveBeenCalled();

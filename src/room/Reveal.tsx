@@ -5,6 +5,7 @@ import { formatPrice } from "../../shared/money";
 import { GO_DELAY_MS } from "../../shared/times";
 import { Crash } from "../components/Crash";
 import { useAct } from "../lib/act";
+import { prefersStill } from "../lib/still";
 import { usePassed } from "../lib/when";
 import { Amount } from "./Amount";
 import { Cards } from "./Cards";
@@ -73,6 +74,10 @@ function Headline({ result, meId, own, flippedAt }: HeadlineProps) {
 
 type Shown = { view: View; round: Round; result: Result; own: Own };
 
+// The list opens at the bottom of the page, which is often below the screen.
+const bringIn = (list: HTMLUListElement | null) =>
+  list?.scrollIntoView({ block: "nearest", behavior: prefersStill() ? "auto" : "smooth" });
+
 const isCompared = ({ verdict }: Result) => verdict.compared.length > 0;
 
 function Next({ view, round, result, own, seat, onAgain }: Shown & { seat: Seat; onAgain: () => Promise<unknown> }) {
@@ -103,7 +108,7 @@ function Next({ view, round, result, own, seat, onAgain }: Shown & { seat: Seat;
       {problem && <p className="said" role="alert">{problem}</p>}
       {!view.isHost && (hostGone
         ? <TakeOver seat={seat} host={host} to="run the next round" /> : <p className="said">{waitingFor(host)}</p>)}
-      {view.isHost && !alone && <p className="said">It starts for everyone in {GO_DELAY_MS / 1000} seconds.</p>}
+      {view.isHost && !alone && <p className="said">It starts {GO_DELAY_MS / 1000} seconds after you press, for everyone.</p>}
       {view.isHost && alone && (
         <>
           <p className="said">Waiting for one more device.</p>
@@ -113,7 +118,7 @@ function Next({ view, round, result, own, seat, onAgain }: Shown & { seat: Seat;
       <output className="said">{arrivals(came.map(p => p.nickname))}</output>
       {view.isHost && button}
       {/* Under its button, so that a second tap doesn't land on someone's name. */}
-      {view.isHost && removing && <People view={view} seat={seat} removing />}
+      {view.isHost && removing && <People ref={bringIn} view={view} seat={seat} removing />}
     </>
   );
 }

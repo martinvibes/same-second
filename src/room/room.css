@@ -295,6 +295,7 @@
   justify-content: center;
   gap: 1.5rem 1.25rem;
   margin: min(2.5rem, 4svh) 0;
+  scroll-margin-bottom: 1.5rem;
   padding: 0;
   list-style: none;
 }

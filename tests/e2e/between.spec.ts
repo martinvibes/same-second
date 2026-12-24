@@ -45,6 +45,7 @@ test("late arrivals wait for the next round, and the host goes on without whoeve
   // The phone's owner has gone home.
   await phone.close();
   await laptop.getByRole("button", { name: "Remove someone" }).click();
+  for (const name of ["Remove Phone", "Remove Third"]) await expect(laptop.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
   await look(laptop, "between-3-removing-laptop");
   await laptop.getByRole("button", { name: "Remove Phone" }).click();
   await expect(laptop.getByRole("button", { name: "Remove Phone" })).toHaveCount(0);

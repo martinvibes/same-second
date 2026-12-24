@@ -1,7 +1,7 @@
 // Two pictures at once: every order in which their steps can finish, against the server's own rule for attempts.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ImageProblem, shrinkImage } from "../../src/lib/image";
 import { useSend } from "../../src/room/useSend";
 import { answered, answers, posted, resetServer } from "./room";
@@ -38,10 +38,11 @@ function orders(a: number, b: number): string[] {
 }
 
 let wrong: { shrink?: Error; begin?: Error | { problem: string }; upload?: Error }; // what goes wrong for B...
-let lostA: boolean; // ...and whether A is lost on the way
+let lostA: boolean; // ...whether A's upload is lost on the way
+let refusesA: string | null; // ...and what the server says instead of taking A
 
 beforeEach(() => {
-  [row, accepted, waiting, wrong, lostA] = [{ attempt: 0, picture: null }, [], { A: [], B: [] }, {}, false];
+  [row, accepted, waiting, wrong, lostA, refusesA] = [{ attempt: 0, picture: null }, [], { A: [], B: [] }, {}, false, null];
   let made = 0;
   URL.createObjectURL = vi.fn<typeof URL.createObjectURL>(() => `blob:${++made}`);
   URL.revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>();
@@ -58,6 +59,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal("fetch", vi.fn<typeof fetch>((...call) => step(pick => {
     if (pick === "A" && lostA) throw new TypeError("offline");
+    if (pick === "A" && refusesA) return answered({ problem: refusesA });
     if (pick === "B" && wrong.upload) throw wrong.upload;
     const { args, picture } = posted(call);
     if (args.attempt === row.attempt && !row.picture) row.picture = picture as Pick; // even if nobody waits for the answer
@@ -117,4 +119,66 @@ test("a picture picked in one round never goes into the next", async () => {
   unmount();
   for (let i = 0; i < STEPS; i++) for (const pick of ["A", "B"] as const) await next(pick);
   expect(accepted).toEqual([]);
+});
+
+describe("the round knows before the upload's own answer comes", () => {
+  type Mine = Parameters<typeof useSend>[1];
+  function sendOne() {
+    const seat = { code: "0482", playerKey: "key" };
+    const hook = renderHook(({ mine }: { mine: Mine }) => useSend(seat, mine), { initialProps: { mine: null as Mine } });
+    const pick = (name: Pick) => act(() => sender.run(name, () => void hook.result.current.send(new File([], name))));
+    const shows = (attempt: number, status: NonNullable<Mine>["status"]) => hook.rerender({ mine: { attempt, status } });
+    return { result: hook.result, pick, shows };
+  }
+
+  test("a picture that has been read is no longer on its way", async () => {
+    const { result, pick, shows } = sendOne();
+    pick("A");
+    await next("A");
+    await next("A"); // accepted, and the upload is under way
+    shows(1, "sending");
+    expect(result.current.sending).toBe(true);
+    shows(1, "check");
+    expect(result.current.sending).toBe(false);
+    await next("A");
+    expect(result.current).toMatchObject({ sending: false, problem: null });
+  });
+
+  test("but the next one is, from the moment it's picked", async () => {
+    const { result, pick, shows } = sendOne();
+    pick("A");
+    for (let i = 0; i < STEPS; i++) await next("A");
+    shows(1, "check");
+    pick("B");
+    expect(result.current.sending).toBe(true);
+    await next("B");
+    await next("B");
+    expect(result.current.sending).toBe(true); // accepted, and the round still shows the first
+    shows(2, "sending");
+    expect(result.current.sending).toBe(true);
+    shows(2, "reading");
+    expect(result.current.sending).toBe(false);
+  });
+
+  test("an answer that got lost is no news once the picture is there", async () => {
+    for (const status of ["reading", "check", "retake", "locked"] as const) {
+      [row, accepted, waiting, lostA] = [{ attempt: 0, picture: null }, [], { A: [], B: [] }, true];
+      const { result, pick, shows } = sendOne();
+      pick("A");
+      for (let i = 0; i < STEPS; i++) await next("A");
+      shows(1, "sending");
+      expect(result.current.problem).toBe(RETRY); // as far as anyone knows it never arrived
+      shows(1, status);
+      expect({ status, problem: result.current.problem }).toEqual({ status, problem: null });
+    }
+  });
+
+  test("what the server itself said about it stays", async () => {
+    refusesA = "Type the price instead.";
+    const { result, pick, shows } = sendOne();
+    pick("A");
+    for (let i = 0; i < STEPS; i++) await next("A");
+    shows(1, "check");
+    expect(result.current.problem).toBe("Type the price instead.");
+  });
 });

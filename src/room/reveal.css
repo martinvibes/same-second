@@ -156,6 +156,7 @@ p + .past {
 .pick.list label {
   padding: 0.5rem 1rem;
   place-items: center start;
+  text-align: left;
 }
 
 .pick.offers label {
