@@ -133,14 +133,13 @@
 
 .pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); /* a date needs that much */
+  grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr)); /* a date needs that much */
   column-gap: 0.75rem;
 }
 
 .pick {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   margin: 0 0 1.5rem;
   padding: 0;
@@ -150,7 +149,10 @@
 .pick label {
   display: grid;
   min-height: 3.5rem;
+  flex: 1 1 0;
   place-items: center;
+  padding: 0 0.5rem;
+  text-align: center;
   border: 2px solid var(--line);
   border-radius: var(--corner);
   font-weight: 640;
@@ -215,7 +217,8 @@
 /* The lobby */
 .code {
   display: flex;
-  gap: clamp(0.5rem, 1.6vw, 1rem);
+  gap: min(clamp(0.5rem, 1.6vw, 1rem), 2.5vw);
+  max-width: 100%;
   margin: min(2rem, 3.5svh) 0 1rem;
 }
 
@@ -227,7 +230,8 @@
   border-radius: 24% / 15%;
   background: var(--black);
   color: var(--now);
-  font-size: clamp(3rem, min(13vw, 8.8svh), 6rem);
+  min-width: 0;
+  font-size: min(clamp(3rem, min(13vw, 8.8svh), 6rem), 15vw);
   font-stretch: 108%;
   font-variant-numeric: tabular-nums;
   font-weight: 760;
@@ -248,8 +252,13 @@
   height: 8.5rem;
 }
 
+.invite > div {
+  min-width: 0;
+}
+
 .invite p {
   margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 .invite .button {
@@ -334,7 +343,7 @@
   position: relative;
   display: grid;
   width: min(100%, 34rem, 52svh);
-  min-width: 15rem;
+  min-width: min(15rem, 100%);
   aspect-ratio: 1;
   place-items: center;
   margin: 0 auto;
@@ -386,6 +395,7 @@
 
 .now .dial .left {
   margin-top: 0.75rem;
+  font-size: min(var(--text-l), 6vw, 3.1svh); /* inside the ring, however large the text */
 }
 
 .now .people {

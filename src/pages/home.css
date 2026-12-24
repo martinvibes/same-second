@@ -1,3 +1,7 @@
+.home {
+  container-type: inline-size;
+}
+
 .home > .top {
   background: var(--now);
 }
@@ -8,7 +12,7 @@
   min-height: calc(100svh - 4.5rem);
   background: var(--now);
   place-items: center;
-  padding: 4.5rem 3.25rem;
+  padding: 4.5rem min(3.25rem, 14.5vw);
 }
 
 .stage .ring {
@@ -88,17 +92,18 @@
   width: 100%;
 }
 
+/* In the corner that the ring leaves free. */
 .pause {
   position: absolute;
-  right: var(--edge);
-  bottom: 1.25rem;
+  right: 0;
+  bottom: 0;
   display: grid;
   width: 2.75rem;
   height: 2.75rem;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: var(--now);
+  background: none;
   cursor: pointer;
 }
 
@@ -139,6 +144,7 @@
 }
 
 .phones {
+  max-width: 100%;
   height: 6.5rem;
 }
 
@@ -168,12 +174,12 @@
 .items {
   display: grid;
   grid-template-columns: repeat(16, auto);
-  gap: clamp(0.3rem, 0.8vw, 0.625rem);
+  gap: min(clamp(0.3rem, 0.8vw, 0.625rem), 1.4vw);
   margin-bottom: 3rem;
 }
 
 .items i {
-  width: clamp(0.75rem, 2vw, 1.375rem);
+  width: min(clamp(0.75rem, 2vw, 1.375rem), 3.4vw);
   aspect-ratio: 1 / 2;
   border: 1.5px solid #6b6b6b;
   border-radius: 25% / 12.5%;
@@ -205,9 +211,32 @@
   margin-right: auto;
 }
 
+/* Large text on a narrow screen has no room inside the ring, so it goes under it. */
+@container (max-width: 19rem) {
+  .stage {
+    padding: 1rem var(--edge) 4rem;
+    gap: 2rem;
+  }
+
+  .stage .ring {
+    position: static;
+    width: 100%;
+    height: 7rem;
+  }
+
+  .pitch h1 {
+    font-size: var(--head);
+  }
+}
+
 @media (min-width: 48rem) {
   .stage {
     padding: 6rem 6rem 7rem;
+  }
+
+  .pause {
+    right: var(--edge);
+    bottom: 1.25rem;
   }
 
   .stage .ring {

@@ -13,9 +13,10 @@
   --text: 1.125rem;
   --text-l: clamp(1.1875rem, 1.05rem + 0.6vw, 1.4375rem);
   --head-s: 1.375rem;
-  --head: clamp(2rem, 1.4rem + 2.6vw, 3.5rem);
-  --head-l: clamp(2rem, 0.75rem + 6.4vw, 6rem);
+  /* With large text, the headings and the edges stop growing before a word is wider than the screen. */
+  --head: min(clamp(2rem, 1.4rem + 2.6vw, 3.5rem), 12vw);
+  --head-l: min(clamp(2rem, 0.75rem + 6.4vw, 6rem), 9.5vw);
 
   --corner: 0.875rem;
-  --edge: clamp(1.25rem, 4vw, 3rem);
+  --edge: min(clamp(1.25rem, 4vw, 3rem), 6vw);
 }
