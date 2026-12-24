@@ -9,7 +9,7 @@ import { getPlayerKey } from "../../src/lib/identity";
 import { ImageProblem, shrinkImage } from "../../src/lib/image";
 import { Reveal, type View } from "../../src/room/Reveal";
 import { GO, gone, hotel, price, resultOf, ride } from "../madeUp";
-import { answers, pass, resetServer, settle } from "./room";
+import { answered, answers, pass, posted, resetServer, settle } from "./room";
 
 /** What each query has to say. The rest of the server is the one in room.tsx. */
 const { queries } = vi.hoisted(() => ({ queries: {} as Record<string, unknown> }));
@@ -245,9 +245,9 @@ describe("the reader on its own", () => {
   const shot = new File(["x"], "shot.png", { type: "image/png" });
   const upload = vi.fn<typeof fetch>();
   beforeEach(() => {
-    upload.mockReset().mockImplementation(async () => Response.json({ ok: true }));
+    upload.mockReset().mockImplementation(async () => answered({ ok: true }));
     vi.stubGlobal("fetch", upload);
-    answers("demo:begin", { demoId: "demo1", uploadUrl: "https://test.invalid/upload" });
+    answers("demo:begin", { demoId: "demo1" });
   });
   const choose = async (file: File = shot) => {
     fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
@@ -265,13 +265,16 @@ describe("the reader on its own", () => {
   });
 
   test("a screenshot goes up with no room, and what was copied is shown as written", async () => {
-    const begin = answers("demo:begin", { demoId: "demo1", uploadUrl: "https://test.invalid/upload" });
+    const begin = answers("demo:begin", { demoId: "demo1" });
     queries["demo:mine"] = { status: "reading", raw: null };
     const { rerender } = page();
     await choose();
     expect(shrinkImage).toHaveBeenCalledExactlyOnceWith(shot); // so nothing hidden in it is sent
     expect(begin).toHaveBeenCalledExactlyOnceWith({ playerKey: getPlayerKey() });
-    expect(upload).toHaveBeenCalledExactlyOnceWith("https://test.invalid/upload", expect.objectContaining({ method: "POST" }));
+    expect(upload).toHaveBeenCalledOnce();
+    expect(posted(upload.mock.calls[0]!)).toEqual({
+      url: "https://test.invalid/api/mutation", path: "demo:send", args: { demoId: "demo1", playerKey: getPlayerKey() }, picture: "x",
+    });
     expect(said()).toBe("Reading your screenshot.");
 
     queries["demo:mine"] = { status: "read", raw: RAW };
@@ -350,7 +353,7 @@ describe("the reader on its own", () => {
     ["a file that isn't a picture", () => void vi.mocked(shrinkImage).mockRejectedValue(new ImageProblem("That isn’t a picture. Send a screenshot.")),
       "That isn’t a picture. Send a screenshot."],
     ["an upload that fails", () => void upload.mockResolvedValue(new Response("", { status: 500 })), "That didn’t go through. Try again."],
-    ["a refused picture", () => void upload.mockResolvedValue(Response.json({ problem: "That picture is too big." }, { status: 413 })), "That picture is too big."],
+    ["a refused picture", () => void upload.mockResolvedValue(answered({ problem: "That picture is too big." })), "That picture is too big."],
   ])("%s shows its sentence, and another can be chosen", async (_, breaks, sentence) => {
     breaks();
     queries["demo:mine"] = { status: "read", raw: RAW };
@@ -358,9 +361,9 @@ describe("the reader on its own", () => {
     await choose();
     expect(screen.getByRole("alert").textContent).toBe(sentence);
     expect(screen.queryByRole("table")).toBeNull();
-    answers("demo:begin", { demoId: "demo2", uploadUrl: "https://test.invalid/upload" });
+    answers("demo:begin", { demoId: "demo2" });
     vi.mocked(shrinkImage).mockReset().mockImplementation(async file => file);
-    upload.mockImplementation(async () => Response.json({ ok: true }));
+    upload.mockImplementation(async () => answered({ ok: true }));
     await choose();
     expect(screen.queryByRole("alert")).toBeNull();
     screen.getByRole("table");

@@ -4,9 +4,10 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ImageProblem, shrinkImage } from "../../src/lib/image";
 import { useSend } from "../../src/room/useSend";
-import { answers, resetServer } from "./room";
+import { answered, answers, posted, resetServer } from "./room";
 
 vi.mock("convex/react", async () => (await import("./room")).convexReact);
+vi.mock("../../src/lib/convex", () => ({ convex: { url: "https://test.invalid" } }));
 vi.mock("../../src/lib/image", () => ({ ImageProblem: class extends Error {}, shrinkImage: vi.fn<typeof shrinkImage>() }));
 
 type Pick = "A" | "B"; // B is picked after A, and before anything has happened to A
@@ -53,14 +54,15 @@ beforeEach(() => {
     if (pick === "B" && wrong.begin) return wrong.begin;
     accepted.push(pick);
     row = { attempt: row.attempt + 1, picture: null };
-    return { entryId: "entry1", attempt: row.attempt, uploadUrl: `https://test.invalid/${row.attempt}` };
+    return { entryId: "entry1", attempt: row.attempt };
   }));
-  vi.stubGlobal("fetch", vi.fn<typeof fetch>((url, options) => step(pick => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>((...call) => step(pick => {
     if (pick === "A" && lostA) throw new TypeError("offline");
     if (pick === "B" && wrong.upload) throw wrong.upload;
-    if (url === `https://test.invalid/${row.attempt}` && !row.picture) row.picture = pick; // even if nobody waits for the answer
-    return Response.json({ ok: true });
-  }, options!.signal)));
+    const { args, picture } = posted(call);
+    if (args.attempt === row.attempt && !row.picture) row.picture = picture as Pick; // even if nobody waits for the answer
+    return answered({ ok: true });
+  }, call[1]!.signal)));
 });
 afterEach(() => {
   cleanup();

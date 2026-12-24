@@ -9,10 +9,10 @@ import { useAct } from "../lib/act";
 import { curly } from "../lib/curly";
 import { getPlayerKey } from "../lib/identity";
 import { ImageProblem, shrinkImage } from "../lib/image";
+import { sendPicture } from "../lib/sendPicture";
 import { useLasting } from "../lib/when";
 import { Problem } from "./Problem";
 
-const UPLOAD_MS = 60_000;
 const READING_MS = 120_000; // then nobody waits any longer
 
 // The screenshot reader without a room: send one, see what it copied.
@@ -37,13 +37,9 @@ export function ReaderDemo() {
       if ("problem" in picture) return picture;
       const begun = await begin({ playerKey });
       if ("problem" in begun) return begun;
-      const upload = await fetch(begun.uploadUrl, {
-        method: "POST", headers: { "Content-Type": picture.type }, body: picture, signal: AbortSignal.timeout(UPLOAD_MS),
-      });
-      const answer: { ok?: true; problem?: string } = await upload.json();
-      if (answer.problem) return { problem: answer.problem };
-      if (!answer.ok) throw new Error("upload failed");
-      return begun;
+      const { demoId } = begun;
+      const answer = await sendPicture(api.demo.send, { demoId, playerKey, bytes: await picture.arrayBuffer() });
+      return "problem" in answer ? answer : begun;
     });
     if (sent) setDemoId(sent.demoId);
   }

@@ -4,8 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   test: {
-    // Empty, or a test could reach the backend named in someone's .env.local. The other is set by Convex itself.
-    env: { VITE_CONVEX_URL: "", CONVEX_SITE_URL: "https://test.invalid" },
+    env: { VITE_CONVEX_URL: "" }, // or a test could reach the backend named in someone's .env.local
     projects: [
       {
         extends: true,

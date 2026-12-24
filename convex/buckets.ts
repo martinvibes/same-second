@@ -9,15 +9,14 @@ const ADDRESS_MICROS = 1_000_000; // $1 of AI for any one address, refilling ove
 // A token bucket starts full and refills steadily: `rate` at once, then `rate` more per period. Spread
 // out, nearly twice `rate` gets through in one period (19 in the first minute of "10 a minute").
 //
-// A device key is made up by the caller, so what matters is also counted by network address. Friends on
-// one Wi-Fi, and phones on one mobile network, share an address, so that limit is generous.
+// A device key is made up by the caller, so what matters is also counted by network address. People on
+// one Wi-Fi or mobile network share an address, so that limit is generous.
 //
 // The app-wide ones bound what everyone together can do: 300 rooms an hour is under 10,000 a day, so
 // codes can't run out. One address can use up a fifth of the rooms and a twentieth of the wrong codes.
 // Someone with many addresses can use up all of them, and then nobody else opens a room, or mistypes a
-// code, until they refill. Their shards cut write conflicts only between calls from different
-// addresses, as each address has one bucket. Each shard holds 20, and refusals can start about a tenth
-// below the total.
+// code, until they refill. Their shards cut write conflicts only between addresses, as each address has
+// one bucket. Each shard holds 20, and refusals can start about a tenth below the total.
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   createRoom: { kind: "token bucket", rate: 10, period: HOUR }, // per device
   createRoomAddress: { kind: "token bucket", rate: 60, period: HOUR },
@@ -29,10 +28,12 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   joinAddress: { kind: "token bucket", rate: 30, period: MINUTE },
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
   screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
+  // Pictures stored for rounds. Counted a moment later, or friends sending at once would clash.
+  pictureAddress: { kind: "token bucket", rate: 120, period: HOUR, applyUpdates: "asynchronously" },
   demo: { kind: "token bucket", rate: 5, period: HOUR }, // per device, for a screenshot without a room
   demoAddress: { kind: "token bucket", rate: 30, period: HOUR },
   demoAnyone: { kind: "token bucket", rate: 300, period: HOUR, shards: 15 },
-  publicAddress: { kind: "fixed window", rate: 10, period: DAY, start: 0 }, // rounds published in one UTC day
+  publicAddress: { kind: "fixed window", rate: 10, period: DAY, start: 0 }, // rounds in one UTC day
   publicAnyone: { kind: "fixed window", rate: 100, period: DAY, start: 0 },
   aiSpendAddress: { kind: "token bucket", rate: ADDRESS_MICROS, period: DAY }, // what its AI readings cost, in millionths
 });

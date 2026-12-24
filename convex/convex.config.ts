@@ -6,7 +6,7 @@ import workpool from "@convex-dev/workpool/convex.config";
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
 
-// The site owns "/", so the app's own HTTP routes live under /api.
+// The site owns "/". The app has no HTTP routes of its own; any would live under /api.
 const app = defineApp({ httpPrefix: "/api", env: { ADDRESS_SECRET: v.optional(v.string()) } });
 app.use(staticHosting, { httpPrefix: "/" });
 app.use(presence);

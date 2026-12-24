@@ -2,7 +2,7 @@
 // One that shouldn't be there is taken down by hand, with the id its row has on Convex's dashboard:
 // npx convex run publish:unpublish '{"id":"…"}'
 import { TableAggregate } from "@convex-dev/aggregate";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { components } from "./_generated/api";
 import type { DataModel, Doc } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
@@ -71,7 +71,7 @@ export const unpublish = internalMutation({
   args: { id: v.id("publicRounds") },
   handler: async (ctx, { id }) => {
     const row = await ctx.db.get("publicRounds", id);
-    if (!row) return;
+    if (!row) throw new ConvexError("No public round has this id.");
     await gaps.deleteIfExists(ctx, row);
     await ctx.db.delete("publicRounds", id);
   },
