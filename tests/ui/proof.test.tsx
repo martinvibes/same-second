@@ -38,7 +38,7 @@ describe("the proof page", () => {
   test("puts our numbers beside the published ones, all from proof.json", () => {
     render(<App />);
     expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual(["Measure", "Our check", "Published"]);
-    expect(row(/^Items with more than one price/)).toEqual(["25% (10 of 40)", "31%"]);
+    expect(row(/^Items with more than one price/)).toEqual(["25% (10\u00a0of\u00a040)", "31%"]);
     expect(row(/Average gap/)).toEqual(["7.7%", "8%"]);
     expect(row(/Largest gap/)).toEqual(["9.9%", "12%"]);
     expect(text()).toContain("3 February 2031");
