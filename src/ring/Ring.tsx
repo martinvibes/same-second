@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { type Beat, PHONES, beatAt, revealed } from "./beat";
-import { type Spot, ringSpots } from "./geometry";
-import { BLACK, LOWEST, NOW, type Size, WHITE, fit, paintPhones } from "./paint";
+import { layOut } from "./geometry";
+import { BLACK, LOWEST, NOW, WHITE, fit, paintPhones } from "./paint";
 
 type Props = { playing: boolean; now?: () => number };
 
@@ -15,8 +15,7 @@ export function Ring({ playing, now = Date.now }: Props) {
     const ctx = el?.getContext("2d");
     if (!el || !ctx) return;
 
-    let spots: Spot[] = [];
-    let size: Size = { width: 0, length: 0 };
+    let ring = layOut(0, 0, PHONES);
     let frame = 0;
     let shown = "";
 
@@ -25,21 +24,12 @@ export function Ring({ playing, now = Date.now }: Props) {
       if (key === shown) return;
       shown = key;
       last.current = beat;
-      paintBeat(ctx, spots, size, beat);
+      paintBeat(ctx, ring, beat);
     };
 
     const measure = () => {
       const { width, height } = fit(el, ctx);
-      // On a tall, narrow screen the ring squares off, which leaves room for the words.
-      const tall = width < height * 0.75;
-      const each = (2 * (width + height) * (tall ? 0.94 : 0.86)) / PHONES;
-      size = { width: each * 0.54, length: each * 1.08 };
-      const inset = size.length * 0.72;
-      spots = ringSpots(width - inset * 2, height - inset * 2, PHONES, tall ? 6 : 2.6).map((spot) => ({
-        ...spot,
-        x: spot.x + inset,
-        y: spot.y + inset,
-      }));
+      ring = layOut(width, height, PHONES);
       shown = "";
       show(playing ? beatAt(now()) : (last.current ?? revealed()));
     };
@@ -61,12 +51,12 @@ export function Ring({ playing, now = Date.now }: Props) {
   return <canvas ref={canvas} className="ring" aria-hidden="true" />;
 }
 
-function paintBeat(ctx: CanvasRenderingContext2D, spots: Spot[], size: Size, { turn, present, lower }: Beat) {
+function paintBeat(ctx: CanvasRenderingContext2D, { spots, size, step }: ReturnType<typeof layOut>, { turn, present, lower }: Beat) {
   const facing = turn > 0.5;
   const squash = Math.max(0.04, Math.abs(Math.cos(turn * Math.PI)));
   paintPhones(ctx, spots, size, (i) => {
     if (!facing) return i < present ? { fill: BLACK, camera: NOW, squash } : { fill: BLACK, alpha: 0.14, squash };
     if (!lower.has(i)) return { fill: BLACK, screen: WHITE, squash };
-    return { fill: BLACK, screen: LOWEST, squash, inwards: (turn - 0.5) * 2 * size.length * 0.32 };
+    return { fill: BLACK, screen: LOWEST, squash, inwards: (turn - 0.5) * 2 * step };
   });
 }

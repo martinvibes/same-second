@@ -1,5 +1,5 @@
 // The one place that decides which screen someone in a room sees.
-import { UPLOAD_GRACE_MS } from "../../shared/times";
+import { HARD_STOP_MS, UPLOAD_GRACE_MS } from "../../shared/times";
 import type { View } from "./Reveal";
 
 type Round = NonNullable<View["round"]>;
@@ -10,10 +10,12 @@ type Known = Pick<Round, "state" | "playing" | "goAt" | "captureEndsAt"> & {
 export type Step = "lobby" | "countdown" | "capture" | "reading" | "check" | "waiting" | "watching" | "reveal";
 
 /** `now` is the server's time. `sendingHere`: this tab has a picture on its way. */
-export function stepOf(round: Known | null, now: number, sendingHere = false): Step {
+export function stepOf(round: Known | null, now: number, sendingHere = false, isHost = false): Step {
   if (!round) return "lobby";
-  if (round.state === "revealed") return "reveal";
-  if (!round.playing) return "watching";
+  const over = round.state === "revealed";
+  // Whoever came after it had started waits for the next one, or starts it if they've taken over.
+  if (!round.playing) return over && isHost ? "lobby" : "watching";
+  if (over) return "reveal";
   if (now < round.goAt) return "countdown";
   const status = round.mine?.status;
   if (status === "locked" || status === "out") return "waiting";
@@ -22,9 +24,13 @@ export function stepOf(round: Known | null, now: number, sendingHere = false): S
   return now < round.captureEndsAt ? "capture" : "waiting";
 }
 
-/** Until when a price can be typed. Null while a picture is being read, because the reading brings its own limit. */
-export function typeBy({ mine, captureEndsAt }: Known, sendingHere: boolean): number | null {
+/**
+ * Until when a price can be typed. While a picture is being read that can still change: the reading brings its own
+ * limit. Once the 90 seconds are over (`over`) it's never later than when the server puts everything out. In the last
+ * 20 seconds before that, which is when it's shown, no reading can move it any more.
+ */
+export function typeBy({ mine, captureEndsAt }: Known, sendingHere: boolean, over: boolean): number | null {
   if (mine?.status === "check") return mine.confirmBy;
-  if (mine?.status === "reading") return null;
+  if (mine?.status === "reading") return over ? captureEndsAt + HARD_STOP_MS : null;
   return mine?.status === "sending" && sendingHere ? captureEndsAt + UPLOAD_GRACE_MS : captureEndsAt;
 }

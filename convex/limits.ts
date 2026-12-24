@@ -15,7 +15,6 @@ export const LAST_START_MS = 5 * MINUTE; // before a room closes: longer than an
 
 export const CAPTURE_MS = 90_000; // from GO, to pick a picture or type
 export const CONFIRM_MS = 45_000; // after a reading, though never ending before capture closes
-export const HARD_STOP_MS = 80_000; // after capture closes, everything still open is put out
 export const REVEAL_DELAY_MS = 1_500; // so every screen flips together
 export const MAX_ROUNDS = 50;
 export const MAX_TEXT = 80; // anything typed about a price

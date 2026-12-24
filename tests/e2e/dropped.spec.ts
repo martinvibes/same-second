@@ -40,3 +40,15 @@ test("a failed answer in the middle of a round is asked for again, and nothing o
   await phone.getByRole("button", { name: "Lock it in" }).click();
   for (const page of [laptop, phone]) await page.locator(".cards.turned").waitFor({ timeout: 10_000 });
 });
+
+test("a phone that loses its network says so at once, and is back in the room by itself", async ({ browser }) => {
+  const { laptop, phone } = await people(browser);
+  await phone.goto(await openRoom(laptop));
+  await join(phone);
+  await phone.getByText("Waiting for Laptop to start.").waitFor();
+  const line = phone.getByText("Your connection dropped. Trying again.");
+  await phone.context().setOffline(true);
+  await expect(line).toBeVisible({ timeout: 1_500 });
+  await phone.context().setOffline(false);
+  await expect(line).toBeHidden({ timeout: 20_000 });
+});

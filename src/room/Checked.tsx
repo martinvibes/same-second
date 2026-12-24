@@ -1,5 +1,5 @@
 import type { Target } from "../../shared/types";
-import { checks, labelsLeft, leftOut, type Result } from "./words";
+import { capital, checks, labelsLeft, leftOut, type Own, type Result } from "./words";
 
 const Mark = ({ sure }: { sure: boolean }) => (
   <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -7,8 +7,10 @@ const Mark = ({ sure }: { sure: boolean }) => (
   </svg>
 );
 
+type Props = { target: Target; result: Result; meId: string; own: Own };
+
 /** What was compared. A tick is only for what every screen showed; the rest gets a dash. */
-export function Checked({ target, result, meId }: { target: Target; result: Result; meId: string }) {
+export function Checked({ target, result, meId, own }: Props) {
   const labelled = result.prices.filter(p => labelsLeft(p).length > 0);
   return (
     <section>
@@ -19,11 +21,11 @@ export function Checked({ target, result, meId }: { target: Target; result: Resu
             <Mark sure={sure} />
             <span>
               {same}
-              <small>{detail}</small>
+              {detail && <small>{detail}</small>}
             </span>
           </li>
         ))}
-        {leftOut(result, meId).map(line => (
+        {leftOut(result, meId, own).map(line => (
           <li key={line}>
             <Mark sure={false} />
             <span>{line}</span>
@@ -33,7 +35,7 @@ export function Checked({ target, result, meId }: { target: Target; result: Resu
           <li key={price.playerId}>
             <Mark sure={false} />
             <span>
-              {price.nickname}’s screen said {labelsLeft(price).map(label => `“${label}”`).join(", ")}.
+              {own ? capital(own[price.playerId]!) : price.nickname}’s screen said {labelsLeft(price).map(label => `“${label}”`).join(", ")}.
             </span>
           </li>
         ))}

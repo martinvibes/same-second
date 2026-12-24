@@ -31,16 +31,39 @@ export async function openRoom(laptop: Page) {
   return new URL(laptop.url()).pathname;
 }
 
-export async function join(phone: Page) {
-  await phone.getByLabel("Your nickname").fill("Phone");
+export async function join(phone: Page, name = "Phone") {
+  await phone.getByLabel("Your nickname").fill(name);
   await phone.getByRole("button", { name: "Join" }).click();
 }
 
 export async function typePrice(page: Page, price: string) {
-  await page.getByRole("button", { name: "Type the price instead" }).click();
+  await page.getByRole("button", { name: "Type the price instead" }).click({ timeout: 15_000 });
   await page.getByLabel("Price, as you see it").fill(price);
   await page.getByRole("radio", { name: /as the (room|round) asked/ }).check();
   await page.getByRole("button", { name: "Lock it in" }).click();
+}
+
+/** Gives this page made-up answers to some of its questions, for what an empty backend has nothing to show of. */
+export async function answer(page: Page, answers: Record<string, unknown>) {
+  const names: Record<number, string> = {};
+  await page.routeWebSocket(/\/api\/.*sync$/, socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(message => {
+      for (const asked of JSON.parse(String(message)).modifications ?? []) {
+        if (asked.type === "Add") names[asked.queryId] = asked.udfPath.replace(".js", "");
+      }
+      server.send(message);
+    });
+    server.onMessage(message => {
+      const sent = JSON.parse(String(message));
+      if (sent.type !== "Transition") return socket.send(message);
+      for (const told of sent.modifications) {
+        const name = names[told.queryId]!;
+        if (told.type === "QueryUpdated" && name in answers) told.value = answers[name];
+      }
+      socket.send(JSON.stringify(sent));
+    });
+  });
 }
 
 /** From now on the page itself notes when its screen first turns yellow (GO), and when the cards first flip.

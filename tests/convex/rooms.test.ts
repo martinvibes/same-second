@@ -110,8 +110,9 @@ test("the 13th player is told the room is full, and those inside can still come 
   for (let n = 2; n <= 12; n++) {
     await joined(t, code, n);
   }
-  expect(await join(t, code, 13)).toEqual({ problem: "This room is full" });
-  expect(await peek(t, code, 13)).toEqual({ found: true, kind: "ride", appName: "Uber", open: false, removed: false });
+  expect(await join(t, code, 13)).toEqual({ problem: "This room is full." });
+  expect(await peek(t, code, 13)).toEqual(
+    { found: true, kind: "ride", appName: "Uber", open: false, shut: "This room is full.", removed: false });
   expect(await join(t, code, 12)).toHaveProperty("playerId");
 });
 
@@ -120,9 +121,9 @@ test("new people can join for 2 hours, and those inside can always come back", a
   const code = await open(t);
   later(2 * HOUR - 1);
   const id = await joined(t, code, 2);
-  expect(await peek(t, code, 3)).toEqual({ found: true, kind: "ride", appName: "Uber", open: true, removed: false });
+  expect(await peek(t, code, 3)).toEqual({ found: true, kind: "ride", appName: "Uber", open: true, shut: null, removed: false });
   later(1);
-  expect(await peek(t, code, 3)).toMatchObject({ open: false });
+  expect(await peek(t, code, 3)).toMatchObject({ open: false, shut: "This room has stopped taking new people." });
   expect(await join(t, code, 3)).toEqual({ problem: "This room has stopped taking new people." });
   expect(await join(t, code, 2)).toEqual({ playerId: id });
 });

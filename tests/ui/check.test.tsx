@@ -62,6 +62,9 @@ const inCurrency = (code: string) => fireEvent.change(currencies()!, { target: {
 const questions = () => [...document.querySelectorAll(".questions [aria-labelledby]")]
   .map(group => document.getElementById(group.getAttribute("aria-labelledby")!)!.textContent);
 const refusal = () => screen.queryByRole("alert")?.textContent ?? null;
+/** Whether the refusal is at this box: the cursor is in it, and the sentence describes it or the group it's in. */
+const at = (box: HTMLElement) => document.activeElement === box
+  && !!box.closest(`[aria-describedby~="${screen.getByRole("alert").id}"]`);
 
 /** What they're told before they lock it in, if the comparison will leave it out. */
 const notice = () => document.querySelector("[aria-live].notice")!.textContent || null;
@@ -153,7 +156,9 @@ describe("each open question", () => {
     answer(trip, "Yes");
     await lockIn();
     expect(refusal()).toBe("Please answer every question first.");
+    expect(at(within(screen.getByRole("group", { name: "Is it in US dollars?" })).getByRole("radio", { name: "Yes" }))).toBe(true);
     answer("Is it in US dollars?", "Yes");
+    expect(refusal()).toBeNull(); // it's answered
     await lockIn();
     expect(await locked(send)).toMatchObject({ currency: "USD", seen: { place: "word", currency: "seen" } });
   });
@@ -395,6 +400,29 @@ describe("a screenshot nobody could read", () => {
   });
 });
 
+describe("the cursor", () => {
+  test("stays on the question someone answers, though another is still open", async () => {
+    check(ride, rideScreen({ to: null, offers: offers(["UberX", "$24.90"]) }));
+    await lockIn();
+    const yes = within(screen.getByRole("group", { name: "Is it the same trip?" })).getByRole("radio", { name: "Yes" });
+    expect(at(yes)).toBe(true);
+    fireEvent.click(yes);
+    expect(document.activeElement).toBe(yes);
+    expect(refusal()).toBeNull();
+  });
+
+  test("stays in the price while it's corrected, though the list of currencies goes and comes back", async () => {
+    typeIt(ride);
+    write("9800");
+    await lockIn();
+    expect(at(currencies()!)).toBe(true);
+    priceBox().focus();
+    for (const text of ["₦9800", "9800"]) write(text);
+    expect(refusal()).toBe("Which currency is this price in?");
+    expect(document.activeElement).toBe(priceBox());
+  });
+});
+
 describe("typing a price", () => {
   test("nothing is chosen for them, and each refusal says what's missing", async () => {
     const send = typeIt(ride);
@@ -402,14 +430,17 @@ describe("typing a price", () => {
     expect(currencies()).toBeNull();
     expect(screen.queryAllByRole("radio", { checked: true })).toEqual([]);
     await lockIn();
-    expect(refusal()).toBe("Pick the ride type.");
-    choose("UberX, as the room asked");
-    await lockIn();
     expect(refusal()).toBe("That doesn’t look like a price.");
+    expect(at(priceBox())).toBe(true);
     write("$24.90");
     await lockIn();
     expect(refusal()).toBe("Which currency is this price in?");
+    expect(at(currencies()!)).toBe(true);
     inCurrency("USD");
+    await lockIn();
+    expect(refusal()).toBe("Pick the ride type.");
+    expect(at(screen.getByRole("radio", { name: "UberX, as the room asked" }))).toBe(true);
+    choose("UberX, as the room asked");
     await lockIn();
     expect(refusal()).toBeNull();
     expect(send).toHaveBeenLastCalledWith({ priceText: "$24.90", currency: "USD", option: "UberX" });
@@ -453,6 +484,7 @@ describe("typing a price", () => {
     choose("Something else");
     await lockIn();
     expect(refusal()).toBe("Pick the ride type.");
+    expect(at(screen.getByRole("textbox", { name: "Ride type, as you see it" }))).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "Ride type, as you see it" }), { target: { value: "Comfort" } });
     await lockIn();
     expect(send).toHaveBeenLastCalledWith({ priceText: "₦12,000", option: "Comfort" });

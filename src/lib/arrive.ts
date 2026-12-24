@@ -49,8 +49,9 @@ export function useHandOver() {
   return button;
 }
 
-export function useTitle(title?: string) {
+/** The tab's title. Null leaves it to something further down the page. */
+export function useTitle(title?: string | null) {
   useEffect(() => {
-    document.title = title ? `${title} - Same Second` : "Same Second";
+    if (title !== null) document.title = title ? `${title} - Same Second` : "Same Second";
   }, [title]);
 }

@@ -24,7 +24,7 @@ async function inRoom(ctx: MutationCtx, { _id, _creationTime }: Doc<"rooms">) {
   const inside = ever.filter(p => !p.removed);
   if (Date.now() - _creationTime >= limits.JOIN_WINDOW_MS) return { inside, shut: "This room has stopped taking new people." };
   if (ever.length >= limits.MAX_EVER) return { inside, shut: `This room has had ${limits.MAX_EVER} people. Open a new one.` };
-  return { inside, shut: inside.length >= limits.MAX_PLAYERS && "This room is full" };
+  return { inside, shut: inside.length >= limits.MAX_PLAYERS && "This room is full." };
 }
 
 // Says nothing about addresses or people.
@@ -36,7 +36,7 @@ export async function look(ctx: MutationCtx, code: string, keyHash: string) {
   const { shut } = await inRoom(ctx, room);
   const { kind, appName }: Target = room.target;
   const removed = player?.removed === true; // the caller, whom the host doesn't want back
-  return { found: true as const, kind, appName, open: !shut, removed };
+  return { found: true as const, kind, appName, open: !shut, shut: shut || null, removed };
 }
 
 export async function enter(

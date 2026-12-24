@@ -15,13 +15,18 @@ function useTick(next: (now: number) => number | null) {
       const at = next(now());
       if (at === null) return;
       const look = () => {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
         if (now() < at) return wait();
         tick(n => n + 1);
         wait();
       };
       const left = at - now();
       if (left > NEAR_MS) timer = setTimeout(look, Math.min(left - NEAR_MS, FAR_MS));
-      else frame = requestAnimationFrame(look);
+      else {
+        frame = requestAnimationFrame(look);
+        timer = setTimeout(look, left + NEAR_MS); // a tab in the background draws no frames
+      }
     };
     wait();
     return () => {

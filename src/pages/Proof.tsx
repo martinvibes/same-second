@@ -17,7 +17,7 @@ export function Proof() {
   const rows = [
     {
       name: "Items with more than one price",
-      ours: `${share}% (${prices.itemsWithSeveralPrices} of ${prices.items})`,
+      ours: `${share}% (${prices.itemsWithSeveralPrices}\u00a0of\u00a0${prices.items})`,
       theirs: `${published.severalPricesPct}%`,
     },
     {

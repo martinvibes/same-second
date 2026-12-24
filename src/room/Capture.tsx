@@ -3,6 +3,8 @@ import { Problem } from "../components/Problem";
 import { deviceKind } from "../lib/identity";
 import { usePassed, useSecondsLeft } from "../lib/when";
 import { Dial, litPhones } from "../ring/Dial";
+import { askedFor } from "./asked";
+import { Lookup } from "./Lookup";
 import { Person } from "./Person";
 import type { View } from "./Reveal";
 
@@ -14,6 +16,7 @@ const DOING = { waiting: "waiting", sending: "sending", sent: "sent", locked: "l
 type Props = {
   round: Round;
   players: View["players"];
+  target: View["target"];
   sending: boolean;
   problem: string | null;
   onChoose: () => void;
@@ -21,7 +24,7 @@ type Props = {
 };
 
 // GO, and the 90 seconds after it.
-export function Capture({ round, players, sending, problem, onChoose, onType }: Props) {
+export function Capture({ round, players, target, sending, problem, onChoose, onType }: Props) {
   const { goAt, captureEndsAt, statuses, mine } = round;
   // A clock put back just after GO would otherwise say 91.
   const left = Math.min((captureEndsAt - goAt) / 1000, useSecondsLeft(captureEndsAt));
@@ -39,6 +42,8 @@ export function Capture({ round, players, sending, problem, onChoose, onType }: 
             <span className="left">{counting ? seconds : `${left} ${seconds}`}</span>
           </h1>
         </div>
+        <p className="asked">{askedFor(target)}</p>
+        <Lookup target={target} />
         <div className="send">
           <Problem>{problem ?? refused}</Problem>
           {/* Still works while one is on its way: another picture replaces it. */}
@@ -46,14 +51,13 @@ export function Capture({ round, players, sending, problem, onChoose, onType }: 
             {sending ? "Sending your screenshot" : "Choose your screenshot"}
           </button>
           <p>
-            {deviceKind() === "laptop"
-              ? "Take a screenshot of the price, then choose it, paste it or drop it here."
-              : "Take a screenshot of the price, then send it here."}{" "}
-            {MODEL_COMPANY}’s AI, through Convex, copies the price from it. We delete it an hour after the round.{" "}
+            {deviceKind() === "laptop" && "You can also paste it or drop it here. "}
+            {MODEL_COMPANY}’s AI copies the price, and{" "}
             {/* A new tab, so the round stays where it is. */}
             <a href="/privacy" target="_blank">
-              Privacy<span className="unseen"> (opens in a new tab)</span>
-            </a>
+              we delete the picture<span className="unseen"> (opens in a new tab)</span>
+            </a>{" "}
+            an hour after the round.
           </p>
           <button type="button" className="quiet" onClick={onType}>
             Type the price instead

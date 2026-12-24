@@ -15,9 +15,10 @@ import { useView } from "../room/useView";
 
 export function Room() {
   const { code = "" } = useParams();
-  useTitle(`Room ${code}`);
+  const possible = /^\d{4}$/.test(code);
+  useTitle(convex && possible ? null : `Room ${code}`);
   if (!convex) return <Unconnected />;
-  if (!/^\d{4}$/.test(code)) return <Frame><NoSuchRoom /></Frame>;
+  if (!possible) return <Frame><NoSuchRoom /></Frame>;
   return <Inside key={code} code={code} />;
 }
 
@@ -26,6 +27,7 @@ function Inside({ code }: { code: string }) {
   const view = useView(seat);
   const [wasIn, setWasIn] = useState(false);
   if (view && !wasIn) setWasIn(true);
+  useTitle(view ? null : `Room ${code}`); // inside, it follows the round
   if (view) return <Present view={view} seat={seat} />;
   return <Frame code={code}>{view === null ? <Join seat={seat} wasIn={wasIn} /> : <Connecting />}</Frame>;
 }

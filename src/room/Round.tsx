@@ -2,20 +2,22 @@ import { useMutation } from "convex/react";
 import { type ReactNode, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Edits } from "../../shared/match";
-import { useScreen } from "../lib/arrive";
+import { GO_DELAY_MS } from "../../shared/times";
+import { useScreen, useTitle } from "../lib/arrive";
 import { useReadingSpan } from "../lib/sentry";
 import { useServerNow } from "../lib/serverClock";
 import { useSoundAt } from "../lib/sound";
-import { useLasting, usePassed } from "../lib/when";
+import { useLasting, usePassed, useSecondsLeft } from "../lib/when";
 import { Capture } from "./Capture";
 import { CheckYours } from "./CheckYours";
 import { Countdown } from "./Countdown";
 import { Frame } from "./Frame";
 import { Lobby } from "./Lobby";
+import { useOwnDevices } from "./onYourOwn";
 import { Reveal, type View } from "./Reveal";
 import type { Seat } from "./seat";
 import { type Step, stepOf, typeBy } from "./step";
-import { TakeOver, useHostGone } from "./TakeOver";
+import { useHostGone } from "./TakeOver";
 import { TypePrice } from "./TypePrice";
 import { usePastedPicture } from "./usePastedPicture";
 import { useSend } from "./useSend";
@@ -34,8 +36,9 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const { now, ready } = useServerNow();
   const gone = usePassed(round?.goAt ?? null); // draws again at GO, and at the end of the 90 seconds
   const over = usePassed(round?.captureEndsAt ?? null);
-  useSoundAt(round?.goAt ?? null, "go");
-  useSoundAt(round?.revealAt ?? null, "flip");
+  const seconds = useSecondsLeft(round?.goAt ?? 0);
+  useSoundAt(round?.playing ? round.goAt : null, "go");
+  useSoundAt(round?.playing ? round.revealAt : null, "flip");
   const mine = round?.mine;
   const { send, sending: uploading, arrived, problem, shot } = useSend(seat, mine?.status === "retake" ? mine.attempt : null);
   const sending = uploading || (mine?.status === "sending" && mine.attempt === arrived);
@@ -46,14 +49,17 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const typeInstead = useMutation(api.capture.typeInstead);
   const confirm = useMutation(api.capture.confirm);
   const hostGone = useHostGone(view);
+  const own = useOwnDevices(view);
 
   // Until the server's time is known nobody can say that GO has passed, and the countdown says so.
   // Once a moment has passed, a small correction of the clock doesn't bring back the screen before it.
   const passed = over ? round!.captureEndsAt : gone ? round!.goAt : -Infinity;
-  const step = stepOf(round, ready ? Math.max(now(), passed) : -Infinity, sending);
+  const step = stepOf(round, ready ? Math.max(now(), passed) : -Infinity, sending, view.isHost);
   const open = OPEN.includes(step);
   const screen: Screen = open && typing ? "type" : step;
   useScreen(screen);
+  // For someone who's looking at another tab. It's GO until their price is in.
+  useTitle(open ? "GO" : step === "countdown" && ready ? `${Math.min(GO_DELAY_MS / 1000, Math.max(1, seconds))}` : `Room ${code}`);
   useReadingSpan(sending, step, mine);
   const take = open && !over ? send : null; // null once a picture would come too late
   // The file picker can still be open when the time ends.
@@ -67,18 +73,26 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
   const line = late && !lateTold ? late : open && screen !== "capture" && !told ? problem : null;
   const choose = () => picker.current?.click();
   const type = () => setTyping(true);
-  const room = { players, meId };
+  const room = { meId, players: own ? players.map((p) => ({ ...p, nickname: own[p.playerId] ?? p.nickname })) : players };
 
   const screens: Record<Screen, () => ReactNode> = {
     lobby: () => <Lobby view={view} seat={seat} />,
     countdown: () => <Countdown goAt={round!.goAt} />,
     capture: () => (
-      <Capture round={round!} players={players} sending={sending} problem={problem} onChoose={choose} onType={type} />
+      <Capture
+        round={round!}
+        players={players}
+        target={target}
+        sending={sending}
+        problem={problem}
+        onChoose={choose}
+        onType={type}
+      />
     ),
     type: () => (
       <TypePrice
         target={target}
-        confirmBy={typeBy(round!, sending)}
+        confirmBy={typeBy(round!, sending, over)}
         onSend={(edits) => typeInstead({ ...seat, edits })}
         onBack={() => setTyping(false)}
       />
@@ -99,13 +113,8 @@ export function Round({ view, seat }: { view: View; seat: Seat }) {
       />
     ),
     waiting: () => <Waiting round={round!} {...room} />,
-    watching: () => <Watching round={round!} />,
-    reveal: () => (
-      <>
-        <Reveal view={view} onAgain={() => start(seat)} />
-        {hostGone && <TakeOver seat={seat} />}
-      </>
-    ),
+    watching: () => <Watching view={view} seat={seat} hostGone={hostGone} />,
+    reveal: () => <Reveal view={view} seat={seat} onAgain={() => start(seat)} />,
   };
 
   return (

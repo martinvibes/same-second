@@ -9,6 +9,17 @@
   max-width: none;
 }
 
+/* While our list is on its way, what goes under it isn't there yet. If it's slow, they can begin without it. */
+.solo .ask.waits > :not(h1, .lead) {
+  animation: begin 0.6s step-end;
+}
+
+@keyframes begin {
+  from {
+    visibility: hidden;
+  }
+}
+
 .solo .ask h1 {
   margin-bottom: 1rem;
 }

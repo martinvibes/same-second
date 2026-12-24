@@ -17,7 +17,8 @@
     "load": "node scripts/load-round.ts",
     "e2e": "playwright test",
     "deploy": "static-hosting deploy",
-    "proof": "node scripts/proof-cr.ts"
+    "proof": "node scripts/proof-cr.ts",
+    "picture": "node scripts/draw-picture.ts"
   },
   "dependencies": {
     "@convex-dev/aggregate": "0.4.2",

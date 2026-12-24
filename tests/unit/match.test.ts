@@ -295,12 +295,12 @@ describe("no usable reading", () => {
     for (const option of [undefined, "", " ", "UberX", "uber x", "X"]) expect(mismatch(ride, null, { option })).toBeNull();
   });
 
-  test("everything has to be typed", () => {
-    expect(problem(ride, null)).toBe("Pick the ride type.");
-    expect(problem(hotel, null)).toBe("Pick the room.");
-    expect(problem(ride, null, { option: "UberX" })).toBe("That doesn't look like a price.");
-    expect(problem(ride, null, { option: "UberX", priceText: "9800" })).toBe("Which currency is this price in?");
-    expect(problem(ride, null, { option: "UberX", priceText: "$9" })).toBe("Which currency is this price in?");
+  test("everything has to be typed, and what's missing is said in the order of the form", () => {
+    expect(problem(ride, null)).toBe("That doesn't look like a price.");
+    expect(problem(ride, null, { priceText: "9800" })).toBe("Which currency is this price in?");
+    expect(problem(ride, null, { priceText: "$9" })).toBe("Which currency is this price in?");
+    expect(problem(ride, null, { priceText: "₦9,800" })).toBe("Pick the ride type.");
+    expect(problem(hotel, null, { priceText: "₦9,800" })).toBe("Pick the room.");
     expect(problem(ride, null, { ...typed, priceText: "₦9", currency: "USD" }))
       .toBe("That price and currency don't match.");
   });

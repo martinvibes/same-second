@@ -24,6 +24,18 @@ describe("the privacy page", () => {
     expect(document.title).toBe("Privacy - Same Second");
   });
 
+  test("starts with three short lines that say the most important things", () => {
+    openAt("/privacy");
+    const short = screen.getByRole("heading", { level: 1 }).nextElementSibling!;
+    const lines = [...short.querySelectorAll("li")].map(line => line.textContent!);
+    expect(lines).toEqual([
+      "Nobody else in the room ever sees your screenshot.",
+      `An AI made by ${MODEL_COMPANY} reads it. We delete it 1 hour after the round.`,
+      "No sign-up, no trackers. The room goes after about a day.",
+    ]);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(80);
+  });
+
   test("says what's taken, who sees it, who reads it and when it goes", () => {
     openAt("/privacy");
     for (const said of [

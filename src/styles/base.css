@@ -137,6 +137,7 @@ a {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
+  line-height: 1.2;
   text-decoration: none;
 }
 
@@ -153,6 +154,7 @@ a {
 
 /* Reading pages: proof, privacy, and anything not built yet */
 .page {
+  container-type: inline-size;
   max-width: 44rem;
   margin: 0 auto;
   padding: clamp(2rem, 6vw, 4.5rem) var(--edge) 6rem;
@@ -165,7 +167,7 @@ a {
 
 .page h2 {
   margin: 3.5rem 0 1rem;
-  font-size: 1.75rem;
+  font-size: min(1.75rem, 11vw);
   line-height: 1.12;
 }
 
@@ -213,4 +215,28 @@ tbody th {
 
 td {
   font-weight: 640;
+}
+
+/* Large text on a narrow screen: the numbers go under what they measure. */
+@container (max-width: 17rem) {
+  .page table {
+    font-size: 0.9375rem;
+  }
+
+  .page tr {
+    display: grid;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--line);
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .page :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .page tr > :first-child {
+    grid-column: 1 / -1;
+  }
 }

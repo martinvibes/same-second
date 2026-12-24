@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { stepOf } from "../../src/room/step";
+import { stepOf, typeBy } from "../../src/room/step";
 
 const GO = 1_000_000;
 const END = GO + 90_000;
@@ -13,14 +13,21 @@ test("no round yet is the lobby", () => {
   expect(stepOf(null, GO)).toBe("lobby");
 });
 
-test.each([0, GO - 1, GO, END, END + 100_000])("a revealed round is the reveal at %i, for everyone", now => {
+test.each([0, GO - 1, GO, END, END + 100_000])("a revealed round is the reveal at %i, for everyone who was in it", now => {
   expect(stepOf(round("locked", { state: "revealed" }), now)).toBe("reveal");
   expect(stepOf(round("out", { state: "revealed" }), now)).toBe("reveal");
-  expect(stepOf(round(null, { state: "revealed", playing: false }), now)).toBe("reveal");
 });
 
-test.each([GO - 1, GO, END])("someone who joined during the round watches at %i", now => {
+test.each([GO - 1, GO, END])("someone who wasn't in the round never sees its result, whenever they joined (%i)", now => {
   expect(stepOf(round(null, { playing: false }), now)).toBe("watching");
+  expect(stepOf(round(null, { playing: false, state: "revealed" }), now)).toBe("watching");
+});
+
+test("someone who takes over without having played gets the lobby, where Start is, and not before the round is over", () => {
+  const over = round(null, { playing: false, state: "revealed" });
+  expect(stepOf(over, END, false, true)).toBe("lobby");
+  expect(stepOf(round(null, { playing: false }), GO, false, true)).toBe("watching");
+  expect(stepOf(round("locked", { state: "revealed" }), END, false, true)).toBe("reveal");
 });
 
 describe("the moment of GO", () => {
@@ -51,5 +58,20 @@ describe("the end of the 90 seconds", () => {
   test.each([null, "retake", "sending"] as const)("with %s, sending is possible until the last millisecond", status => {
     expect(stepOf(round(status), END - 1)).toBe("capture");
     expect(stepOf(round(status), END)).toBe("waiting");
+  });
+});
+
+describe("until when a price can be typed", () => {
+  const by = (status: Status | null, sendingHere = false, over = false) => typeBy(round(status), sendingHere, over);
+
+  test("until the end of the 90 seconds, or 20 more while a picture is on its way", () => {
+    expect(by(null)).toBe(END);
+    expect(by("retake")).toBe(END);
+    expect(by("sending")).toBe(END);
+    expect(by("sending", true)).toBe(END + 20_000);
+  });
+  test("while a picture is being read, the 90 seconds aren't the end, so nothing is said until they're over", () => {
+    expect(by("reading")).toBeNull();
+    expect(by("reading", false, true)).toBe(END + 80_000); // when the server puts out everything still open
   });
 });

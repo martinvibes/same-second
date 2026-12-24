@@ -1,9 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { mismatch, type Edits } from "../../shared/match";
 import { parsePrice } from "../../shared/money";
 import type { Target } from "../../shared/types";
 import { useAct } from "../lib/act";
-import { Currency, LockIn, needsCurrency, PriceBox } from "./PriceFields";
+import { Problem } from "../components/Problem";
+import { Field, useFault } from "./Field";
+import { Currency, LockIn, needsCurrency, placeOf, PriceBox } from "./PriceFields";
 import { optionName, wontCompare } from "./words";
 import "./room.css";
 import "./reveal.css";
@@ -35,6 +37,11 @@ export function PriceForm({ target, onSend, confirmBy, children }: Form) {
   const [same, setSame] = useState<boolean | null>(null); // whether it's what the room asked for
   const [other, setOther] = useState("");
   const { act, busy, problem } = useAct();
+  const place = placeOf(problem);
+  const at = (here: typeof place) => (place === here ? problem : null);
+  const wrongPick = same === null ? at("option") : null; // later it's at the box for something else
+  const pick = useFault<HTMLFieldSetElement>(wrongPick);
+  const id = useId();
   const asksCurrency = needsCurrency(priceText);
   const isRide = target.kind === "ride";
   const kind = isRide ? "ride type" : "room";
@@ -52,9 +59,9 @@ export function PriceForm({ target, onSend, confirmBy, children }: Form) {
 
   return (
     <form onSubmit={send} noValidate>
-      <PriceBox value={priceText} onChange={setPriceText} />
-      {asksCurrency && <Currency value={currency} onChange={setCurrency} />}
-      <fieldset className="pick list">
+      <PriceBox value={priceText} onChange={setPriceText} problem={at("price")} />
+      {asksCurrency && <Currency value={currency} onChange={setCurrency} problem={at("currency")} />}
+      <fieldset className="pick list" ref={pick} aria-describedby={wrongPick ? id : undefined}>
         <legend>{title}</legend>
         <label>
           <input type="radio" name="option" checked={same === true} onChange={() => setSame(true)} />
@@ -64,17 +71,17 @@ export function PriceForm({ target, onSend, confirmBy, children }: Form) {
           <input type="radio" name="option" checked={same === false} onChange={() => setSame(false)} />
           Something else
         </label>
+        <Problem id={id}>{wrongPick}</Problem>
       </fieldset>
       {same === false && (
         <>
-          <label className="field">
-            <span>{title}, as you see it</span>
-            <input value={other} onChange={event => setOther(event.target.value)} autoComplete="off" />
-          </label>
+          <Field label={`${title}, as you see it`} problem={at("option")} value={other}
+            onChange={event => setOther(event.target.value)} />
           {!wrong && <p className="hint">We can only compare prices for the same {kind}.</p>}
         </>
       )}
-      <LockIn notice={wontCompare(wrong, parsePrice(priceText)?.isRange)} busy={busy} problem={problem} confirmBy={confirmBy}>
+      <LockIn notice={wontCompare(wrong, parsePrice(priceText)?.isRange)} busy={busy} problem={place ? null : problem}
+        confirmBy={confirmBy}>
         {children}
       </LockIn>
     </form>

@@ -213,7 +213,8 @@ describe("a host who's gone", () => {
     await pass(29_800);
     expect(button("Take over")).toBeNull();
     await pass(300);
-    screen.getByText("Anyone can take over now.");
+    screen.getByText("Ana seems to have left. You can start the round.");
+    expect(screen.queryByText("Waiting for Ana to start.")).toBeNull();
     button("Take over")!.focus();
     await press("Take over");
     expect(take).toHaveBeenCalledExactlyOnceWith(seat());
@@ -229,11 +230,17 @@ describe("a host who's gone", () => {
     screen.getByText("Waiting for Ana to start.");
   });
 
-  test("it's offered under a result too, where the next round starts", async () => {
-    const view = playing(["locked", "locked"], { status: "locked" }, { state: "revealed", revealAt: GO + 30_000 }, { me: 1 });
-    await open({ ...view, hostAwaySince: GO }, GO + 40_000);
-    expect(heading()).toBe("Reveal");
-    expect(button("Take over")).not.toBeNull();
+  test("someone who joined after the result is offered it too, and then gets the lobby, where Start is", async () => {
+    const view = playing(["locked", "locked"], null, { state: "revealed", revealAt: GO + 30_000, playing: false }, { count: 3, me: 2 });
+    await open(view, GO + 40_000);
+    expect(heading()).toBe("You’re in the next round. Waiting for Ana to start it.");
+    await change({ ...view, hostAwaySince: GO });
+    expect(heading()).toBe("You’re in the next round.");
+    screen.getByText("Ana seems to have left. You can start the round.");
+    await press("Take over");
+    await change({ ...view, isHost: true });
+    expect(button("Start the countdown")).not.toBeNull();
+    expect(button("Remove someone")).not.toBeNull();
   });
 });
 
@@ -327,6 +334,8 @@ describe("the screens where there's nothing to do", () => {
     ["reading", playing(["sent", "waiting"], { status: "reading" }), GO + 20_000, "Reading your screenshot. Waiting for Ben."],
     ["watching", playing(["waiting", "waiting"], null, { playing: false }, { count: 3, me: 2 }), GO + 5_000,
       "This round started before you joined. You’re in the next one."],
+    ["the round I watched is over", playing(["locked", "locked"], null, { ...reveal, playing: false }, { count: 3, me: 2 }), GO + 40_000,
+      "You’re in the next round. Waiting for Ana to start it."],
     ["check yours", playing(["sent", "waiting"], { status: "check" }), GO + 20_000, "CheckYours"],
     ["the reveal", playing(["locked", "locked"], { status: "locked" }, reveal), GO + 29_000, "Reveal"],
   ])("%s", async (_, view, at, title) => {
@@ -334,6 +343,44 @@ describe("the screens where there's nothing to do", () => {
     expect(heading()).toBe(title);
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
     expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  test("someone who waits for the next round sees what to look up, and nothing of this one's result", async () => {
+    const view = playing(["locked", "locked"], null, { ...reveal, playing: false }, { count: 3, me: 2, target: HOTEL });
+    await open(view, GO + 40_000);
+    screen.getByText("Double room at Test Hotel, 12 Mar 2027 to 14 Mar 2027, 2 guests");
+    screen.getByRole("link", { name: "Open the hotel page" });
+    expect(document.querySelector(".card")).toBeNull();
+  });
+
+  describe("how long it can take", () => {
+    const at = GO + 27_000;
+    const line = () => document.querySelector(".how-long")?.textContent;
+
+    test.each<[string, Parameters<typeof playing>[0], string]>([
+      ["one person", ["locked", "waiting"], "Ben has 63 seconds left."],
+      ["one whose picture isn't there yet", ["locked", "sending"], "Ben has 63 seconds left."],
+      ["everyone", ["locked", "waiting", "sending"], "They have 63 seconds left."],
+      ["one of those we wait for", ["locked", "waiting", "sent"], "Ben has 63 seconds left."],
+      ["some of those we wait for", ["locked", "waiting", "sent", "waiting"], "Ben and Dan have 63 seconds left."],
+      ["nobody: it's being read", ["locked", "sent"], ""],
+      ["nobody: they're all done", ["locked", "locked", "out"], ""],
+    ])("%s", async (_, statuses, sentence) => {
+      await open(playing(statuses, { status: "locked" }), at);
+      expect(line()).toBe(sentence);
+    });
+
+    test("counts down, isn't read out each second, and says nothing after the 90 seconds", async () => {
+      await open(playing(["locked", "waiting"], { status: "locked" }), at);
+      expect(document.querySelector(".how-long")!.closest("[aria-live], [role=status], [role=timer], output")).toBeNull();
+      await pass(1_050);
+      expect(line()).toBe("Ben has 62 seconds left.");
+      await pass(61_000);
+      expect(line()).toBe("Ben has 1 second left.");
+      await pass(1_000);
+      expect(line()).toBe("");
+      expect(heading()).toBe("Locked in. Waiting for Ben.");
+    });
   });
 
   test("a card is face down for each price that's in", async () => {
@@ -347,6 +394,54 @@ describe("the screens where there's nothing to do", () => {
     const goAt = GO + 60_000;
     await change(playing(["waiting", "waiting"], null, { number: 2, goAt, captureEndsAt: goAt + 90_000 }));
     expect(heading()).toBe("Have the price on your screen.");
+  });
+});
+
+describe("the tab's title", () => {
+  const title = () => document.title.replace(" - Same Second", "");
+
+  test("counts down, says GO until the price is in, and then names the room again", async () => {
+    const view = playing(["waiting", "waiting"]);
+    await open(view, GO - 5_000);
+    const seen = [title()];
+    for (let second = 0; second < 5; second++) {
+      await pass(1_020);
+      seen.push(title());
+    }
+    expect(seen).toEqual(["5", "4", "3", "2", "1", "GO"]);
+    await press("Type the price instead");
+    expect(title()).toBe("GO");
+    for (const status of ["reading", "check"] as const) {
+      await change(playing(["sent", "waiting"], { status }));
+      expect(title()).toBe("GO");
+    }
+    await change(playing(["locked", "waiting"], { status: "locked" }));
+    expect(title()).toBe("Room 0482");
+  });
+
+  test("also in a tab that's in the background, where nothing is drawn", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    await open(playing(["waiting", "waiting"]), GO - 5_000);
+    await pass(5_200);
+    expect(title()).toBe("GO");
+    vi.unstubAllGlobals();
+  });
+
+  test("says nothing of a round to someone who isn't in it", async () => {
+    await open(playing(["waiting", "waiting"], null, { playing: false }, { count: 3, me: 2 }), GO - 3_000);
+    expect(title()).toBe("Room 0482");
+    await pass(4_000);
+    expect(title()).toBe("Room 0482");
+  });
+
+  test("goes back to the room's when they're removed", async () => {
+    answers("rooms:peek", { found: true, open: false, removed: true, kind: "ride", appName: "Uber" });
+    await open(playing(["waiting", "waiting"]), GO + 5_000);
+    expect(title()).toBe("GO");
+    server.view = null;
+    rerender(<App />);
+    await settle();
+    expect(title()).toBe("Room 0482");
   });
 });
 

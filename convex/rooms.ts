@@ -25,7 +25,7 @@ export async function openRoom(ctx: MutationCtx, { playerKey, ...args }: ObjectT
   const keyHash = await players.hashKey(playerKey);
   checkTimeZone(args.tzOffsetMin);
   const checked = cleanTarget(args.target, new Date().toISOString().slice(0, 10));
-  if ("problem" in checked) return checked;
+  if ("problem" in checked) return { problem: checked.problem };
   const nickname = players.cleanNickname(args.nickname);
   if (!nickname) return players.NO_NICKNAME;
   const code = await players.freeCode(ctx);

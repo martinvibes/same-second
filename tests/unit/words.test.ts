@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { buildEntry, draft } from "../../shared/match";
 import type { Absent, Entry, Field, RawReading, Reason, Target } from "../../shared/types";
 import {
-  aside, asked, checks, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
+  arrivals, aside, asked, checks, difference, headline as sentences, labelsLeft, leftOut, lockedIn, pastRound, questionWords, shareText,
   splitWords, waitingFor,
 } from "../../src/room/words";
 import { GO, gone, hotel, price, resultOf, ride } from "../madeUp";
@@ -221,6 +221,29 @@ describe("what was compared", () => {
   });
   test("a price that wasn’t compared doesn’t need one", () =>
     expect(moment(tobi, ada, price("Kemi", 1, { ...otherRide, clock: null }))!.sure).toBe(true));
+  describe("with every price typed, there's nothing we saw", () => {
+    const word = (nickname: string, over: Partial<Entry> = {}) => price(nickname, 980000, {
+      typed: true, clock: null, seen: { app: "word", place: "word", option: "word", currency: "word" }, ...over });
+    const said = (prices: Entry[], target: Target = ride) => checks(target, resultOf(prices)).map(r => [r.same, r.detail, r.sure]);
+    const moment = ["Same moment", "No clocks to read, so we went by when the prices arrived.", false];
+
+    test("so one sentence takes the place of the rows on their word", () => {
+      expect(said([word("Tobi"), word("Ada")])).toEqual(
+        [["Both prices were typed, so we took your word for the rest.", "", false], moment]);
+      expect(said([word("Tobi"), word("Ada"), word("Kemi"), word("Femi")])[0]![0])
+        .toBe("All 4 prices were typed, so we took your word for the rest.");
+    });
+    test("not when one was read, or when a screen settled something", () => {
+      const rows = (prices: Entry[]) => said(prices).map(([same]) => same);
+      expect(rows([word("Tobi"), word("Ada", { typed: false })])).toContain("Same route, on their word");
+      const seen = { app: "word", place: "seen", option: "word", currency: "word" } as const;
+      expect(rows([word("Tobi", { seen }), word("Ada", { seen })])).toEqual(
+        expect.arrayContaining(["Same route", "Same ride type, on their word"]));
+    });
+    test("a typed price that isn't compared changes nothing", () => {
+      expect(said([word("Tobi"), word("Ada"), price("Femi", 1, otherRide)])[0]![0]).toMatch(/^Both prices were typed/);
+    });
+  });
   test("taxes nobody can be sure of", () => expect(rows({ taxes: "not_shown" }).at(-1)).toEqual(
     { same: "Taxes may differ", detail: "Not every screen says if they’re included.", sure: false }));
 });
@@ -284,6 +307,34 @@ describe("the shared line", () => {
     for (const secret of ["Tobi", "Ada", "Kemi", "Lekki", "Airport"]) {
       expect(shareText(ride, three, GO)).not.toContain(secret);
     }
+  });
+});
+
+test("who came after the round had started", () => {
+  expect(arrivals([])).toBeNull();
+  expect(arrivals(["Ada"])).toBe("Ada is in the next round.");
+  expect(arrivals(["Ada", "Ben"])).toBe("Ada and Ben are in the next round.");
+});
+
+describe("one person's two devices", () => {
+  const own = { Tobi: "your phone", Kemi: "your laptop" };
+  const pair = (over: Partial<Entry> = {}) => resultOf([tobi, price("Kemi", 1240000, { device: "laptop", ...over })]);
+
+  test("the headline names the device, not a person", () => {
+    expect(sentences(pair(), "Kemi", own)).toEqual(["Book on your phone.", "You save ₦2,600."]);
+    expect(sentences(pair(), "Tobi", own)[0]).toBe("Book on your phone.");
+    expect(sentences(pair(), "Kemi", { Tobi: "your other laptop", Kemi: "your laptop" })[0]).toBe("Book on your other laptop.");
+  });
+  test("so do the reasons", () => {
+    expect(leftOut(pair(otherRide), "Kemi", own)).toEqual(["Your laptop: Comfort, but the round is for UberX."]);
+    expect(leftOut(resultOf([tobi], [gone("Kemi", "missing")]), "Kemi", own)).toEqual(["Your laptop didn’t send a price."]);
+    expect(leftOut(resultOf([], [gone("Tobi", "missing"), gone("Kemi", "missing")]), "Kemi", own))
+      .toEqual(["Your phone and your laptop didn’t send a price."]);
+    const elsewhere = { seen: { place: "mismatch" as const }, mismatchDetail: { place: "The owner says this is a different place." } };
+    expect(leftOut(pair(elsewhere), "Tobi", own)).toEqual(["You said this is a different place."]);
+  });
+  test("the shared line names nobody in any case", () => {
+    expect(shareText(ride, pair(), GO)).toMatch(/^Same ride on Uber: ₦9,800 and ₦12,400\. /);
   });
 });
 

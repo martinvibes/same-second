@@ -50,7 +50,8 @@ function viewOf({ prices = trio, absent = [], me = "Kemi", host = "Tobi", target
 }
 
 const again = vi.fn<() => Promise<unknown>>(async () => ({ goAt: 1 }));
-const show = (set: Set = {}, onAgain = again) => render(<Reveal view={viewOf(set)} onAgain={onAgain} />);
+const seat = { code: "4829", playerKey: "x".repeat(32) };
+const show = (set: Set = {}, onAgain = again) => render(<Reveal view={viewOf(set)} seat={seat} onAgain={onAgain} />);
 const showTurned = async (set: Set = {}, onAgain = again) => {
   const page = show(set, onAgain);
   await pass(EARLY + 50);
@@ -104,7 +105,7 @@ describe("the flip", () => {
     const { rerender } = show();
     const draw = (revealAt: number) => {
       const view = viewOf({});
-      rerender(<Reveal view={{ ...view, round: { ...view.round!, revealAt } }} onAgain={again} />);
+      rerender(<Reveal view={{ ...view, round: { ...view.round!, revealAt } }} seat={seat} onAgain={again} />);
     };
     await pass(EARLY + 50);
     clock.ahead = 250;

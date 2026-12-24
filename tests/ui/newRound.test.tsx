@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { getNickname, getPlayerKey, rememberNickname } from "../../src/lib/identity";
@@ -75,25 +75,147 @@ test("a hotel is sent with its page, room, dates and guests", async () => {
   });
 });
 
-test("another app needs its name, and is said to be untested", async () => {
+test("another app needs its name, and we say we haven't tried it", async () => {
   const create = answers("rooms:create", { code: "0482" });
   openAt("/new");
-  expect(screen.queryByText("Not tested yet.")).toBeNull();
+  const line = "We haven’t tried this one ourselves.";
+  expect(screen.queryByText(line)).toBeNull();
   choose("Other");
-  screen.getByText("Not tested yet.");
+  screen.getByText(line);
   fillRide();
   type("Name of the app", "Test Cabs");
   await make();
   expect(create.mock.calls[0]![0]).toMatchObject({ target: { app: "other", appName: "Test Cabs" } });
 });
 
-test("what's missing is said by the button, and nothing is sent", async () => {
-  const create = answers("rooms:create", { code: "0482" });
-  openAt("/new");
-  await make();
-  expect(screen.getByRole("alert").textContent).toBe("Type the pickup place, in 120 characters or fewer.");
-  expect(create).not.toHaveBeenCalled();
-  expect(window.location.pathname).toBe("/new");
+describe("what's missing", () => {
+  /** The box the cursor is in, which has to be the one the sentence is about. */
+  function atFault() {
+    const box = document.activeElement as HTMLInputElement;
+    const sentence = screen.getByRole("alert");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(box.getAttribute("aria-describedby")).toBe(sentence.id);
+    expect(document.querySelectorAll("[aria-invalid]")).toHaveLength(1);
+    expect(box.closest(".field")!.contains(sentence)).toBe(true);
+    return [box.labels![0]!.textContent, sentence.textContent];
+  }
+
+  test("is said at the field, from the top of the page down, with the cursor there, and nothing is sent", async () => {
+    const create = answers("rooms:create", { code: "0482" });
+    openAt("/new");
+    choose("Hotel room");
+    const steps: [string, string, string][] = [
+      ["Link to the hotel’s page", "https://www.booking.com/hotel/xx/test.html", "Open the hotel’s page on Booking.com and copy the link from there."],
+      ["Hotel", "Test Hotel", "Type the hotel’s name, in 100 characters or fewer."],
+      ["Room", "Double room", "Type the room, in 80 characters or fewer."],
+      ["Check-in", "2027-03-12", "Choose the check-in date."],
+      ["Check-out", "2027-03-14", "Choose the check-out date."],
+    ];
+    for (const [label, value, sentence] of steps) {
+      if (label === "Hotel") type("Hotel", ""); // the link had filled it in
+      await make();
+      expect(atFault()).toEqual([label, sentence]);
+      type(label, value);
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe("/new");
+    await make();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  test("a second press puts the cursor back at the same field", async () => {
+    openAt("/new");
+    await make();
+    expect(atFault()).toEqual(["Pickup", "Type the pickup place, in 120 characters or fewer."]);
+    screen.getByLabelText("Your nickname").focus();
+    await make();
+    expect(atFault()[0]).toBe("Pickup");
+  });
+
+  test("choosing another app and coming back doesn't take the cursor", async () => {
+    openAt("/new");
+    choose("Other");
+    await make();
+    expect(atFault()).toEqual(["Name of the app", "Type the app’s name, in 40 characters or fewer."]);
+    choose("Bolt");
+    const other = screen.getByRole("radio", { name: "Other" });
+    other.focus();
+    fireEvent.click(other);
+    expect(document.activeElement).toBe(other);
+  });
+
+  test("a sentence about a ride isn't shown at the hotel's room", async () => {
+    openAt("/new");
+    type("Pickup", "Test Road");
+    type("Drop-off", "Test Airport");
+    await make();
+    expect(atFault()).toEqual(["Ride type", "Type the ride type, in 80 characters or fewer."]);
+    choose("Hotel room");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("the server's word about the nickname is at the nickname", async () => {
+    answers("rooms:create", { problem: "Type a nickname." });
+    openAt("/new");
+    fillRide();
+    await make();
+    expect(atFault()).toEqual(["Your nickname", "Type a nickname."]);
+  });
+
+  test("a sentence about no field stays by the button", async () => {
+    answers("rooms:create", { problem: "Too many rooms opened. Try again in a few minutes." });
+    openAt("/new");
+    fillRide();
+    await make();
+    expect(document.querySelector("[aria-invalid]")).toBeNull();
+    expect(screen.getByRole("alert").nextElementSibling).toBe(screen.getByRole("button", { name: "Make the room" }));
+  });
+});
+
+describe("a link from Booking.com", () => {
+  const LINK = "https://www.booking.com/hotel/ng/eko-hotels-suites.en-gb.html?checkin=2027-01-05&checkout=2027-01-07&group_adults=3";
+  const values = () => ["Hotel", "Room", "Check-in", "Check-out", "Guests"]
+    .map(label => (screen.getByLabelText(label) as HTMLInputElement).value);
+  const paste = (link: string) => type("Link to the hotel’s page", link);
+  beforeEach(() => {
+    openAt("/new");
+    choose("Hotel room");
+  });
+
+  test("fills in the hotel, the dates and the guests", async () => {
+    const create = answers("rooms:create", { code: "0482" });
+    paste(LINK);
+    expect(values()).toEqual(["Eko Hotels Suites", "", "2027-01-05", "2027-01-07", "3"]);
+    type("Room", "Double room");
+    type("Your nickname", "Ana");
+    await make();
+    expect(create.mock.calls[0]![0]).toMatchObject({ target: {
+      url: "https://www.booking.com/hotel/ng/eko-hotels-suites.en-gb.html", hotelName: "Eko Hotels Suites",
+      checkIn: "2027-01-05", checkOut: "2027-01-07", guests: 3,
+    } });
+  });
+
+  test("leaves what the person typed or emptied alone", () => {
+    type("Hotel", "Eko");
+    type("Guests", "1");
+    type("Check-in", "2027-02-01");
+    type("Check-in", "");
+    paste(LINK);
+    expect(values()).toEqual(["Eko", "", "", "2027-01-07", "1"]);
+  });
+
+  test("another link replaces only what the first one filled in", () => {
+    paste(LINK);
+    type("Check-out", "2027-01-09");
+    paste("https://www.booking.com/hotel/gb/the-test.html");
+    expect(values()).toEqual(["The Test", "", "", "2027-01-09", "2"]);
+  });
+
+  test("dates that have passed on the server's clock are ignored", () => {
+    clock.ahead = -60 * 86_400_000; // this device is two months behind
+    paste(LINK);
+    expect(values()).toEqual(["Eko Hotels Suites", "", "", "", "3"]);
+  });
 });
 
 test("a refusal and a failure each show, what was typed stays, and the button works again", async () => {
@@ -169,9 +291,9 @@ describe("the door of a room", () => {
   });
 
   test.each([
-    "Someone here is already called Ana. Pick another name.", "This room is full", "Type a nickname.",
+    "Someone here is already called Ana. Pick another name.", "This room is full.", "Type a nickname.",
     "The host removed you from this room.", "This room has stopped taking new people.",
-  ])("a refusal shows by the button: %s", async problem => {
+  ])("a refusal shows: %s", async problem => {
     answers("rooms:peek", { found: true, kind: "ride", appName: "Uber", open: true });
     answers("rooms:join", { problem });
     openAt("/r/0482");
@@ -179,6 +301,11 @@ describe("the door of a room", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     await settle();
     expect(screen.getByRole("alert").textContent).toBe(problem);
+    // At the nickname if it's about that, or else by the button.
+    const name = screen.getByLabelText("Your nickname");
+    const about = /called Ana|Type a/.test(problem);
+    expect(name.getAttribute("aria-describedby")).toBe(about ? screen.getByRole("alert").id : null);
+    expect(document.activeElement === name).toBe(about);
   });
 
   test("a code nobody has offers to try another", async () => {
@@ -225,11 +352,15 @@ describe("the door of a room", () => {
     expect(screen.queryByLabelText("Your nickname")).toBeNull();
   });
 
-  test("a room that takes nobody new says so", async () => {
-    answers("rooms:peek", { found: true, kind: "ride", appName: "Uber", open: false });
+  test.each([
+    ["full", { shut: "This room is full." }, "This room is full."],
+    ["too old", { shut: "This room has stopped taking new people." }, "This room has stopped taking new people."],
+    ["closed by a server that doesn't say why", {}, "This room has stopped taking new people."],
+  ])("a room that's %s says so", async (_, why, title) => {
+    answers("rooms:peek", { found: true, kind: "ride", appName: "Uber", open: false, ...why });
     openAt("/r/0482");
     await settle();
-    expectHeading("This room isn’t taking new people.");
+    expectHeading(title);
     screen.getByLabelText("4-digit code");
   });
 
@@ -277,6 +408,22 @@ describe("the connection", () => {
     screen.getByText(line);
     server.connected = true;
     rerender(<App />);
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  test("a device that goes offline is told at once, though the socket hasn't noticed yet", async () => {
+    let online = true;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    const turn = (event: "online" | "offline") => act(() => {
+      online = event === "online";
+      window.dispatchEvent(new Event(event));
+    });
+    openAt("/new");
+    const line = "Your connection dropped. Trying again.";
+    expect(screen.queryByText(line)).toBeNull();
+    turn("offline");
+    screen.getByText(line);
+    turn("online");
     expect(screen.queryByText(line)).toBeNull();
   });
 });
