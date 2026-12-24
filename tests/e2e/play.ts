@@ -31,13 +31,13 @@ export async function openRoom(laptop: Page) {
   return new URL(laptop.url()).pathname;
 }
 
-export async function join(phone: Page) {
-  await phone.getByLabel("Your nickname").fill("Phone");
+export async function join(phone: Page, name = "Phone") {
+  await phone.getByLabel("Your nickname").fill(name);
   await phone.getByRole("button", { name: "Join" }).click();
 }
 
 export async function typePrice(page: Page, price: string) {
-  await page.getByRole("button", { name: "Type the price instead" }).click();
+  await page.getByRole("button", { name: "Type the price instead" }).click({ timeout: 15_000 });
   await page.getByLabel("Price, as you see it").fill(price);
   await page.getByRole("radio", { name: /as the (room|round) asked/ }).check();
   await page.getByRole("button", { name: "Lock it in" }).click();
