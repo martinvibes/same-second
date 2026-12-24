@@ -31,7 +31,7 @@ describe("the proof page", () => {
     render(<App />);
     screen.getByRole("heading", { level: 1, name: "Does it work?" });
     expect(screen.getAllByRole("heading", { level: 2 }).map(h => h.textContent)).toEqual([
-      "Our price check, on real published prices", "Reading screenshots", "What we can't tell you",
+      "Our price check, on real published prices", "Reading screenshots", "What we can’t tell you",
     ]);
   });
 
@@ -46,9 +46,9 @@ describe("the proof page", () => {
 
   test("says we don't know why the numbers differ, and offers two possible reasons", () => {
     render(<App />);
-    expect(text()).toContain("Our average gap is 7.7% and theirs is 8%, and we don't know for certain why.");
+    expect(text()).toContain("Our average gap is 7.7% and theirs is 8%, and we don’t know for certain why.");
     expect(text()).toContain(
-      "Consumer Reports left 4 people's entries out of the public files so that nobody can be identified, "
+      "Consumer Reports left 4 people’s entries out of the public files so that nobody can be identified, "
         + "which could be one reason.",
     );
     expect(text()).toContain("Another could be how we count: we only count an item if at least 6 prices");
@@ -60,7 +60,7 @@ describe("the proof page", () => {
     cleanup();
     made.prices.unreadableCells = 17;
     render(<App />);
-    expect(text()).toContain("Price entries our code couldn't read, and left out: 17.");
+    expect(text()).toContain("Price entries our code couldn’t read, and left out: 17.");
   });
 
   test("links the article and the data", () => {
@@ -83,7 +83,7 @@ describe("the proof page", () => {
 
   test("says the screenshot reader hasn't been measured, and what stays unknown", () => {
     render(<App />);
-    screen.getByText("We haven't measured this yet. The results will go here once we've run it on real screenshots.");
+    screen.getByText("We haven’t measured this yet. The results will go here once we’ve run it on real screenshots.");
     const unknown = screen.getAllByRole("listitem").map(li => li.textContent);
     expect(unknown).toEqual([
       "Why two people were shown different prices.",
