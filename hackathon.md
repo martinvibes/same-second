@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-24T12:55:00Z
+- **Last updated:** 2026-12-24T13:26:00Z
 
 ## Partner evidence
 
@@ -245,3 +245,12 @@ link fills in the dates, the guests and the hotel's name, from the text of the l
 alone (`shared/links.ts`). The reader still hasn't run on a real screenshot, and
 nothing is deployed. Convex features: mutations that store files, the rate limiter
 counting in the background.
+
+### 2026-12-24 - 761dd09
+Pictures that arrive at the same instant can clash in the database, and after the 90
+seconds a clash used to lose a picture without a word. The browser now sends it
+again, only when Convex says it was a write conflict (`src/lib/sendPicture.ts`).
+Twelve pictures sent at once to a local backend, after the 90 seconds, were all
+kept. The room also takes the round's word over the upload's own answer
+(`src/room/useSend.ts`), so a picture that arrived is never reported as failed when
+only the answer got lost.
