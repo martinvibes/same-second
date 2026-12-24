@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- What a shared link shows: the home page's own ring and words, drawn by scripts/draw-picture.ts. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Same Second</title>
+    <style>
+      main {
+        position: relative;
+        display: grid;
+        width: 1200px;
+        height: 630px;
+        background: var(--now);
+        place-items: center;
+        text-align: center;
+      }
+      .ring {
+        position: absolute;
+        inset: 14px;
+        width: calc(100% - 28px);
+        height: calc(100% - 28px);
+      }
+      h1 {
+        font-size: 85px;
+        letter-spacing: -0.035em;
+        line-height: 0.96;
+      }
+      h1 span {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <main></main>
+    <script type="module">
+      import { createElement as h } from "react";
+      import { createRoot } from "react-dom/client";
+      import "@fontsource-variable/archivo/wdth.css";
+      import "/src/styles/tokens.css";
+      import "/src/styles/base.css";
+      import { Ring } from "/src/ring/Ring.tsx";
+
+      const lines = ["Same ride.", "Same second.", "Who’s paying more?"];
+      createRoot(document.querySelector("main")).render([
+        h(Ring, { key: "ring", playing: false }),
+        h("h1", { key: "words" }, lines.map((line) => h("span", { key: line }, line))),
+      ]);
+    </script>
+  </body>
+</html>
