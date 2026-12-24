@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
-import { ConvexClient } from "convex/browser";
+import { ConvexClient, ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api.js";
 
@@ -89,17 +89,18 @@ async function sendPicture(code: string, phone: Phone) {
     started = await phone.client.mutation(api.capture.begin, { code, playerKey: phone.playerKey });
   }
   assert(!("problem" in started), JSON.stringify(started));
-  const { uploadUrl } = started;
   const from = performance.now();
-  const upload = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": "image/png" }, body: picture() });
-  assert(upload.ok, `Upload answered ${upload.status}: ${await upload.text()}`);
+  // As the page does it: in a call of its own, not over the live connection.
+  const taken = await new ConvexHttpClient(url!, { logger: false }).mutation(api.capture.send,
+    { ...started, playerKey: phone.playerKey, bytes: picture().buffer });
+  assert("ok" in taken, JSON.stringify(taken));
   const mine = await until("the picture's outcome", 60_000, () => {
     const latest = phone.updates.at(-1)?.view.round?.mine;
     return (latest?.status === "check" || latest?.status === "retake") && latest;
   });
   const took = Math.round(performance.now() - from);
   assert(mine.status === "retake" || mine.aiDown, `A picture of stripes was read: ${JSON.stringify(mine.raw)}`);
-  console.log(`A picture: ${mine.aiDown ? "no AI, so type it" : "not a price screen"}, ${took} ms after upload.`);
+  console.log(`A picture: ${mine.aiDown ? "no AI, so type it" : "not a price screen"}, ${took} ms after sending.`);
 }
 
 async function playRound(code: string, number: number, silent: number, after: number): Promise<number> {

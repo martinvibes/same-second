@@ -30,19 +30,25 @@ async function stillWaiting(ctx: MutationCtx, entryId: Id<"entries">, attempt: n
   return row.attempt === attempt && row.status === "reading" ? row : null;
 }
 
+async function ask(ctx: MutationCtx, row: Doc<"entries">, raw: RawReading | null): Promise<void> {
+  const now = Date.now();
+  const { captureEndsAt } = (await ctx.db.get("rounds", row.roundId))!;
+  const confirmBy = Math.min(Math.max(now + CONFIRM_MS, captureEndsAt), captureEndsAt + HARD_STOP_MS);
+  await ctx.db.patch("entries", row._id,
+    { status: "check", raw: raw ? clip(raw) : undefined, aiDown: !raw, readAt: now, confirmBy });
+  await ctx.scheduler.runAt(confirmBy, internal.settle.run, { roundId: row.roundId, at: confirmBy });
+}
+
 /** Asks the owner to confirm. `raw` is null if nothing could be read, and then they type. */
 export async function showReading(
   ctx: MutationCtx, entryId: Id<"entries">, attempt: number, raw: RawReading | null,
 ): Promise<void> {
   const row = await stillWaiting(ctx, entryId, attempt);
-  if (!row) return;
-  const now = Date.now();
-  const { captureEndsAt } = (await ctx.db.get("rounds", row.roundId))!;
-  const confirmBy = Math.min(Math.max(now + CONFIRM_MS, captureEndsAt), captureEndsAt + HARD_STOP_MS);
-  await ctx.db.patch("entries", entryId,
-    { status: "check", raw: raw ? clip(raw) : undefined, aiDown: !raw, readAt: now, confirmBy });
-  await ctx.scheduler.runAt(confirmBy, internal.settle.run, { roundId: row.roundId, at: confirmBy });
+  if (row) await ask(ctx, row, raw);
 }
+
+/** Their picture isn't taken, through no fault of theirs, so they get the same time to type. */
+export const askToType = (ctx: MutationCtx, row: Doc<"entries">) => ask(ctx, row, null);
 
 /** The picture won't do. They can send another while capture is open; after that they're out. */
 export async function turnAway(ctx: MutationCtx, row: Doc<"entries">): Promise<void> {

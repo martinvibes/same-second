@@ -53,6 +53,14 @@ export const convexReact = {
   useMutation: (reference: FunctionReference<"mutation">) => mutation(getFunctionName(reference)),
 };
 
+/** What a call over HTTP asked for: the mutation, its arguments, and the picture among them, as text. */
+export function posted([url, options]: Parameters<typeof fetch>) {
+  const { path, args: [{ bytes, ...args }] } = JSON.parse(options!.body as string);
+  return { url, path, args, picture: atob(bytes.$bytes) };
+}
+/** The answer to one, as Convex words it. */
+export const answered = (value: object) => Response.json({ status: "success", value });
+
 const mutations = new Map<string, Call>();
 function mutation(name: string): Call {
   // The same function every time, as Convex promises.

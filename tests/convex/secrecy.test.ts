@@ -88,11 +88,12 @@ async function asB(t: T, code: string, a: A) {
   ];
   if (a.entryId) {
     seen.push(await said(confirm(t, 2, a.entryId)));
+    seen.push(await said(upload(t, 2, { entryId: a.entryId, attempt: 1 })));
   }
   const own = await begin(t, code, 2).catch(() => null);
   seen.push(own);
   if (own && "entryId" in own && a.storageId) {
-    seen.push(await said(upload(t, own.uploadUrl)));
+    seen.push(await said(upload(t, 2, own)));
     seen.push(await said(confirm(t, 2, own.entryId)));
   }
   seen.push(await said(typed(t, code, 2, "₦1,111")));

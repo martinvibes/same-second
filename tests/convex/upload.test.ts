@@ -1,14 +1,19 @@
-// A picture on its way in: one ticket, one file, and no picture without an owner.
+// A picture on its way in: one file for one attempt, only from its owner, and no picture without a row.
 import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { rateLimiter } from "../../convex/limits";
+import { sha256 } from "../../convex/players";
 import {
-  at, begin, fakeClock, files, GO, good, hush, key, post, room, rows, sent, start, started, typed, upload, view, type T,
+  at, begin, bytes, confirm, fakeClock, files, GO, good, hush, key, room, rows, sent, start, started, typed, upload, view, type T,
 } from "./game";
 
 fakeClock();
 
-const NO_TICKET = { problem: "That picture was replaced or took too long. Send it again." };
-const beginDemo = async (t: T, n = 1) => good(await t.mutation(api.demo.begin, { playerKey: key(n) }));
+const OK = { ok: true };
+const NOT_YOURS = "That isn't your entry.";
+const IP = "203.0.113.7";
+const fromHome = (t: T, ip = IP) => t.withRequestMetadata({ ip }) as unknown as T;
 const demos = (t: T) => t.run(ctx => ctx.db.query("demos").collect());
 /** The pictures the app holds, and the ones its rows name. */
 const held = async (t: T) => ({
@@ -21,158 +26,94 @@ async function playing(count = 2) {
   return made;
 }
 
-test("the address is one of ours, never a link into the storage", async () => {
-  const { t, code } = await playing();
-  const { uploadUrl } = good(await begin(t, code, 1));
-  const { uploadUrl: other } = await beginDemo(t);
-  for (const url of [uploadUrl, other]) expect(url).toMatch(/^https:\/\/test\.invalid\/api\/upload\?ticket=[0-9a-f-]{36}$/);
-  expect(uploadUrl).not.toBe(other);
-});
-
-test("only the ticket's hash is kept, and it goes when the ticket is used", async () => {
-  const { t, code } = await playing();
-  const { uploadUrl } = good(await begin(t, code, 1));
-  const ticket = new URL(uploadUrl).searchParams.get("ticket")!;
-  expect(JSON.stringify(await rows(t))).not.toContain(ticket);
-  const hash = (await rows(t))[0]!.ticket!;
-  expect(hash).toMatch(/^[0-9a-f]{64}$/);
-  expect(JSON.stringify([await view(t, code, 1), await view(t, code, 2)])).not.toContain(hash);
-  good(await upload(t, uploadUrl));
-  expect((await rows(t))[0]).not.toHaveProperty("ticket");
-  good(await upload(t, (await beginDemo(t)).uploadUrl));
-  expect((await demos(t))[0]).not.toHaveProperty("ticket");
-});
-
 describe.each(["round", "demo"] as const)("for a %s", kind => {
+  /** Something waiting for a picture, and how its owner, or person `n`, sends it one. */
   const opened = async () => {
     const { t, code } = await playing();
-    return { t, uploadUrl: kind === "round" ? good(await begin(t, code, 1)).uploadUrl : (await beginDemo(t)).uploadUrl };
+    if (kind === "round") {
+      const begun = good(await begin(t, code, 1));
+      return { t, send: (parts?: BlobPart[], n = 1) => upload(t, n, begun, parts) };
+    }
+    const { demoId } = good(await t.mutation(api.demo.begin, { playerKey: key(1) }));
+    return { t, send: async (parts?: BlobPart[], n = 1) =>
+      t.mutation(api.demo.send, { demoId, playerKey: key(n), bytes: await bytes(parts) }) };
   };
 
   test.each([
     ["PNG", [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "image/png"],
     ["JPEG", [0xff, 0xd8, 0xff, 0xe0], "image/jpeg"],
     ["WebP", [...Buffer.from("RIFF\0\0\0\0WEBP")], "image/webp"],
-  ])("a %s is stored as what it is, whatever it says it is", async (_, bytes, type) => {
-    const { t, uploadUrl } = await opened();
-    const answer = await post(t, uploadUrl, [new Uint8Array(bytes)], { "Content-Type": "text/html" });
-    expect([answer.status, await answer.json()]).toEqual([200, { ok: true }]);
+  ])("a %s is stored as what it is", async (_, start, type) => {
+    const { t, send } = await opened();
+    expect(await send([new Uint8Array(start)])).toEqual(OK);
     const { stored, named } = await held(t);
     expect(stored).toHaveLength(1);
     expect(named).toEqual(stored);
-    expect(await t.run(ctx => ctx.db.system.get("_storage", stored[0]!))).toMatchObject({ contentType: type, size: bytes.length });
+    expect(await t.run(ctx => ctx.db.system.get("_storage", stored[0]!))).toMatchObject({ contentType: type, size: start.length });
   });
 
-  test("a ticket is good for one file, even for two sent at once", async () => {
-    const { t, uploadUrl } = await opened();
-    const both = await Promise.all([upload(t, uploadUrl), upload(t, uploadUrl)]);
-    expect(both).toContainEqual({ ok: true });
-    expect(both).toContainEqual(NO_TICKET);
-    expect(await upload(t, uploadUrl)).toEqual(NO_TICKET);
+  test("only one file is stored, even of two sent at once", async () => {
+    const { t, send } = await opened();
+    expect(await Promise.all([send(), send()])).toContainEqual(OK);
+    await send();
     expect((await held(t)).stored).toHaveLength(1);
   });
 
-  test("a refused file uses the ticket up too", async () => {
-    const { t, uploadUrl } = await opened();
-    expect(await upload(t, uploadUrl, ["hello"])).toEqual({ problem: "Send a screenshot as a picture." });
-    expect(await upload(t, uploadUrl)).toEqual(NO_TICKET);
+  test("a refused file isn't stored, and nor is another after it", async () => {
+    const { t, send } = await opened();
+    expect(await send(["hello"])).toEqual({ problem: "Send a screenshot as a picture." });
+    await send();
     expect(await files(t)).toEqual([]);
+  });
+
+  test("nobody else can send it", async () => {
+    const { t, send } = await opened();
+    const answer = await send(undefined, 2).catch((error: Error) => ({ problem: error.message }));
+    expect(answer).toHaveProperty("problem");
+    expect(await files(t)).toEqual([]);
+    expect(await send()).toEqual(OK); // and nothing has changed for its owner
   });
 });
 
-test.each(["", "?ticket=", "?ticket=nobody-gave-this-out", "?other=1"])("nothing is taken without a ticket: %j", async query => {
-  const { t, code } = await playing();
-  await sent(t, code, 1); // rows without a ticket aren't found by asking for none
-  await t.run(ctx => ctx.db.insert("demos", { keyHash: "k", status: "sending" }));
-  const answer = await t.fetch(`/upload${query}`, { method: "POST", body: "x" });
-  expect([answer.status, await answer.json()]).toEqual([403, NO_TICKET]);
-  expect(await files(t)).toHaveLength(1);
-});
-
-test("no more of a file is read than it takes to know it's too big", async () => {
-  const { t, code } = await playing();
-  const { uploadUrl } = good(await begin(t, code, 1));
-  let [read, stopped] = [0, false];
-  const MB = 1024 * 1024;
-  const body = new ReadableStream<Uint8Array>({
-    pull(more) {
-      read += MB;
-      if (read > 20 * MB) return more.close();
-      more.enqueue(new Uint8Array(MB));
-    },
-    cancel() { stopped = true; },
-  }, { highWaterMark: 0 });
-  const answer = await t.fetch(`/upload${new URL(uploadUrl).search}`, { method: "POST", body, duplex: "half" } as RequestInit);
-  expect([answer.status, await answer.json()]).toEqual([413, { problem: "That picture is too big." }]);
-  expect(stopped).toBe(true);
-  expect(read).toBeLessThanOrEqual(4 * MB);
-});
-
-test("a site on another address may send here, and is told so before it does", async () => {
-  const { t, code } = await playing();
-  const ask = await t.fetch("/upload", { method: "OPTIONS",
-    headers: { Origin: "http://localhost:4995", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" } });
-  expect(ask.status).toBe(204);
-  expect(ask.headers.get("access-control-allow-origin")).toBe("*");
-  expect(ask.headers.get("access-control-allow-methods")).toBe("POST");
-  expect(ask.headers.get("access-control-allow-headers")).toBe("Content-Type");
-  const { uploadUrl } = good(await begin(t, code, 1));
-  for (const status of [200, 403]) { // or the browser hides the answer from the page
-    const answer = await post(t, uploadUrl);
-    expect(answer.status).toBe(status);
-    expect(answer.headers.get("access-control-allow-origin")).toBe("*");
-  }
-});
-
 describe("no picture is ever without an owner", () => {
-  test("a newer attempt ends the older ticket, and deletes the older picture at once", async () => {
+  test("an older attempt that arrives late is quietly not stored, and a newer one deletes the older picture at once", async () => {
     const { t, code } = await playing();
     const first = good(await begin(t, code, 1));
     const second = good(await begin(t, code, 1));
-    expect(await upload(t, first.uploadUrl)).toEqual(NO_TICKET);
+    for (const parts of [undefined, ["not a picture"], [new Uint8Array(2 * 1024 * 1024 + 1)]]) {
+      expect(await upload(t, 1, first, parts)).toEqual(OK); // no news to someone who has moved on
+    }
     expect(await files(t)).toEqual([]);
-    good(await upload(t, second.uploadUrl));
+    expect((await view(t, code, 1)).round!.mine).toMatchObject({ attempt: second.attempt, status: "sending" });
+    good(await upload(t, 1, second));
+    expect((await held(t)).stored).toHaveLength(1);
     good(await begin(t, code, 1));
     expect(await files(t)).toEqual([]);
   });
 
-  test("a newer attempt while the older file is still arriving: the older one isn't stored", async () => {
+  test("an attempt nobody was given stores nothing", async () => {
     const { t, code } = await playing();
-    const { uploadUrl } = good(await begin(t, code, 1));
-    const to = (await t.mutation(internal.arrival.take, { ticket: new URL(uploadUrl).searchParams.get("ticket")! }))!;
-    const second = good(await begin(t, code, 1));
-    const bytes = new Uint8Array([0xff, 0xd8, 0xff]).buffer;
-    expect(await t.mutation(internal.arrival.keep, { to, bytes })).toEqual({ ok: true }); // no news to whoever moved on
+    const { entryId } = good(await begin(t, code, 1));
+    await upload(t, 1, { entryId, attempt: 2 });
     expect(await files(t)).toEqual([]);
-    good(await upload(t, second.uploadUrl));
-    expect(await held(t)).toMatchObject({ stored: [expect.any(String)] });
-  });
-
-  test("an upload that breaks off leaves nothing, and they can send again", async () => {
-    hush();
-    const { t, code } = await playing();
-    const { uploadUrl } = good(await begin(t, code, 1));
-    const body = new ReadableStream({ start: more => more.error(new Error("gone")) });
-    await t.fetch(`/upload${new URL(uploadUrl).search}`, { method: "POST", body, duplex: "half" } as RequestInit).catch(() => {});
-    expect(await files(t)).toEqual([]);
-    await sent(t, code, 1);
   });
 
   test("if the picture can't be put on its row, it isn't stored either", async () => {
     hush();
     const { t, code } = await playing();
-    const { uploadUrl } = good(await begin(t, code, 1));
+    const begun = good(await begin(t, code, 1));
     const { Workpool } = await import("@convex-dev/workpool");
     vi.mocked(Workpool.prototype.enqueueAction).mockRejectedValueOnce(new Error("no room in the queue"));
-    await post(t, uploadUrl).catch(() => {});
+    await expect(upload(t, 1, begun)).rejects.toThrow("no room in the queue");
     expect(await files(t)).toEqual([]);
+    good(await upload(t, 1, begun)); // the same one can be sent again
   });
 
-  test("someone removed from the room can't send with the ticket they had", async () => {
+  test("someone removed from the room can't send what they had begun", async () => {
     const { t, code, ids } = await playing();
-    const { uploadUrl } = good(await begin(t, code, 2));
-    await t.run(ctx => ctx.db.patch("players", ids[1] as never, { removed: true }));
-    expect(await upload(t, uploadUrl)).toEqual(NO_TICKET);
+    const begun = good(await begin(t, code, 2));
+    await t.run(ctx => ctx.db.patch("players", ids[1] as Id<"players">, { removed: true }));
+    await expect(upload(t, 2, begun)).rejects.toThrow(NOT_YOURS);
     expect(await files(t)).toEqual([]);
   });
 
@@ -182,10 +123,10 @@ describe("no picture is ever without an owner", () => {
     await sent(t, code, 1);
     const typedOver = good(await begin(t, code, 2));
     good(await typed(t, code, 2));
-    good(await upload(t, typedOver.uploadUrl)); // quietly not kept
+    good(await upload(t, 2, typedOver)); // quietly not kept
     const late = good(await begin(t, code, 3));
     vi.setSystemTime(GO + 111_000);
-    expect(await upload(t, late.uploadUrl)).toEqual({ problem: "That arrived too late for this round." });
+    expect(await upload(t, 3, late)).toEqual({ problem: "That arrived too late for this round." });
     const { stored, named } = await held(t);
     expect(stored).toHaveLength(1);
     expect(named).toEqual(stored);
@@ -195,18 +136,78 @@ describe("no picture is ever without an owner", () => {
   });
 });
 
-test("the picture's network address is taken as it arrives", async () => {
-  const { t, code } = await playing();
-  const home = t.withRequestMetadata({ ip: "203.0.113.7" }) as unknown as T;
-  const { uploadUrl } = good(await begin(t, code, 1));
-  good(await upload(home, uploadUrl));
-  expect((await rows(t))[0]!.address).toMatch(/^[0-9a-f]{64}$/);
-});
-
-test("before anyone plays there is no ticket to be had", async () => {
+test("before anyone plays no picture can be begun", async () => {
   const { t, code } = await room(2);
   expect(await begin(t, code, 1)).toHaveProperty("problem");
   good(await start(t, code));
   expect(await begin(t, code, 1)).toHaveProperty("problem");
   expect(await rows(t)).toEqual([]);
+});
+
+describe("pictures from one network", () => {
+  const TOO_MANY = { problem: "Too many pictures came from your network. Type the price instead." };
+  /** Counting is done in the background, within a second. */
+  const settled = async (t: T) => {
+    for (let i = 0; i < 10; i++) {
+      vi.advanceTimersByTime(100);
+      await t.finishInProgressScheduledFunctions();
+    }
+  };
+  /** Whether this many more would be taken now. */
+  const left = async (t: T, count: number) => {
+    await settled(t);
+    return t.run(async ctx => (await rateLimiter.check(ctx, "pictureAddress", { key: await sha256(IP), count })).ok);
+  };
+
+  test("the address is taken as the picture arrives", async () => {
+    const { t, code } = await playing();
+    good(await upload(fromHome(t), 1, good(await begin(t, code, 1))));
+    expect((await rows(t))[0]!.address).toBe(await sha256(IP));
+  });
+
+  test("12 people at home play three rounds, changing their picture once in each, and nobody is refused", async () => {
+    const { t, code } = await room(12);
+    const home = fromHome(t);
+    for (let played = 0; played < 3; played++) {
+      const { goAt } = good(await start(home, code));
+      await at(t, 1000, goAt);
+      for (const _ of ["first", "again"]) for (let n = 1; n <= 12; n++) await sent(home, code, n);
+      expect(await files(t)).toHaveLength(12 * (played + 1));
+      for (let n = 1; n <= 12; n++) good(await typed(home, code, n));
+      await at(t, 10_000, goAt);
+    }
+    expect([await left(t, 48), await left(t, 50)]).toEqual([true, false]); // all 72 were counted
+  });
+
+  test.each([
+    ["during the 90 seconds", 10_000],
+    ["after them, for a picture that was on its way", 100_000],
+  ])("the 121st in an hour isn't stored, and its sender can type at once: %s", async (_, arrives) => {
+    const { t, code } = await playing(3);
+    const [one, two] = [good(await begin(t, code, 1)), good(await begin(t, code, 2))];
+    vi.setSystemTime(GO + arrives);
+    await t.run(async ctx => rateLimiter.limit(ctx, "pictureAddress", { key: await sha256(IP), count: 120 }));
+    await settled(t);
+    expect(await upload(fromHome(t), 1, one)).toEqual(TOO_MANY);
+    expect(await files(t)).toEqual([]);
+    expect((await view(t, code, 1)).round!.mine).toMatchObject({ status: "check", aiDown: true, raw: null });
+    good(await confirm(t, 1, one.entryId, { priceText: "₦9,800", option: "UberX" }));
+    expect((await view(t, code, 1)).round!.mine).toMatchObject({ status: "locked", entry: { amountMinor: 980_000, typed: true } });
+
+    good(await upload(fromHome(t, "198.51.100.9"), 2, two)); // another network isn't held up
+  });
+
+  test("only what is stored for a round counts", async () => {
+    const { t, code } = await playing();
+    const home = fromHome(t);
+    const first = good(await begin(t, code, 1));
+    const second = good(await begin(t, code, 1));
+    good(await upload(home, 1, first));
+    expect(await upload(home, 1, second, ["hello"])).toHaveProperty("problem");
+    const { demoId } = good(await t.mutation(api.demo.begin, { playerKey: key(1) }));
+    good(await home.mutation(api.demo.send, { demoId, playerKey: key(1), bytes: await bytes() }));
+    expect(await left(t, 120)).toBe(true);
+    await sent(home, code, 1);
+    expect(await left(t, 120)).toBe(false);
+  });
 });

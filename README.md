@@ -49,8 +49,7 @@ The whole backend is Convex. There is no other server.
 | Mutations | A price locks in, or the round closes, exactly once, however many people press at the same moment | [capture.ts](convex/capture.ts), [settle.ts](convex/settle.ts) |
 | Server time | GO and the flip are moments on the server's clock, sent ahead, that every screen follows | [time.ts](convex/time.ts), [settle.ts](convex/settle.ts) |
 | Scheduled functions | The round's deadlines are kept even if every browser is closed | [rounds.ts](convex/rounds.ts) |
-| HTTP action | Takes in a screenshot: one picture for one ticket, PNG, JPEG or WebP, 2 MB at most | [arrival.ts](convex/arrival.ts) |
-| File storage | Holds a screenshot until it's deleted, an hour after the round | [picture.ts](convex/picture.ts) |
+| File storage | A mutation takes the screenshot (PNG, JPEG or WebP, 2 MB at most) and stores it in the same step as its row. It's deleted an hour after the round | [picture.ts](convex/picture.ts) |
 | AI Gateway | Reads the screenshot, with zero data retention asked for | [reader.ts](convex/reader.ts) |
 | Presence | Shows who is really in the room, and lets someone take over when the host leaves | [presence.ts](convex/presence.ts) |
 | Workpool | Reads up to 12 screenshots at once, tries twice, then lets you type | [reading.ts](convex/reading.ts) |

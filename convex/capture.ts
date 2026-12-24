@@ -1,11 +1,11 @@
-// Getting a price in: a picture (which then arrives in arrival.ts) or typing, then confirming. Every deadline
+// Getting a price in: a picture (begin, then send) or typing, then confirming. Every deadline
 // is checked on the server's clock, whether or not its scheduled run has happened.
 import { v } from "convex/values";
 import { buildEntry } from "../shared/match";
 import { mutation } from "./_generated/server";
 import { rateLimiter, SLOW_DOWN } from "./limits";
+import { takePicture } from "./picture";
 import { settle } from "./settle";
-import { newTicket } from "./tickets";
 import { cantConfirm, LOCKED, MOVED_ON, myEntry, myTurn, TIME_UP, tidy, TOO_LONG, whoIs } from "./turn";
 import { edits } from "./validators";
 
@@ -27,13 +27,19 @@ export const begin = mutation({
     if (!(await rateLimiter.limit(ctx, "screenshot", { key: player._id })).ok) return SLOW_DOWN;
     const attempt = (row?.attempt ?? 0) + 1;
     const raw = row?.status === "check" ? row.raw : undefined;
-    const { ticket, uploadUrl } = await newTicket();
-    const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now, raw, ticket };
+    const next = { roundId: round._id, playerId: player._id, attempt, status: "sending" as const, pickedAt: now, raw };
     if (row?.storageId) await ctx.storage.delete(row.storageId);
     if (row) await ctx.db.replace("entries", row._id, next);
     const entryId = row?._id ?? await ctx.db.insert("entries", next);
-    return { entryId, attempt, uploadUrl };
+    return { entryId, attempt };
   },
+});
+
+// The picture comes as an argument, so nothing runs until all of it is here, however slow the phone.
+export const send = mutation({
+  args: { ...own, attempt: v.number(), bytes: v.bytes() },
+  handler: async (ctx, { entryId, playerKey, attempt, bytes }) =>
+    takePicture(ctx, (await myEntry(ctx, entryId, playerKey)).row, attempt, bytes),
 });
 
 // For when the reading is down or wrong. After 90 seconds, only for a picture still under way.

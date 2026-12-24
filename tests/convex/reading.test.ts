@@ -489,15 +489,15 @@ test("a try that ends after midnight is settled on the day its money was held", 
 
 const BIG = new Uint8Array(2 * 1024 * 1024 + 1);
 BIG.set([0xff, 0xd8, 0xff]);
+const MOST = BIG.slice(1);
+MOST.set([0xff, 0xd8, 0xff]);
 test.each([
-  ["over 2 MB", [BIG], {}, "That picture is too big."],
-  ["that says it is over 2 MB", ["hello"], { "Content-Length": "2097153" }, "That picture is too big."],
-  ["that is HTML and says it is a PNG", ["<!DOCTYPE html>"], { "Content-Type": "image/png" }, "Send a screenshot as a picture."],
-  ["with nothing in it", [], {}, "Send a screenshot as a picture."],
-])("a file %s is refused and never stored, and they can try again", async (_, parts, headers, problem) => {
+  ["over 2 MB", [BIG], "That picture is too big."],
+  ["that is really HTML", ["<!DOCTYPE html>"], "Send a screenshot as a picture."],
+  ["with nothing in it", [], "Send a screenshot as a picture."],
+])("a file %s is refused and never stored, and they can try again", async (_, parts, problem) => {
   const { t, code } = await round();
-  const { uploadUrl } = good(await begin(t, code, 1));
-  expect(await upload(t, uploadUrl, parts, headers)).toEqual({ problem });
+  expect(await upload(t, 1, good(await begin(t, code, 1)), parts)).toEqual({ problem });
   expect(await files(t)).toEqual([]);
   expect(await mine(t, code)).toMatchObject({ status: "retake" });
   answers();
@@ -506,12 +506,19 @@ test.each([
   expect(reader).toHaveBeenCalledTimes(1);
 });
 
+test("one of exactly 2 MB is taken", async () => {
+  answers();
+  const { t, code } = await round();
+  good(await upload(t, 1, good(await begin(t, code, 1)), [MOST]));
+  expect(await outcome(t, code)).toMatchObject({ status: "check" });
+});
+
 test("a refused file after capture closes puts its sender out", async () => {
   const { t, code } = await round();
   good(await typed(t, code, 2));
-  const { uploadUrl } = good(await begin(t, code, 1));
+  const begun = good(await begin(t, code, 1));
   vi.setSystemTime(GO + 95_000);
-  expect(await upload(t, uploadUrl, ["x"])).toHaveProperty("problem");
+  expect(await upload(t, 1, begun, ["x"])).toHaveProperty("problem");
   expect((await view(t, code, 1)).round).toMatchObject({ state: "revealed", mine: { status: "out", why: "unreadable" } });
 });
 

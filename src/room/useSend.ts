@@ -4,12 +4,13 @@ import { api } from "../../convex/_generated/api";
 import { DIDNT_GO } from "../lib/act";
 import { curly } from "../lib/curly";
 import { ImageProblem, shrinkImage } from "../lib/image";
+import { sendPicture } from "../lib/sendPicture";
 import type { Seat } from "./seat";
 
 type Shot = { attempt: number; url: string };
 type Trouble = { why: string; attempt?: number }; // which attempt it's about, if the server's answer was about one
 
-// Sends a screenshot: shrink it, tell the server one is coming, upload it.
+// Sends a screenshot: shrink it, tell the server one is coming, send it.
 // Another can be picked meanwhile. The older one keeps going until the server has accepted the newer, which may
 // turn out not to be a picture, or come too late. So the newest one the server accepted wins.
 // `retake` is the attempt that came back as no price screen, if that's how things stand.
@@ -56,6 +57,7 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
 
     try {
       const picture = await shrinkImage(file);
+      const bytes = await picture.arrayBuffer();
       // One at a time, so that an older one can't begin after a newer one was accepted.
       const begins = lastBegin.current.then(() => (picks.has(pick) ? begin({ code, playerKey }) : null));
       lastBegin.current = begins.catch(() => {});
@@ -66,17 +68,15 @@ export function useSend({ code, playerKey }: Seat, retake: number | null) {
       // Accepted: the server has let go of any older one.
       for (const other of picks) if (other < pick) picks.delete(other);
       upload.current?.abort();
-      const { signal } = (upload.current = new AbortController());
-      const { attempt, uploadUrl } = begun;
+      upload.current = new AbortController();
+      const { entryId, attempt } = begun;
       setShot({ attempt, url: URL.createObjectURL(picture) });
 
-      const headers = { "Content-Type": picture.type };
-      const uploaded = await fetch(uploadUrl, { method: "POST", headers, body: picture, signal });
-      const answer: { ok?: true; problem?: string } = await uploaded.json();
+      const answer = await sendPicture(api.capture.send, { entryId, attempt, playerKey, bytes }, upload.current);
       if (!picks.has(pick)) return;
-      if (answer.ok) setArrived(attempt);
-      else if (!answer.problem) return end(DIDNT_GO);
-      end(answer.problem ?? null, attempt);
+      if ("problem" in answer) return end(answer.problem, attempt);
+      setArrived(attempt);
+      end(null);
     } catch (error) {
       end(error instanceof ImageProblem ? error.message : DIDNT_GO);
     }

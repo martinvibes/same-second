@@ -7,7 +7,7 @@ import type { QueryCtx } from "../../convex/_generated/server";
 import { rateLimiter } from "../../convex/limits";
 import { sha256 } from "../../convex/players";
 import { readScreenshot } from "../../convex/reader";
-import { begin as beginRound, failure, fakeClock, fileExists, files, good, hush, key, screen, started, at, START, upload, view, type T } from "./game";
+import { begin as beginRound, bytes, failure, fakeClock, fileExists, files, good, hush, key, screen, started, at, START, upload, view, type T } from "./game";
 import { initTest } from "./setup";
 
 vi.mock("../../convex/reader", async original => ({ ...await original(), readScreenshot: vi.fn<typeof readScreenshot>() }));
@@ -44,9 +44,13 @@ const demos = (t: T) => t.run(ctx => ctx.db.query("demos").collect());
 const spent = async (t: T) => (await t.run(ctx => ctx.db.query("spend").collect())).map(row => row.micros);
 const spendAlready = (t: T, micros: number) => t.run(ctx => ctx.db.insert("spend", { day: "2026-12-23", micros }));
 
+const send = async (t: T, demoId: Id<"demos">, { n = 1, parts }: { n?: number; parts?: BlobPart[] } = {}) =>
+  t.mutation(api.demo.send, { demoId, playerKey: key(n), bytes: await bytes(parts) });
+const GONE = { problem: "That picture was replaced or took too long. Send it again." };
+
 async function sent(t: T, n = 1) {
-  const { demoId, uploadUrl } = good(await begin(t, n));
-  good(await upload(t, uploadUrl));
+  const { demoId } = good(await begin(t, n));
+  good(await send(t, demoId, { n }));
   return { demoId, storageId: (await t.run(ctx => ctx.db.get("demos", demoId)))!.storageId! };
 }
 /** Until the queue is done with every picture sent. Under load that can take it longer than usual. */
@@ -230,22 +234,32 @@ test("the text that was read goes within the hour too", async () => {
 test("a picture that arrives after the hour is not stored and not read", async () => {
   answers();
   const t = initTest();
-  const { uploadUrl } = good(await begin(t));
+  const { demoId } = good(await begin(t));
   await hourPasses(t);
-  expect(await upload(t, uploadUrl)).toEqual({ problem: "That picture was replaced or took too long. Send it again." });
+  expect(await send(t, demoId)).toEqual(GONE);
   expect(await files(t)).toEqual([]);
   expect(reader).not.toHaveBeenCalled();
 });
 
 test.each([
   ["over 2 MB", [new Uint8Array(2 * 1024 * 1024 + 1)], "That picture is too big."],
-  ["that only claims to be a picture", ["<!DOCTYPE html>"], "Send a screenshot as a picture."],
+  ["that isn't a picture", ["<!DOCTYPE html>"], "Send a screenshot as a picture."],
 ])("a file %s is refused and never stored", async (_, parts, problem) => {
   const t = initTest();
-  const { uploadUrl } = good(await begin(t));
-  expect(await upload(t, uploadUrl, parts, { "Content-Type": "image/png" })).toEqual({ problem });
+  const { demoId } = good(await begin(t));
+  expect(await send(t, demoId, { parts })).toEqual({ problem });
   expect(await files(t)).toEqual([]);
   expect(await demos(t)).toEqual([]);
+});
+
+test("someone else's demo takes no picture, and says no more than one that's gone", async () => {
+  answers();
+  const t = initTest();
+  const { demoId } = good(await begin(t));
+  expect(await send(t, demoId, { n: 2 })).toEqual(GONE);
+  expect(await files(t)).toEqual([]);
+  expect(await mine(t, demoId)).toMatchObject({ status: "sending" }); // and its owner can still send one
+  good(await send(t, demoId));
 });
 
 describe("when something is missed", () => {
@@ -323,7 +337,7 @@ test("30 of them waiting don't hold up a round", async () => {
   expect(reader).toHaveBeenCalledTimes(3); // and no more at once
 
   reader.mockResolvedValue({ raw: RAW, costUsd: 0.001 });
-  good(await upload(t, good(await beginRound(t, code, 1)).uploadUrl));
+  good(await upload(t, 1, good(await beginRound(t, code, 1))));
   const mineNow = async () => (await view(t, code, 1)).round!.mine!.status;
   await soon(async () => await mineNow() !== "reading");
   expect(await mineNow()).toBe("check");
