@@ -2,18 +2,18 @@
 
 - **Project:** Same Second
 - **Event:** Build Break
-- **What it does:** A live room for checking the price of the same ride or hotel on several devices at the same moment. Every price stays hidden until all are in, then they flip together. A whole round works in two browsers against a local Convex backend.
-- **Live app:** not deployed
+- **What it does:** A live room for checking the price of the same ride or hotel on several devices at the same moment. Every price stays hidden until all are in, then they flip together. A whole round works in two browsers on the live app, with typed prices.
+- **Live app:** https://samesecond.vercel.app
 - **Repo:** https://github.com/martinvibes/same-second
-- **Frontend:** not deployed
-- **Convex deployment:** not deployed
+- **Frontend:** Convex static hosting (https://necessary-shrimp-839.convex.site), with Vercel forwarding the short address to it
+- **Convex deployment:** necessary-shrimp-839
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
 - **Partner stack:** convex
 - **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, scheduled functions, cron jobs, file storage, AI Gateway
 - **Auth:** none
-- **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not yet run on a real screenshot)
+- **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not switched on in the live app yet, and not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-24T13:26:00Z
+- **Last updated:** 2026-12-25T07:34:09Z
 
 ## Partner evidence
 
@@ -254,3 +254,19 @@ Twelve pictures sent at once to a local backend, after the 90 seconds, were all
 kept. The room also takes the round's word over the upload's own answer
 (`src/room/useSend.ts`), so a picture that arrived is never reported as failed when
 only the answer got lost.
+
+### 2026-12-25 - 7e82246
+The app is live at https://samesecond.vercel.app. Convex runs the backend and serves
+the website, and Vercel only forwards the short address to it
+(`short-address/vercel.json`). On the live app, four browser tests pass, whole rounds
+among them, and 12 connections from one computer played three rounds: every result
+arrived more than a second before the flip, and the flips were 19 ms apart. In a
+second run no price reached another connection early. 75 wrong codes with 75 made-up
+addresses in 17 seconds were held to what one address may have. In the first
+12-device run some connections dropped for about a second when everyone joined at
+once. One cause was a join counter shared by everyone on a network, so joins are now
+counted a moment later (`convex/buckets.ts`). When 11 devices join one room within
+the same few milliseconds some still reconnect once, and all of them get in. The AI
+reader isn't on yet: the project is a temporary one, which Convex doesn't let use the
+AI Gateway, so prices are typed. Convex features: static hosting, the rate limiter
+counting in the background, environment variables.

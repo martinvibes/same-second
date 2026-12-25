@@ -6,6 +6,8 @@ You and a friend open the same ride in the same app and see two different prices
 
 Same Second is a live room for finding out. Everyone checks the same ride or hotel room at the same moment on their own device and sends a screenshot. Every price stays hidden until all of them are in, then they all flip over together. The app says whether the prices can really be compared, how big the gap is, and whose phone to book on.
 
+**Play it at [samesecond.vercel.app](https://samesecond.vercel.app).**
+
 ![The home page: sixty phones in a ring around the words Same ride. Same second. Who's paying more?](docs/images/home.png)
 
 ## Try it in 60 seconds
@@ -41,7 +43,7 @@ No robots visit any shop. Every price comes from a person's own screen.
 
 ## What Convex does here
 
-The whole backend is Convex. There is no other server.
+The whole backend is Convex, and it serves the website too. Vercel only forwards a short address to it.
 
 | Part | What it does for a round | Where |
 |---|---|---|
@@ -56,18 +58,19 @@ The whole backend is Convex. There is no other server.
 | Rate limiter | Stops code guessing, and holds any one network address to $1 of AI a day | [buckets.ts](convex/buckets.ts) |
 | A table of our own | Adds up what the AI costs, and stops at $5 a day for everyone together | [budget.ts](convex/budget.ts) |
 | Aggregate | Counts the rounds people agreed to publish | [publish.ts](convex/publish.ts) |
-| Static hosting | Serves the website from the same deployment | [convex.config.ts](convex/convex.config.ts) |
+| Static hosting | Serves the website from the same deployment, behind a [short address](short-address/vercel.json) | [convex.config.ts](convex/convex.config.ts) |
 
 ## What we measured
 
 - **The price rules.** We ran them on the data Consumer Reports released from its 2025 Instacart study, and got 69 of 96 items with more than one price and an average gap of 11.8%. They published 74% and 13%. The `/proof` page shows both and why they differ. Run it yourself with `npm run proof`.
 - **The secret.** Two real browsers play a whole round in our tests while every message to one of them is recorded. The other's price is in no message until every price is locked in ([round.spec.ts](tests/e2e/round.spec.ts)).
-- **The timing.** In that test, on one computer, GO and the flip reach both browsers within 250 ms of each other.
+- **The timing.** In that test, on one computer, GO and the flip reach both browsers within 250 ms of each other. On the live app, with 12 connections from one computer, every result arrived more than a second before the flip, and the 12 flips were 19 ms apart. Run it yourself with `npm run load`.
 
 ## What it can't do
 
 - It shows that prices were different, never why. Uber and Lyft say they don't set prices by person, and we can't see inside any app.
 - It can't tell an edited screenshot from a real one. Play with people you trust.
+- The AI reader isn't switched on in the live app yet, so prices are typed there. Its Convex project is a temporary one, which can't use the AI Gateway.
 - We haven't measured how well the AI reads real screenshots yet. That's why you check every price before it counts, and why a price typed by hand is marked.
 - In a ride app, prices also move by the minute. Everyone looks at the same moment to keep that small, and running it again shows if the gap stays.
 
@@ -82,7 +85,7 @@ npm test           # rules, server and screens
 npm run e2e        # two real browsers play a round (needs Chrome)
 ```
 
-Without a Convex account, `CONVEX_AGENT_MODE=anonymous npm run dev` runs the backend on your own computer. The AI reader needs a Convex cloud deployment; without it, prices are typed.
+Without a Convex account, `CONVEX_AGENT_MODE=anonymous npm run dev` runs the backend on your own computer. The AI reader needs a Convex cloud deployment that may use the AI Gateway; without it, prices are typed.
 
 Optional: `npx convex env set ADDRESS_SECRET <long random text>` mixes a secret into the hashes of network addresses that limits are counted by, so nobody who sees a hash can work out the address.
 
