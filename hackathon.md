@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not switched on in the live app yet, and not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-25T07:34:09Z
+- **Last updated:** 2026-12-25T14:01:59Z
 
 ## Partner evidence
 
@@ -270,3 +270,8 @@ the same few milliseconds some still reconnect once, and all of them get in. The
 reader isn't on yet: the project is a temporary one, which Convex doesn't let use the
 AI Gateway, so prices are typed. Convex features: static hosting, the rate limiter
 counting in the background, environment variables.
+
+### 2026-12-25 - b24c5d3
+Anyone who opens the long address Convex gave the site now lands on the same page at
+https://samesecond.vercel.app (`src/lib/shortAddress.ts`, `src/main.tsx`), so there
+is one address to share. Checked in Chrome on the live app, on four pages.
