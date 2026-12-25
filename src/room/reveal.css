@@ -35,6 +35,8 @@
 .amount {
   position: relative;
   display: inline-block;
+  font-variant-numeric: tabular-nums; /* equal digits, so no count is wider than the amount it's drawn over */
+  white-space: nowrap;
 }
 
 .amount[data-count] {
@@ -47,7 +49,7 @@
   color: var(--white, #fff);
   content: attr(data-count);
   content: attr(data-count) / "";
-  font-variant-numeric: tabular-nums;
+  text-align: end; /* the last digit stays put while the amount grows */
 }
 
 @media (forced-colors: active) {

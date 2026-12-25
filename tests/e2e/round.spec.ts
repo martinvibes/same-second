@@ -72,6 +72,15 @@ test("two devices play a round, and neither gets the other's price until both ar
   await laptop.waitForTimeout(1_500); // the flip itself
   await look(laptop, "7-reveal-laptop");
   await look(phone, "7-reveal-phone");
+  // The widest count there could be on the way to the saving keeps to one line, in the amount's own place.
+  for (const page of [laptop, phone]) {
+    expect(await page.locator(".amount").evaluate((amount: HTMLElement) => {
+      amount.dataset.count = amount.textContent!.replace(/\d/g, "8");
+      const over = Math.max(amount.scrollWidth - amount.clientWidth, amount.scrollHeight - amount.clientHeight);
+      delete amount.dataset.count;
+      return over;
+    }), "px outside its place").toBeLessThan(3); // a second line would be about 58
+  }
 
   // Again, in the same room.
   await laptop.getByRole("button", { name: "Run it again" }).click();
