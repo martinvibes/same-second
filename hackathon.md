@@ -285,3 +285,11 @@ the right line of `src/pages/Proof.tsx`, because each build now sends its source
 note a city, so the project now drops location too. A second crash was stored with
 neither. Opening six live pages normally sent Sentry nothing. It also times how long
 a screenshot takes to read, which hasn't run live because the AI reader isn't on.
+
+### 2026-12-25 - 4680be2
+Filming a live round for the demo video showed a fault at the reveal: while the
+saving counted up, its last digit could drop to a second line. The digits now keep
+one width and one line (`src/room/reveal.css`). The browser test of a whole round
+fails without the fix, by 58 pixels, and passes with it (`tests/e2e/round.spec.ts`).
+In the filmed round, three browsers on one computer were told to show GO within
+17 ms of each other, and to flip within 12 ms.
