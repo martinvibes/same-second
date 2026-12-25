@@ -60,6 +60,10 @@ The whole backend is Convex, and it serves the website too. Vercel only forwards
 | Aggregate | Counts the rounds people agreed to publish | [publish.ts](convex/publish.ts) |
 | Static hosting | Serves the website from the same deployment, behind a [short address](short-address/vercel.json) | [convex.config.ts](convex/convex.config.ts) |
 
+## What Sentry does here
+
+If a screen breaks on someone's phone in the middle of a round, [Sentry](https://sentry.io) tells us which line of our code did it. The names, prices, screenshots and room codes on that screen must not go with it, so nothing Sentry gathers by itself is passed on. Each report is rebuilt from a short list: the kind of error, the file and line, the app's version, the browser and the page, with the room's code cut out ([sentry.ts](src/lib/sentry.ts)). A [test](tests/unit/sentry.test.ts) puts made-up secrets into every way in and searches what would be sent. Sentry is also set not to keep network addresses or locations.
+
 ## What we measured
 
 - **The price rules.** We ran them on the data Consumer Reports released from its 2025 Instacart study, and got 69 of 96 items with more than one price and an average gap of 11.8%. They published 74% and 13%. The `/proof` page shows both and why they differ. Run it yourself with `npm run proof`.
@@ -88,5 +92,7 @@ npm run e2e        # two real browsers play a round (needs Chrome)
 Without a Convex account, `CONVEX_AGENT_MODE=anonymous npm run dev` runs the backend on your own computer. The AI reader needs a Convex cloud deployment that may use the AI Gateway; without it, prices are typed.
 
 Optional: `npx convex env set ADDRESS_SECRET <long random text>` mixes a secret into the hashes of network addresses that limits are counted by, so nobody who sees a hash can work out the address.
+
+Optional: set `VITE_SENTRY_DSN` when building to turn on error reports. Without it, nothing from Sentry is downloaded. `npm run sourcemaps` then sends Sentry the source maps, so reports show our own lines (needs the Sentry CLI, signed in).
 
 Built for [Build Break](https://buildbreak.sh). The build log is in [hackathon.md](hackathon.md). MIT licence.

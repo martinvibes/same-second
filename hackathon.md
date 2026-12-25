@@ -8,16 +8,17 @@
 - **Frontend:** Convex static hosting (https://necessary-shrimp-839.convex.site), with Vercel forwarding the short address to it
 - **Convex deployment:** necessary-shrimp-839
 - **Components:** @convex-dev/static-hosting, @convex-dev/presence, @convex-dev/rate-limiter, @convex-dev/workpool, @convex-dev/aggregate
-- **Partner stack:** convex
+- **Partner stack:** convex, sentry
 - **Convex features:** schema with indexes, queries, mutations, registered components, internal actions, internal mutations, scheduled functions, cron jobs, file storage, AI Gateway
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not switched on in the live app yet, and not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-25T14:01:59Z
+- **Last updated:** 2026-12-25T17:15:19Z
 
 ## Partner evidence
 
 - **Convex:** five registered components (presence, the rate limiter, the workpool and the aggregate are in use), room, player, round and entry tables, queries and mutations, scheduled functions, file storage and an AI Gateway call (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/presence.ts`, `convex/limits.ts`, `convex/buckets.ts`, `convex/rounds.ts`, `convex/capture.ts`, `convex/settle.ts`, `convex/readerCheck.ts`, `convex/reader.ts`, `convex/reading.ts`, `convex/readPicture.ts`, `convex/picture.ts`, `convex/budget.ts`, `convex/time.ts`, `convex/cleanup.ts`, `convex/expiry.ts`, `convex/crons.ts`, `convex/demo.ts`, `convex/samples.ts`, `convex/publish.ts`, `convex/recordings.ts`)
+- **Sentry:** error reports from the live app, each rebuilt without names, prices, screenshots or room codes, with source maps (`src/lib/sentry.ts`, `src/lib/sentrySdk.ts`, `src/components/Crash.tsx`, `src/main.tsx`, `vite.config.ts`, `package.json`)
 
 ## Log
 
@@ -275,3 +276,12 @@ counting in the background, environment variables.
 Anyone who opens the long address Convex gave the site now lands on the same page at
 https://samesecond.vercel.app (`src/lib/shortAddress.ts`, `src/main.tsx`), so there
 is one address to share. Checked in Chrome on the live app, on four pages.
+
+### 2026-12-25 - e3b2322
+Sentry is on in the live app. A page crashed on purpose there reached Sentry with
+the right line of `src/pages/Proof.tsx`, because each build now sends its source maps
+(`vite.config.ts`, `package.json`) and the event keeps the id of the file that broke
+(`src/lib/sentry.ts`). In the first test Sentry stored no network address but did
+note a city, so the project now drops location too. A second crash was stored with
+neither. Opening six live pages normally sent Sentry nothing. It also times how long
+a screenshot takes to read, which hasn't run live because the AI reader isn't on.
