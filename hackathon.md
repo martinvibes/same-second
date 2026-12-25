@@ -14,7 +14,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not switched on in the live app yet, and not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-25T18:27:08Z
+- **Last updated:** 2026-12-25T18:58:36Z
 
 ## Partner evidence
 
@@ -294,3 +294,12 @@ one width and one line (`src/room/reveal.css`). The browser test of a whole roun
 fails without the fix, by 58 pixels, and passes with it (`tests/e2e/round.spec.ts`).
 In the filmed round, three browsers on one computer were told to show GO within
 17 ms of each other, and to flip within 12 ms.
+
+### 2026-12-25 - 55b3b18
+The live app's Convex project now belongs to the builder's own account, so it no longer
+has an end date. It kept its name, `necessary-shrimp-839`, and this version was put on
+it again afterwards. In the first live round after that, two browsers on one computer
+flipped 801 ms apart, over the 250 ms the test allows (`tests/e2e/round.spec.ts`). The
+same round then passed five times in a row, and 554 small requests over 45 seconds took
+0.6 seconds at most. The cause of the one slow flip isn't known. The AI reader is still
+off: it needs Convex's Starter plan.

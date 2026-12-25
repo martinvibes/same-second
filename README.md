@@ -76,7 +76,7 @@ If a screen breaks on someone's phone in the middle of a round, [Sentry](https:/
 
 - It shows that prices were different, never why. Uber and Lyft say they don't set prices by person, and we can't see inside any app.
 - It can't tell an edited screenshot from a real one. Play with people you trust.
-- The AI reader isn't switched on in the live app yet, so prices are typed there. Its Convex project is a temporary one, which can't use the AI Gateway.
+- The AI reader isn't switched on in the live app yet, so prices are typed there. The AI Gateway needs Convex's Starter plan, which the project isn't on.
 - We haven't measured how well the AI reads real screenshots yet. That's why you check every price before it counts, and why a price typed by hand is marked.
 - In a ride app, prices also move by the minute. Everyone looks at the same moment to keep that small, and running it again shows if the gap stays.
 
