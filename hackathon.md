@@ -4,6 +4,7 @@
 - **Event:** Build Break
 - **What it does:** A live room for checking the price of the same ride or hotel on several devices at the same moment. Every price stays hidden until all are in, then they flip together. A whole round works in two browsers on the live app, with typed prices.
 - **Live app:** https://samesecond.vercel.app
+- **Demo video:** https://youtu.be/i0ISklTroXs
 - **Repo:** https://github.com/martinvibes/same-second
 - **Frontend:** Convex static hosting (https://necessary-shrimp-839.convex.site), with Vercel forwarding the short address to it
 - **Convex deployment:** necessary-shrimp-839
@@ -13,7 +14,7 @@
 - **Auth:** none
 - **AI models:** anthropic/claude-haiku-5.5, through the Convex AI Gateway (not switched on in the live app yet, and not yet run on a real screenshot)
 - **Started:** 2026-12-22T21:45:55Z
-- **Last updated:** 2026-12-25T17:15:19Z
+- **Last updated:** 2026-12-25T18:27:08Z
 
 ## Partner evidence
 

@@ -8,6 +8,8 @@ Same Second is a live room for finding out. Everyone checks the same ride or hot
 
 **Play it at [samesecond.vercel.app](https://samesecond.vercel.app).**
 
+**[Watch the demo](https://youtu.be/i0ISklTroXs)** (66 seconds). The round in it is one unbroken take on the live app, with three browsers on one computer and sample prices typed in by us.
+
 ![The home page: sixty phones in a ring around the words Same ride. Same second. Who's paying more?](docs/images/home.png)
 
 ## Try it in 60 seconds
