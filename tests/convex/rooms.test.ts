@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, components } from "../../convex/_generated/api";
 import type { Target } from "../../shared/types";
+import { rateLimiter } from "../../convex/buckets";
 import { sha256 } from "../../convex/players";
 import { initTest } from "./setup";
 
@@ -15,6 +16,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+/** Lets the counts that are made a moment later be made. */
+async function settled(t: ReturnType<typeof initTest>) {
+  for (let i = 0; i < 10; i++) {
+    vi.advanceTimersByTime(100);
+    await t.finishInProgressScheduledFunctions();
+  }
+}
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 
 const ride: Target = { kind: "ride", app: "uber", appName: "Uber", pickup: "7 Secret Street", dropoff: "Airport", option: "UberX" };
@@ -169,11 +177,26 @@ test("one address can newly join 30 times a minute, however many keys it makes u
   const codes: string[] = [];
   for (let i = 0; i < 4; i++) codes.push(await open(t, 900 + i));
   for (let n = 0; n < 30; n++) await joined(home, codes[Math.floor(n / 10)], 100 + n);
+  await settled(t);
   expect(await join(home, codes[3], 200)).toEqual(TOO_MANY);
   expect(await join(home, codes[0], 100)).toHaveProperty("playerId"); // already in
   expect(await join(at(t, "203.0.113.8"), codes[3], 200)).toHaveProperty("playerId");
   later(MINUTE);
   expect(await join(home, codes[3], 201)).toHaveProperty("playerId");
+});
+
+// Friends on one Wi-Fi join in the same second. If each join wrote their one shared count, all but one would
+// have to start again, and a dozen at once cost some of them their connection.
+test("friends joining at once don't wait for each other: their shared count is made a moment later", async () => {
+  const t = initTest();
+  const home = at(t, "203.0.113.7");
+  const code = await open(t);
+  const left = (count: number) => t.run(async ctx =>
+    (await rateLimiter.check(ctx, "joinAddress", { key: await sha256("203.0.113.7"), count })).ok);
+  await Promise.all(Array.from({ length: 11 }, (_, i) => joined(home, code, 2 + i)));
+  expect(await left(30)).toBe(true); // not written by the joins themselves
+  await settled(t);
+  expect([await left(19), await left(21)]).toEqual([true, false]); // but all 11 are counted
 });
 
 test("a device that has joined too often doesn't use up its address", async () => {

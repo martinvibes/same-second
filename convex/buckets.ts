@@ -4,6 +4,8 @@ import { addressHash } from "./address";
 import { components } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 
+// Counted a moment later: friends on one Wi-Fi do these at once and would clash.
+const LATER = { applyUpdates: "asynchronously" } as const;
 const ADDRESS_MICROS = 1_000_000; // $1 of AI for any one address, refilling over a day
 
 // A token bucket starts full and refills steadily: `rate` at once, then `rate` more per period. Spread
@@ -14,9 +16,9 @@ const ADDRESS_MICROS = 1_000_000; // $1 of AI for any one address, refilling ove
 //
 // The app-wide ones bound what everyone together can do: 300 rooms an hour is under 10,000 a day, so
 // codes can't run out. One address can use up a fifth of the rooms and a twentieth of the wrong codes.
-// Someone with many addresses can use up all of them, and then nobody else opens a room, or mistypes a
-// code, until they refill. Their shards cut write conflicts only between addresses, as each address has
-// one bucket. Each shard holds 20, and refusals can start about a tenth below the total.
+// Someone with many addresses can use up all of them, and nobody else opens a room or mistypes a code
+// until they refill. Their shards cut write conflicts between addresses. Each shard holds 20, and
+// refusals can start about a tenth below the total.
 export const rateLimiter = new RateLimiter(components.rateLimiter, {
   createRoom: { kind: "token bucket", rate: 10, period: HOUR }, // per device
   createRoomAddress: { kind: "token bucket", rate: 60, period: HOUR },
@@ -25,11 +27,10 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   wrongCodeAddress: { kind: "token bucket", rate: 30, period: MINUTE },
   wrongCodeAnyone: { kind: "token bucket", rate: 600, period: MINUTE, shards: 30 },
   join: { kind: "token bucket", rate: 10, period: MINUTE }, // per device
-  joinAddress: { kind: "token bucket", rate: 30, period: MINUTE },
+  joinAddress: { kind: "token bucket", rate: 30, period: MINUTE, ...LATER },
   heartbeat: { kind: "token bucket", rate: 120, period: MINUTE }, // per player
   screenshot: { kind: "token bucket", rate: 6, period: MINUTE }, // per player
-  // Pictures stored for rounds. Counted a moment later, or friends sending at once would clash.
-  pictureAddress: { kind: "token bucket", rate: 120, period: HOUR, applyUpdates: "asynchronously" },
+  pictureAddress: { kind: "token bucket", rate: 120, period: HOUR, ...LATER },
   demo: { kind: "token bucket", rate: 5, period: HOUR }, // per device, for a screenshot without a room
   demoAddress: { kind: "token bucket", rate: 30, period: HOUR },
   demoAnyone: { kind: "token bucket", rate: 300, period: HOUR, shards: 15 },

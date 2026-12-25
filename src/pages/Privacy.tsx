@@ -48,6 +48,10 @@ export function Privacy() {
               Your screenshot is read by an AI made by {MODEL_COMPANY}, reached through Convex. It’s sent only to providers
               that promise not to keep it. Convex also runs our server and stores what’s listed here.
             </p>
+            <p>
+              Our pages reach you through Vercel, so it sees your network address and which page you opened. Your
+              screenshot and your price don’t pass through it.
+            </p>
           </section>
 
           <section>

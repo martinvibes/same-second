@@ -43,6 +43,8 @@ describe("the privacy page", () => {
       "Nobody else in your room ever sees your screenshot.",
       `an AI made by ${MODEL_COMPANY}`,
       "only to providers that promise not to keep it",
+      "Our pages reach you through Vercel, so it sees your network address and which page you opened.",
+      "Your screenshot and your price don’t pass through it.",
       "Your screenshot, and the full reading of it, are deleted 1 hour after the round.",
       "If you try the reader without a room, the picture is deleted once it’s read, and the text within an hour.",
       "The price you confirmed, the notes shown beside it, and a few words from your screen",
