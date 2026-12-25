@@ -7,4 +7,6 @@ export default defineConfig(({ mode }) => ({
     react(),
     { name: "shared-link-picture", transformIndexHtml: () => sitePicture(loadEnv(mode, import.meta.dirname, "VITE_")) },
   ],
+  // Made only for Sentry, which reads them to show our own lines. `npm run sourcemaps` sends them and takes them out of dist.
+  build: { sourcemap: loadEnv(mode, import.meta.dirname, "VITE_").VITE_SENTRY_DSN ? "hidden" : false },
 }));

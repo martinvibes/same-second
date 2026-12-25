@@ -55,6 +55,16 @@ function file(name: string | undefined) {
 const number = (n: unknown) => (typeof n === "number" ? n : undefined);
 const hex = (id: unknown) => (typeof id === "string" && /^[0-9a-f]{16,32}$/.test(id) ? id : undefined);
 
+// Which build of our file broke, so Sentry can find its source map and show the line.
+function builds(event: Event) {
+  const images = event.debug_meta?.images?.flatMap((image) => {
+    const code_file = image.type === "sourcemap" ? file(image.code_file) : null;
+    if (image.type !== "sourcemap" || !code_file || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(image.debug_id)) return [];
+    return [{ type: "sourcemap" as const, code_file, debug_id: image.debug_id }];
+  });
+  return images?.length ? { debug_meta: { images } } : {};
+}
+
 function common(event: Event) {
   const release = import.meta.env.VITE_SENTRY_RELEASE;
   return {
@@ -83,7 +93,7 @@ function cleanError(event: ErrorEvent): ErrorEvent {
     },
   }));
   return {
-    ...common(event), type: undefined, level: "error",
+    ...common(event), ...builds(event), type: undefined, level: "error",
     contexts: { browser: browser() },
     exception: { values: values ?? [{ type: "Error" }] },
   };

@@ -91,6 +91,25 @@ describe("what is sent", () => {
     expect(event.user).toBeUndefined();
   });
 
+  test("which build of our own file broke is kept, so Sentry can show the line, and no other file's", async () => {
+    sent.length = 0;
+    const at = (file: string) => `Error\n    at x (${file}:1:1)`;
+    const ours = `${location.origin}/assets/index-AbC12_-9.js`;
+    const badly = `${location.origin}/assets/other-AbC12_-9.js`;
+    const elsewhere = `https://x.convex.cloud/${encodeURIComponent(SECRETS[2])}.js`;
+    const id = "0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9";
+    vi.stubGlobal("_sentryDebugIds", { [at(ours)]: id, [at(badly)]: ALL, [at(elsewhere)]: id });
+    const error = new Error(ALL);
+    error.stack = `Error: x\n    at a (${ours}:12:34)\n    at b (${badly}:1:2)\n    at c (${elsewhere}:3:4)`;
+    reportError(error);
+    await settle();
+    vi.unstubAllGlobals();
+    clean();
+    expect(events()[0].debug_meta).toEqual({
+      images: [{ type: "sourcemap", code_file: "/assets/index-AbC12_-9.js", debug_id: id }],
+    });
+  });
+
   test("messages, strange names, uncaught errors and rejected promises carry no text either", async () => {
     sent.length = 0;
     Sentry.captureMessage(ALL);
